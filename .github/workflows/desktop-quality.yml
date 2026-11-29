@@ -38,7 +38,7 @@ jobs:
           npm run tauri:build
           npm run tauri:verify:mac
       - name: Package and verify Electron
-        run: npm run pack:mac:arm64
+        run: npm run pack:mac
       - name: Compare the frontend shipped by both editions
         run: |
           electron=dist/mac-arm64/A2ACraft.app/Contents/Resources/backend/public
