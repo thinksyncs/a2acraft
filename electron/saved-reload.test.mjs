@@ -21,6 +21,26 @@ test('explicit reload waits for renderer drafts and both persisted stores',async
   assert.deepEqual(events,['renderer','ui','map','reload']);
 });
 
+test('a disconnected backend keeps the loaded page and lets another reload reopen recovery',async()=>{
+  const events=[];
+  const {request}=setup({isBackendAvailable:()=>false,onBackendUnavailable:()=>events.push('recover'),
+    flush:()=>events.push('save'),reload:()=>events.push('reload')});
+  assert.equal(await request(),false);
+  assert.equal(await request(),false);
+  assert.deepEqual(events,['recover','recover']);
+});
+
+test('a backend exit during the draft save resumes the current page without navigating',async()=>{
+  const saved=deferred(),events=[];let online=true;
+  const {request}=setup({isBackendAvailable:()=>online,onBackendUnavailable:()=>events.push('recover'),
+    flush:()=>saved.promise,reload:()=>events.push('reload'),resume:()=>events.push('resume')});
+  const result=request();
+  online=false;
+  saved.resolve();
+  assert.equal(await result,false);
+  assert.deepEqual(events,['recover','resume']);
+});
+
 test('failure in any persistence stage keeps the page and resumes interaction before reporting it',async()=>{
   for(const failed of ['renderer','ui','map']) {
     const events=[];

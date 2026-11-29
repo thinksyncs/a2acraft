@@ -15,17 +15,23 @@ export function createWindowStateFlusher({flushRenderer,flushUi,flushMap}) {
 
 // Explicit user action only. Failed persistence leaves the current page and
 // its unsaved drafts available, and never forwards private errors to a dialog.
-export function createSavedReload({canReload,flush,reload,resume,onFailure}) {
+export function createSavedReload({canReload,isBackendAvailable=()=>true,onBackendUnavailable=()=>{},flush,reload,resume,onFailure}) {
   let pending=null;
+  function canNavigate() {
+    if(!canReload())return false;
+    if(isBackendAvailable())return true;
+    onBackendUnavailable();
+    return false;
+  }
   return function requestReload() {
     if(pending)return pending;
-    if(!canReload())return Promise.resolve(false);
+    if(!canNavigate())return Promise.resolve(false);
     pending=(async()=>{
       let saved=false;
       try {
         await flush();
         saved=true;
-        if(!canReload()){await resume();return false;}
+        if(!canNavigate()){await resume();return false;}
         await reload();
         return true;
       } catch {

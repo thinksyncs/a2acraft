@@ -316,6 +316,9 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     let mut settings = read_json(&data_dir.join("desktop-settings.json"))?;
     if !demo && practice && settings.is_none() {
         settings = read_json(&base_dir.join("desktop-settings.json"))?;
+        if let Some(inherited) = settings.as_mut().and_then(Value::as_object_mut) {
+            inherited.remove("workDirectory");
+        }
     }
     let settings = settings.unwrap_or(json!({}));
     if !settings.is_object() {

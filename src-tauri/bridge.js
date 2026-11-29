@@ -2,7 +2,15 @@
 // Before the authenticated origin is known, the native host permits only its
 // packaged loading page. Later it permits only the sidecar origin it verified.
 if (window.top === window && location.protocol === "http:" && location.hostname === "127.0.0.1") {
-  const invoke = (action, value = null) => window.__TAURI__.core.invoke('desktop_request', {action, value});
+  const invoke = async (action, value = null) => {
+    try {
+      return await window.__TAURI__.core.invoke('desktop_request', {action, value});
+    } catch (error) {
+      // Rust returns Err(String). The shared desktop UI reads Error.message.
+      if (typeof error === 'string') throw new Error(error);
+      throw error;
+    }
+  };
   Object.defineProperty(window, 'desktop', {value: Object.freeze({
     isTauri: true, practice: __CHAT_UI_PRACTICE__, platform: __CHAT_UI_PLATFORM__, version: __CHAT_UI_VERSION__,
     minimize: () => invoke('minimize'), toggleMaximize: () => invoke('toggleMaximize'), close: () => invoke('close'),

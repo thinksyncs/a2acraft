@@ -11,6 +11,7 @@ import {createUiStateStore} from './ui-state-store.mjs';
 import {createCloseCoordinator} from './close-coordinator.mjs';
 import {createMapStateStore} from './map-state.mjs';
 import {bundledCodexPath,resolveCodexExecutable} from './codex-runtime.mjs';
+import {practiceProfile,readDesktopSettings} from './desktop-profile.mjs';
 import {waitForBackendReady,stopOwnedChild,processDiagnostic,createRuntimeRecovery,relaunchAfterRecovery} from './runtime-recovery.mjs';
 import {beginWindowSession,startupPageURL,revealWindow,revealForDialog,fitWindowToWorkArea} from './window-lifecycle.mjs';
 import {createWindowDiagnostics} from './window-diagnostics.mjs';
@@ -45,6 +46,10 @@ if (smoke) {
   if (!smokePath || !path.isAbsolute(smokePath)) throw Error('Smoke test requires an isolated absolute data directory');
   app.setPath('userData', smokePath);
 }
+const baseProfile = app.getPath('userData');
+const practiceDirectory = practiceProfile(baseProfile, process.argv);
+const practice = Boolean(practiceDirectory);
+if (practice) app.setPath('userData', practiceDirectory);
 let window, backend, previewServer, origin, settings = {}, quitting = false, starting = true, restartRequired = false;
 let relaunchRequested = false;
 let settingsWriting = Promise.resolve();
@@ -135,6 +140,8 @@ function resumeRenderer() {
 }
 const requestReload=createSavedReload({
   canReload:()=>!quitting&&!closingRequest&&!starting&&window&&!window.isDestroyed(),
+  isBackendAvailable:()=>!backend||(backend.exitCode===null&&backend.signalCode===null),
+  onBackendUnavailable:reportBackendExit,
   flush:flushWindowState,
   reload:()=>window.webContents.reload(),
   resume:resumeRenderer,
@@ -185,6 +192,11 @@ function reportRuntimeFailure(detail,{rendererLost=false}={}){
   });
 }
 
+function reportBackendExit() {
+  reportRuntimeFailure(nativeText('GUIサーバーとの接続が終了しました。 ', 'The app server disconnected. ')+
+    processDiagnostic({code:backend.exitCode,signal:backend.signalCode}));
+}
+
 let windowLanguage;
 function nativeText(ja, en) {
   const locale = windowLanguage || settings.uiLanguage || (app.isReady() ? app.getLocale() : 'en');
@@ -211,12 +223,7 @@ function rebuildMenu() {
 function settingsFile() { return path.join(app.getPath('userData'), 'desktop-settings.json'); }
 async function readSettings() {
   try {
-    const value = JSON.parse(await readFile(settingsFile(), 'utf8'));
-    settings = {};
-    for (const key of ['codexPath','workDirectory'])
-      if(typeof value[key]==='string'&&path.isAbsolute(value[key]))settings[key]=value[key];
-    if(value.uiLanguage === 'en' || value.uiLanguage === 'ja') settings.uiLanguage = value.uiLanguage;
-    if(typeof value.accessibilitySupportEnabled==='boolean')settings.accessibilitySupportEnabled=value.accessibilitySupportEnabled;
+    settings = await readDesktopSettings(app.getPath('userData'), practice ? baseProfile : null);
   } catch { settings = {}; }
   await uiStore.load();
   // Failed map reads remain protected: map:read retries and reports the error,
@@ -351,6 +358,7 @@ async function startBackend(token) {
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
   if(quitting)return;
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', PORT: '0', CHAT_UI_DESKTOP: '1', CHAT_UI_SESSION_TOKEN: token, CHAT_UI_DATA_DIR: dataDir, CHAT_UI_PACKAGE_ROOT: app.getAppPath() };
+  env.CHAT_UI_PRACTICE = practice ? '1' : '0';
   delete env.OPENAI_API_KEY; delete env.CODEX_API_KEY;
   if(settings.workDirectory)env.CHAT_UI_WORKSPACE_DIR=settings.workDirectory;
   else delete env.CHAT_UI_WORKSPACE_DIR;
@@ -365,8 +373,8 @@ async function startBackend(token) {
   const child = backend;
   const started = await waitForBackendReady(child);
   origin = started.origin;
-  child.on('exit', (code,signal) => {
-    if (!starting)reportRuntimeFailure(nativeText('GUIサーバーとの接続が終了しました。 ', 'The app server disconnected. ')+processDiagnostic({code,signal}));
+  child.on('exit', () => {
+    if (!starting)reportBackendExit();
   });
   child.on('error', error=>reportRuntimeFailure(nativeText('GUIサーバーとの接続でエラーが発生しました。 ', 'The app server connection failed. ')+processDiagnostic({code:error?.code})));
 
@@ -398,6 +406,7 @@ function createWindow(desktopSession) {
     frame: process.platform === 'darwin', titleBarStyle: 'hidden',
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 18, y: 15 } } : {}),
     webPreferences: { preload: path.join(electronRoot, 'preload.cjs'), session: desktopSession,
+      additionalArguments: practice ? ['--a2acraft-practice-profile'] : [],
       contextIsolation: true, nodeIntegration: false, sandbox: true,
       webSecurity: true, allowRunningInsecureContent: false, webviewTag: false,
       spellcheck: false, devTools: !app.isPackaged }

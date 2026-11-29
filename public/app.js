@@ -411,7 +411,7 @@ async function openTeamsExternal(value){
  if(url.protocol!=='https:'||url.username||url.password||url.port||url.href.length>6000||(!device&&!teams))throw Error(chatText('Microsoftの接続画面またはTeamsのメッセージリンクだけを開けます。'));
  if(desktop)await desktop.openExternal(url.href);else window.open(url.href,'_blank','noopener,noreferrer');
 }
-function practiceMode(){return desktop?.isTauri===true&&desktop.practice===true&&state.practice===true;}
+function practiceMode(){return desktop?.practice===true&&state.practice===true;}
 function updateConnectionScreen() {
   const practice=practiceMode();
   $('#connect-practice-badge').hidden=!practice;$('#practice-banner').hidden=!practice;

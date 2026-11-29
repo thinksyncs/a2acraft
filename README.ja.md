@@ -72,6 +72,7 @@ Apple Silicon MacとNode.js 22以降で、Tauri版は `npm run tauri:build`、El
 
 - [Rust/Tauri版をビルドする](docs/tauri.md)
 - [Electron版をビルドする](docs/electron.md)
+- [Electron版とTauri版の違い・検証方法](docs/desktop-parity.md)
 - [初回起動と確認手順](docs/mac-first-start.md)
 - [同梱ソフトウェアの通知](NOTICE.md)
 
