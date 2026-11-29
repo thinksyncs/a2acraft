@@ -1,12 +1,12 @@
 import {execFileSync, spawnSync} from 'node:child_process';
-import {createPublicKey, generateKeyPairSync} from 'node:crypto';
+import {createPublicKey, generateKeyPairSync, randomBytes, X509Certificate} from 'node:crypto';
 import {mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {matchingIdentity} from '../scripts/macos-signing-identity.mjs';
+import {developerIssuer, matchingIdentity} from '../scripts/macos-signing-identity.mjs';
 
 const cli = fileURLToPath(new URL('../scripts/macos-signing-identity.mjs', import.meta.url));
 const team = 'EXAMPLE123';
@@ -43,7 +43,7 @@ test('CSR CLI emits only a signed public request for the durable key and never r
 test('CSR rejects weak keys and injected subject fields without exposing private material', t => {
   const dir = sandbox(t), out = path.join(dir, 'test.certSigningRequest');
   const weak = generateKeyPairSync('rsa', {modulusLength: 1024}).privateKey.export({format: 'pem', type: 'pkcs1'});
-  for (const [secret, email] of [[weak, 'build@example.com'], [pem, 'a@example.com/OU=AnotherTeam'], ['literal-test-secret','']]) {
+  for (const [secret, email] of [[weak, 'build@example.com'], [pem, 'a@example.com/OU=AnotherTeam'], [pem, ''], ['literal-test-secret','']]) {
     const result = spawnSync(process.execPath, [cli, 'csr', out], {
       env: {...process.env, RUNNER_TEMP: dir, MACOS_SIGNING_KEY_PEM: secret, MACOS_CSR_EMAIL: email}, encoding: 'utf8',
     });
@@ -65,5 +65,25 @@ test('certificate and secret must prove possession of the same key and identify 
   assert.throws(() => matchingIdentity(other,encoded,team), /does not match/);
   assert.throws(() => matchingIdentity(pem,encoded,'OTHER12345'), /for MACOS_TEAM_ID/);
   assert.throws(() => matchingIdentity(pem,encoded+'!',team), /must encode/);
-  // Only the macOS import path performs trust and Developer ID OID verification.
+  // Apple-like subject information on a self-signed certificate is insufficient.
+  assert.throws(() => developerIssuer(new X509Certificate(der)), /not signed by/);
 });
+
+test('both bundled Developer ID issuers build a local trust chain inside a fresh macOS keychain',
+  {skip: process.platform !== 'darwin'}, t => {
+    const dir = sandbox(t), keychain = path.join(dir, 'test.keychain-db');
+    const sec = args => execFileSync('/usr/bin/security', args, {encoding:'utf8'});
+    sec(['create-keychain','-p',randomBytes(20).toString('hex'),keychain]);
+    try {
+      for (const name of ['DeveloperIDCA.cer', 'DeveloperIDG2CA.cer']) {
+        const certificate = fileURLToPath(new URL('../scripts/apple-pki/' + name, import.meta.url));
+        sec(['add-certificates','-k',keychain,certificate]);
+        const fingerprint = new X509Certificate(readFileSync(certificate)).fingerprint256.replaceAll(':', '');
+        assert.ok(sec(['find-certificate','-a','-Z',keychain]).includes(fingerprint));
+        // Fixed date within both CA validity periods, using only local trust.
+        sec(['verify-cert','-l','-L','-p','basic','-d','2025-01-01','-k',keychain,'-c',certificate]);
+      }
+    } finally {
+      sec(['delete-keychain',keychain]);
+    }
+  });

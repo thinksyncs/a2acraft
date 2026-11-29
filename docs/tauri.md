@@ -28,4 +28,4 @@ open src-tauri/target/release/bundle/macos/A2ACraft.app
 
 ## 保存先
 
-通常起動時の設定とアプリデータは `~/Library/Application Support/com.thinksyncs.chatui.tauri/` に保存します。以前から Tauri 版を使っている場合も同じフォルダを使います。旧 Electron 版のデータは別のフォルダで保管できます。Tauri 版への自動移行はありません。
+通常起動時の設定とアプリデータは `~/Library/Application Support/com.thinksyncs.chatui.tauri/` に保存します。以前から Tauri 版を使っている場合も同じフォルダを使います。旧 Electron 版の既定の保存先は `~/Library/Application Support/personal-chat-ui/` です。Tauri 版への自動移行はありません。旧版の会話や下書きを保管する場合は、このフォルダをバックアップしてください。

@@ -73,7 +73,7 @@ jobs:
           MACOS_TEAM_ID: ${{ vars.MACOS_TEAM_ID }}
         run: node scripts/sign-macos-release.mjs src-tauri/target/release/bundle/macos/A2ACraft.app
       - name: Remove the CI signing keychain
-        if: always() && steps.identity.outcome == 'success'
+        if: always() && steps.identity.outcome != 'skipped'
         run: node scripts/macos-signing-identity.mjs cleanup "$RUNNER_TEMP/a2acraft-sign.keychain-db"
       - name: Submit to Apple, staple the ticket and verify Gatekeeper assessment
         env:

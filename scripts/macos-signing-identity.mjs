@@ -6,7 +6,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const security = '/usr/bin/security';
 const codesign = '/usr/bin/codesign';
@@ -16,7 +16,10 @@ function run(executable, args) {
   const env = Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'LANG'].filter(k => process.env[k]).map(k => [k, process.env[k]]));
   const result = spawnSync(executable, args, { env, encoding: 'utf8', timeout: 60_000 });
   // Never include argv: security(1) requires the ephemeral keychain password as an argument.
-  if (result.error || result.status !== 0) throw Error(`${path.basename(executable)} ${args[0]} failed`);
+  if (result.error || result.status !== 0) {
+    const reason = result.error?.code || (result.signal ? `signal ${result.signal}` : `exit ${result.status}`);
+    throw Error(`${path.basename(executable)} ${args[0]} failed (${reason})`);
+  }
   return result.stdout;
 }
 
@@ -34,10 +37,10 @@ function privateKey(pem) {
 
 export function writeSigningRequest(output, pem, email) {
   privateKey(pem);
-  if (email && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) {
-    throw Error('MACOS_CSR_EMAIL contains an invalid address');
+  if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email || '')) {
+    throw Error('Set MACOS_CSR_EMAIL to the contact email for the public signing request');
   }
-  const subject = '/CN=A2ACraft' + (email ? '/emailAddress=' + email : '');
+  const subject = '/CN=A2ACraft/emailAddress=' + email;
   const scratch = mkdtempSync(path.join(process.env.RUNNER_TEMP || tmpdir(), 'a2acraft-csr-'));
   try {
     const keyPath = path.join(scratch, 'key.pem');
@@ -63,6 +66,23 @@ export function matchingIdentity(pem, encoded, team) {
   if (typeof CN !== 'string' || !CN.startsWith('Developer ID Application: ') ||
       !CN.endsWith(' (' + team + ')') || OU !== team) throw Error('Expected a Developer ID Application certificate for MACOS_TEAM_ID');
   return certificate;
+}
+
+// Unmodified DER files from https://www.apple.com/certificateauthority/
+// These are intermediate certificates; the root of trust remains the macOS trust store.
+const developerIssuers = {
+  'DeveloperIDCA.cer': '7A:FC:9D:01:A6:2F:03:A2:DE:96:37:93:6D:4A:FE:68:09:0D:2D:E1:8D:03:F2:9C:88:CF:B0:B1:BA:63:58:7F',
+  'DeveloperIDG2CA.cer': 'F1:6C:D3:C5:4C:7F:83:CE:A4:BF:1A:3E:6A:08:19:C8:AA:A8:E4:A1:52:8F:D1:44:71:5F:35:06:43:D2:DF:3A',
+};
+
+export function developerIssuer(leaf) {
+  for (const [file, fingerprint] of Object.entries(developerIssuers)) {
+    const source = fileURLToPath(new URL('./apple-pki/' + file, import.meta.url));
+    const issuer = new X509Certificate(readFileSync(source));
+    if (issuer.fingerprint256 !== fingerprint) throw Error('Bundled Developer ID issuer checksum mismatch: ' + file);
+    if (leaf.checkIssued(issuer) && leaf.verify(issuer.publicKey)) return source;
+  }
+  throw Error('Certificate was not signed by the bundled Apple Developer ID G1 or G2 issuer; check the downloaded .cer and Apple PKI');
 }
 
 function searchList() {
@@ -96,6 +116,7 @@ function cleanup(keychain) {
 
 function importIdentity(keychain, pem, encoded, team) {
   const certificate = matchingIdentity(pem, encoded, team);
+  const issuer = developerIssuer(certificate);
   const fingerprint = certificate.fingerprint.replaceAll(':', '');
   if (existsSync(keychain)) throw Error('Refusing to replace an existing keychain');
   const previous = searchList();
@@ -118,11 +139,12 @@ function importIdentity(keychain, pem, encoded, team) {
     run(security, ['create-keychain', '-p', password, keychain]);
     run(security, ['set-keychain-settings', '-lut', '21600', keychain]);
     run(security, ['unlock-keychain', '-p', password, keychain]);
+    run(security, ['add-certificates', '-k', keychain, issuer]);
     run(security, ['import', p12, '-k', keychain, '-P', '', '-x', '-T', codesign]);
     rmSync(p12);
     run(security, ['set-key-partition-list', '-S', 'apple-tool:,apple:,codesign:', '-s', '-k', password, keychain]);
     if (!run(security, ['find-identity', '-v', '-p', 'codesigning', keychain]).includes(fingerprint)) {
-      throw Error('Imported identity is not valid for code signing; check certificate validity and Apple intermediate trust');
+      throw Error('Identity did not pass the macOS code-signing policy; check certificate dates and Apple Root CA trust');
     }
     const probe = path.join(scratch, 'signing-probe');
     copyFileSync('/usr/bin/true', probe);

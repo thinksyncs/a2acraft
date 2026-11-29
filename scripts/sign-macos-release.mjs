@@ -2,7 +2,7 @@
 import {execFileSync, spawnSync} from 'node:child_process';
 import {lstat, open, readdir, realpath} from 'node:fs/promises';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const codesign = '/usr/bin/codesign';
 const plistBuddy = '/usr/libexec/PlistBuddy';
@@ -25,7 +25,7 @@ async function isNativeCode(file) {
   return /Mach-O/.test(type) && /\b(executable|shared library|bundle)\b/.test(type);
 }
 
-async function signingOrder(bundle, mainBinary) {
+export async function signingOrder(bundle, mainBinary) {
   const order = [];
   async function visit(directory) {
     for (const entry of await readdir(directory, {withFileTypes:true})) {
@@ -45,12 +45,7 @@ async function signingOrder(bundle, mainBinary) {
   return [...order, bundle];
 }
 
-function verifySignature(item, team) {
-  execFileSync(codesign, ['--verify', '--strict', '--all-architectures', item]);
-  // codesign writes the signature display (including the secure timestamp) to stderr.
-  const signature = spawnSync(codesign, ['--display', '--verbose=4', item], {encoding:'utf8'});
-  if (signature.status !== 0) throw Error('Cannot read signature: '+item+' '+signature.stderr);
-  const info = signature.stderr;
+export function checkSignatureDetails(info, team, item) {
   if (!/^CodeDirectory .*flags=0x[\da-f]+\([^)]*\bruntime\b/im.test(info)) {
     throw Error('Missing hardened runtime: '+item);
   }
@@ -58,6 +53,14 @@ function verifySignature(item, team) {
       !/^Authority=Developer ID Application:/m.test(info) || !/^Timestamp=.+$/m.test(info))) {
     throw Error('Expected timestamped Developer ID Application signature from configured team: '+item);
   }
+}
+
+function verifySignature(item, team) {
+  execFileSync(codesign, ['--verify', '--strict', '--all-architectures', item]);
+  // codesign writes the signature display (including the secure timestamp) to stderr.
+  const signature = spawnSync(codesign, ['--display', '--verbose=4', item], {encoding:'utf8'});
+  if (signature.status !== 0) throw Error('Cannot read signature: '+item+' '+signature.stderr);
+  checkSignatureDetails(signature.stderr, team, item);
 }
 
 function smoke(runtime, backend, addons) {
@@ -119,4 +122,6 @@ async function main(args) {
   smoke(runtime, backend, !rehearse);
   console.log('Verified '+targets.length+' code signatures and the bundled Node runtime ('+(rehearse?'ad hoc rehearsal':'Developer ID')+').');
 }
-await main(process.argv.slice(2));
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  await main(process.argv.slice(2));
+}

@@ -17,15 +17,21 @@ trap 'rm -rf "$scratch"' EXIT
 printf '%s' "$MACOS_NOTARY_API_KEY_BASE64" | /usr/bin/base64 -D > "$scratch/notary.p8"
 unset MACOS_NOTARY_API_KEY_BASE64
 /usr/bin/ditto -c -k --keepParent "$app" "$scratch/submission.zip"
+submit_status=0
 xcrun notarytool submit "$scratch/submission.zip" --key "$scratch/notary.p8" \
   --key-id "$MACOS_NOTARY_KEY_ID" --issuer "$MACOS_NOTARY_ISSUER_ID" \
-  --wait --timeout 30m --output-format json > "$scratch/result.json"
+  --wait --timeout 30m --output-format json > "$scratch/result.json" || submit_status=$?
+if [[ ! -s "$scratch/result.json" ]]; then
+  echo "Apple returned no submission record (notarytool exit $submit_status)" >&2
+  exit 1
+fi
 node --input-type=module - "$scratch/result.json" <<'JS'
 import {readFileSync} from 'node:fs';
 const {id, status} = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 console.log('Apple notarization', id, status);
 if (status !== 'Accepted') process.exit(1);
 JS
+if [[ $submit_status != 0 ]]; then exit "$submit_status"; fi
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
 /usr/bin/codesign --verify --deep --strict "$app"
