@@ -1,0 +1,47 @@
+name: Desktop quality
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Electron and Tauri on Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Test the shared app, desktop bridges and Electron host
+        run: npm test
+      - name: Test the Tauri host
+        run: npm run tauri:test
+      - name: Package and verify Tauri
+        run: |
+          npm run tauri:build
+          npm run tauri:verify:mac
+      - name: Package and verify Electron
+        run: npm run pack:mac:arm64
+      - name: Compare the frontend shipped by both editions
+        run: |
+          electron=dist/mac-arm64/A2ACraft.app/Contents/Resources/backend/public
+          tauri=src-tauri/target/release/bundle/macos/A2ACraft.app/Contents/Resources/backend/public
+          diff -qr public "$electron"
+          diff -qr public "$tauri"
