@@ -1,0 +1,38 @@
+name: Tauri quality
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Test and package on Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run tauri:test
+      - run: npm run tauri:build
+      - run: npm run tauri:verify:mac
+      - name: Compare the packaged frontend with the checkout
+        run: diff -qr public src-tauri/target/release/bundle/macos/A2ACraft.app/Contents/Resources/backend/public
+      - name: Rehearse nested app signing with an ad hoc identity
+        run: node scripts/sign-macos-release.mjs --rehearse src-tauri/target/release/bundle/macos/A2ACraft.app
