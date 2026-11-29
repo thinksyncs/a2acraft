@@ -44,6 +44,23 @@ test('dependency drift or modified license stops the build before replacing exis
   assert.equal(await readFile(path.join(result.directory, 'dependency-LICENSE.txt'), 'utf8'), text);
 });
 
+test('the notice inventory checks only packages and notices shipped for this target', async t => {
+  const { root, manifest } = await fixture(t);
+  const target = process.platform + '-' + process.arch;
+  manifest.packages[0].target = target;
+  manifest.notices[0].target = target;
+  manifest.packages.push({path:'absent/package.json', name:'foreign-package', version:'1.0.0', target:'other-arch'});
+  manifest.notices.push({input:'absent/LICENSE', output:'foreign.txt', target:'other-arch'});
+  manifest.nativeComponents = [{name:'Foreign addon', target:'other-arch'}];
+  await writeFile(path.join(root, 'licenses/manifest.json'), JSON.stringify(manifest));
+  const result = await prepareDistributionNotices({root});
+  const index = JSON.parse(await readFile(path.join(result.directory, 'NOTICE-INDEX.json'), 'utf8'));
+  assert.equal(index.target, target);
+  assert.deepEqual(index.reviewedPackages.map(p => p.name), ['reviewed-dependency']);
+  assert.deepEqual(index.notices.map(n => n.file), ['dependency-LICENSE.txt']);
+  assert.deepEqual(index.nativeComponents, []);
+});
+
 test('notice collection never follows links or writes outside its own output', async t => {
   const { root, manifest } = await fixture(t);
   await symlink('dependency', path.join(root, 'linked'));

@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {createDraftPersistence} from '../public/draft-persistence.js';
 import {requestForSend,sendWasAccepted,restoreSendDraft} from '../public/send-delivery.js';
-import {validateUiState} from '../electron/security.mjs';
+import {validateUiState} from '../desktop/ui-state-schema.mjs';
 
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));

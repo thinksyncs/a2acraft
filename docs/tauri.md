@@ -1,6 +1,6 @@
 # A2ACraft の Tauri 版を Mac で使う
 
-Tauri 版は、Mac 標準の WebKit に A2ACraft の地図と会話を表示します。Rust 側がウィンドウ、保存と終了の処理を担当します。地図、チャット、Codex への接続には Electron 版と共通のコードを使います。
+Tauri 版は、Mac 標準の WebKit に A2ACraft の地図と会話を表示します。Rust 側がウィンドウ、保存と終了の処理を担当します。地図とチャットは `public/` のフロントエンドで、Codex への接続は同梱の Node バックエンドで動作します。
 
 ## 開発環境から開く
 
@@ -24,8 +24,8 @@ npm run tauri:verify:mac
 open src-tauri/target/release/bundle/macos/A2ACraft.app
 ```
 
-ビルド済みアプリには Node と Apple Silicon 用 Codex CLI が入っています。終了後は Finder から同じアプリを開けます。手元で作ったアプリの公開配布には、Developer ID 署名と Apple の公証を別途用意してください。
+ビルド済みアプリには Node と Apple Silicon 用 Codex CLI が入っています。終了後は Finder から同じアプリを開けます。配布用のビルドは、[Developer ID 署名と公証の手順](macos-signing.md)に従って作成します。
 
 ## 保存先
 
-通常起動時の設定とアプリデータは `~/Library/Application Support/com.thinksyncs.chatui.tauri/` に保存します。これは従来の Tauri 版と同じ識別子です。Electron 版は独立した保存先を使います。保存した会話を持ち込むには、アプリの履歴取り込みを利用できます。
+通常起動時の設定とアプリデータは `~/Library/Application Support/com.thinksyncs.chatui.tauri/` に保存します。以前から Tauri 版を使っている場合も同じフォルダを使います。旧 Electron 版のデータは別のフォルダで保管できます。Tauri 版への自動移行はありません。

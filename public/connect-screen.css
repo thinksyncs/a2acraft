@@ -267,8 +267,6 @@
   outline-offset: 4px;
 }
 #connect-screen .connect-window-controls { z-index: 2; }
-body.electron-app:not([data-platform="darwin"]) #connect-screen .entry-bar { padding-right: 100px; }
-body.electron-app[data-platform="darwin"] #connect-screen .entry-bar { padding-left: 38px; }
 @media (max-width: 640px) {
   #connect-screen { --entry-inset: clamp(20px, 6vw, 38px); }
   #connect-screen .entry-shell { grid-template-rows: auto 1fr auto; }

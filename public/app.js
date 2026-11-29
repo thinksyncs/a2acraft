@@ -38,9 +38,8 @@ const demo = new URLSearchParams(location.search).get('demo') === '1';
 const villageSample=demo&&new URLSearchParams(location.search).get('village')==='sample';
 const projectSample=demo&&new URLSearchParams(location.search).get('projects')==='sample';
 const subagentSample=demo&&new URLSearchParams(location.search).get('subagents')==='sample';
-const desktop = window.desktop?.isElectron || window.desktop?.isTauri ? window.desktop : null;
+const desktop = window.desktop?.isTauri ? window.desktop : null;
 await mapStorage.initialize({desktop,demo,onError:error=>toast(error.message)});
-const desktopName = desktop?.isTauri ? 'Tauri' : 'Electron';
 const storeKey = demo ? 'chat-ui-demo' : 'chat-ui';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[character]));
 const statusLabels = {idle:'待機中', starting:'開始中', running:'実行中', stopping:'停止待ち', completed:'完了', cancelled:'停止', failed:'エラー'};
@@ -411,7 +410,7 @@ async function openTeamsExternal(value){
  if(url.protocol!=='https:'||url.username||url.password||url.port||url.href.length>6000||(!device&&!teams))throw Error(chatText('Microsoftの接続画面またはTeamsのメッセージリンクだけを開けます。'));
  if(desktop)await desktop.openExternal(url.href);else window.open(url.href,'_blank','noopener,noreferrer');
 }
-function practiceMode(){return desktop?.isTauri===true&&desktop.practice===true&&state.practice===true;}
+function practiceMode(){return desktop?.practice===true&&state.practice===true;}
 function updateConnectionScreen() {
   const practice=practiceMode();
   $('#connect-practice-badge').hidden=!practice;$('#practice-banner').hidden=!practice;
@@ -818,7 +817,7 @@ function updateHud() {
   setText('#mission-state', running ? (chatText(statusLabels[running.status] || running.status)).toUpperCase() : chatText('READY · 入力待ち'));
   activityView.render();
   setText('#service-codex', demo ? 'CODEX DEMO' : state.connected ? 'CODEX ONLINE' : 'CODEX OFFLINE');
-  setText('#service-runtime', desktop ? desktopName.toUpperCase() + ' · LOCAL' : 'BROWSER · LOCAL');
+  setText('#service-runtime', desktop ? 'TAURI · LOCAL' : 'BROWSER · LOCAL');
   document.body.classList.toggle('has-running-task', Boolean(running));
 }
 function normalSendUnavailable(chat,steering){
@@ -952,8 +951,8 @@ $$('[data-window-action]').forEach(button => { button.hidden = !desktop; button.
 async function updateDesktopSettings() {
   if (!desktop) return;
   const container = $('#desktop-settings'); if (container) container.hidden = false;
-  setText('#desktop-version', desktopName + ' ' + desktop.version);
-  setText('#desktop-runtime', desktopName.toUpperCase() + ' RUNTIME');
+  setText('#desktop-version', 'Tauri ' + desktop.version);
+  setText('#desktop-runtime', 'TAURI RUNTIME');
   const settings = await desktop.getSettings();
   setText('#codex-path', settings.codexPath || chatText('アプリに同梱したCodex'));
   setText('#work-directory', settings.workDirectory || chatText('アプリ専用の作業フォルダ'));
@@ -965,7 +964,7 @@ $('#reset-codex-path')?.addEventListener('click', async () => { try { await desk
 $('#select-work-directory')?.addEventListener('click', async () => { try { await desktop.selectWorkDirectory(); await updateDesktopSettings(); } catch (error) { setText('#desktop-settings-status',error.message); } });
 $('#save-work-directory')?.addEventListener('click', async () => { try { await desktop.setWorkDirectory($('#work-directory-input').value.trim()); await updateDesktopSettings(); } catch (error) { setText('#desktop-settings-status',error.message); } });
 if (desktop) {
-  document.body.classList.add('desktop-app', ...(desktop.isTauri ? ['tauri-app','is-tauri'] : ['electron-app','is-electron']));
+  document.body.classList.add('desktop-app', 'tauri-app', 'is-tauri');
   document.body.dataset.platform = desktop.platform;
   for (const link of [$('#login-link'),$('#connect-login-link')]) link.addEventListener('click', async event => {
     event.preventDefault();

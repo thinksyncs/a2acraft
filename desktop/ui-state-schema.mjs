@@ -1,25 +1,3 @@
-const trustedAuthHosts = new Set(['auth.openai.com', 'login.openai.com', 'chatgpt.com', 'auth.chatgpt.com']);
-
-export function isTrustedExternal(value) {
-  if (typeof value !== 'string' || value.length > 8192) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password &&
-      (!url.port || url.port === '443') && (trustedAuthHosts.has(url.hostname) ||
-        (url.href === 'https://microsoft.com/devicelogin') ||
-        (url.hostname === 'teams.microsoft.com' && url.pathname.startsWith('/l/') && url.pathname.length > 3));
-  } catch { return false; }
-}
-
-export function isAppUrl(value, origin) {
-  try { return new URL(value).origin === origin; } catch { return false; }
-}
-
-export function isMainFrame(event, window, origin) {
-  return Boolean(window && !window.isDestroyed() && event.sender === window.webContents &&
-    event.senderFrame === window.webContents.mainFrame && isAppUrl(event.senderFrame.url, origin));
-}
-
 export function validateUiState(value) {
   if (!value || typeof value !== 'object' || ![1, 2, 4].includes(value.layout)) throw Error('Invalid UI state');
   if (value.selected !== null && (typeof value.selected !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(value.selected))) throw Error('Invalid selected conversation');

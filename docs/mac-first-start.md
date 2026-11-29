@@ -2,7 +2,7 @@
 
 [English](mac-first-start.en.md)
 
-[A2ACraft の公式リリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.26-tauri)で配布している Mac 用 ZIP は **Tauri 版 0.4.26** です。地図と会話の操作は Electron 版と共通です。保存先は版ごとに異なり、過去の会話や下書きを引き継ぐため、保存フォルダの名前には旧名の `chatui` や `chat-ui` が残っています。
+[A2ACraft の公式リリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.26-tauri)で配布している Mac 用 ZIP は **Tauri 版 0.4.26** です。以前から Tauri 版を使っている場合は、引き続き同じ保存フォルダを使います。
 
 0.4.25以降は、初回のConnect画面か「設定 → 言語」で **English** と **日本語** を選べます。選択は次回の起動にも引き継がれます。会話や下書き、取り込んだ履歴は元の言語で表示します。
 
@@ -118,6 +118,6 @@ Mac上部の「表示 → 画面の読み取りに対応」で読み上げやキ
 | 保存できない | Macの空き容量とアプリの保存先を確認し、画面を閉じる前に保存を再試行します。 |
 | バックエンドが異常終了した | 復帰の案内で「再起動」を選びます。保存済みの会話を開き、中断した依頼の状態を確認してから続けてください。 |
 
-同梱ソフトウェアの通知は、Tauri 版ではアプリ本体の `Contents/Resources/backend/licenses/`、Electron 版では `Contents/Resources/licenses/` にあります。
+同梱ソフトウェアの通知は、アプリ本体の `Contents/Resources/backend/licenses/` にあります。
 
-同じ A2ACraft リポジトリから両版をビルドできます。[Tauri 版のビルド手順](tauri.md) · [Electron 版のビルド手順](electron.md) · [Electron 版の検証状況](preview-status.md)
+ソースから開発版を起動する場合は、[Tauri 版のビルド手順](tauri.md)を参照してください。

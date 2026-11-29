@@ -1,4 +1,4 @@
-import {validateUiState} from './security.mjs';
+import {validateUiState} from './ui-state-schema.mjs';
 import {createUiStateWriter} from './ui-state-writer.mjs';
 
 const emptyState=()=>({drafts:{},sendRequests:{},selected:null,layout:1,motion:'system'});

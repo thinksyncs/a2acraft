@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMapStorage, MAP_STORAGE_KEYS } from "../public/map-storage.js";
-import { createMapStateStore, MAP_STATE_KEYS, validateMapItems } from "../electron/map-state.mjs";
+import { createMapStateStore, MAP_STATE_KEYS, validateMapItems } from "../desktop/map-state.mjs";
 
 const camera = "chat-ui-project-camera", hero = camera + "-hero";
 const village = "chat-ui-village-view", demoCamera = camera + "-demo";

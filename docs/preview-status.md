@@ -1,6 +1,6 @@
-# A2ACraft 0.4.20 — Mac preview status
+# Archived verification of the Electron Mac previews
 
-This is a tester preview. Live conversation and file-work acceptance remains pending.
+This record covers the retired Electron edition through 0.4.20. For the current Tauri app, see the [Mac first-launch guide](mac-first-start.en.md).
 
 ### 0.4.20
 

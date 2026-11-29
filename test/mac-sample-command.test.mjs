@@ -15,10 +15,10 @@ test('Finder recorder preserves launch diagnostics and builds playback only for 
   t.after(() => rm(directory, {force:true,recursive:true}));
   const contents = path.join(directory, 'A2ACraft.app/Contents');
   await mkdir(path.join(contents,'MacOS'), {recursive:true});
-  await copyFile('/usr/bin/true', path.join(contents,'MacOS/A2ACraft'));
+  await copyFile('/usr/bin/true', path.join(contents,'MacOS/chat-ui-tauri'));
   await writeFile(path.join(contents,'Info.plist'), `<plist version="1.0"><dict>
-    <key>CFBundleExecutable</key><string>A2ACraft</string>
-    <key>CFBundleIdentifier</key><string>com.thinksyncs.chatui</string>
+    <key>CFBundleExecutable</key><string>chat-ui-tauri</string>
+    <key>CFBundleIdentifier</key><string>com.thinksyncs.chatui.tauri</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>CFBundleShortVersionString</key><string>0.0.1</string>
     <key>CFBundlePackageType</key><string>APPL</string>

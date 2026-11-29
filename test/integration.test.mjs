@@ -12,10 +12,9 @@ test('App Server bridge: login gate, send, stable-turn steer, stop, origin isola
  t.after(async()=>{if(child?.exitCode===null&&child.signalCode===null){const exited=new Promise(r=>child.once('exit',r));child.kill('SIGTERM');await exited;}await rm(temp,{recursive:true,force:true});});
  // Follow the reviewed desktop package allowlist so new backend imports cannot
  // silently diverge from this isolated fixture. No build or CLI is executed.
- const config=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
- const backend=config.build.extraResources.find(resource=>resource.to==='backend');
- assert(backend?.filter.includes('server.mjs'));
- for(const file of backend.filter.filter(file=>/^[a-z0-9-]+\.mjs$/.test(file)))await copyFile(path.join(root,file),path.join(temp,file));
+ const modules=JSON.parse(await readFile(path.join(root,'src-tauri','backend-files.json'),'utf8'));
+ assert(modules.includes('server.mjs'));
+ for(const file of modules.filter(file=>/^[a-z0-9-]+\.mjs$/.test(file)))await copyFile(path.join(root,file),path.join(temp,file));
  await copyFile(path.join(root,'package.json'),path.join(temp,'package.json'));
  await mkdir(path.join(temp,'public'));
  for(const entry of await readdir(path.join(root,'public'),{withFileTypes:true}))if(entry.isFile()&&entry.name.endsWith('.js'))await copyFile(path.join(root,'public',entry.name),path.join(temp,'public',entry.name));

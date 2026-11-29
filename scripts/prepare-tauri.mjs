@@ -21,6 +21,11 @@ if (!nodeArch || !rustOS || !target.startsWith(nodeArch+'-') || !target.includes
   throw Error('Build Tauri with Node and Rust on the destination OS and architecture');
 }
 
+// Xberg 1.3.7 ships an Apple Silicon binding only on macOS.
+if (process.platform === 'darwin' && process.arch !== 'arm64') {
+  throw Error('The macOS document runtime requires an Apple Silicon build');
+}
+
 async function ownedDirectory(directory, create = false) {
   const relative = path.relative(root, directory);
   if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..'+path.sep)) throw Error('Path is outside the project');
@@ -83,18 +88,16 @@ async function copyDependency(name, from, optional = false) {
 let backup, installed = false;
 try {
   await mkdir(backend);
-  // Both desktop shells ship the same allowlisted server modules and frontend.
-  const backendSpec = source.build.extraResources.find(entry=>entry.from==='.' && entry.to==='backend');
-  if (!backendSpec?.filter.includes('server.mjs')) throw Error('Missing desktop backend resource list');
-  for (const module of backendSpec.filter.filter(file=>/^[\w-]+\.mjs$/.test(file))) {
-    await regularCopy(path.join(root,module),path.join(backend,module));
+  const modules = JSON.parse(await readFile(path.join(native, 'backend-files.json'), 'utf8'));
+  for (const module of modules) {
+    if (!/^(?:desktop\/)?[\w-]+\.mjs$/.test(module)) throw Error('Invalid backend resource: '+module);
+    const input = path.join(root, module);
+    const output = path.join(backend, module);
+    await ownedDirectory(path.dirname(input));
+    await mkdir(path.dirname(output), {recursive:true});
+    await regularCopy(input, output);
   }
   await frontend.copyPackagedFrontend({root,destination:path.join(backend,'public')});
-  await mkdir(path.join(backend,'electron'));
-  for (const module of ['preview-server','security','map-state','ui-state-store','ui-state-writer']) {
-    const name = module+'.mjs';
-    await regularCopy(path.join(root,'electron',name),path.join(backend,'electron',name));
-  }
   await regularCopy(path.join(native,'sidecar.mjs'),path.join(backend,'tauri-sidecar.mjs'));
   await writeFile(path.join(backend,'package.json'), JSON.stringify({name:source.name,version:source.version,private:true,type:'module',dependencies:source.dependencies},null,2)+'\n');
   for (const dep of Object.keys(source.dependencies)) await copyDependency(dep,root);

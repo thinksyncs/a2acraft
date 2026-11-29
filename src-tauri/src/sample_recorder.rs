@@ -247,7 +247,7 @@ pub(crate) fn start(window: &WebviewWindow) -> Result<(), String> {
     if !is_sample_url(&window.url().map_err(|e| e.to_string())?, origin) {
         return Err("Not the sample village".into());
     }
-    let shared = include_str!("../../electron/sample-walk-scenario.mjs")
+    let shared = include_str!("../sample-walk-scenario.mjs")
         .strip_prefix("export ")
         .ok_or("Invalid bundled sample scenario")?;
     window

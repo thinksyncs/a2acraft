@@ -51,15 +51,15 @@ Apple Silicon向けにCodex 0.169.0を同梱し、アプリ専用のChatGPTロ�
 
 取り込んだCodexの会話を開き、継続に必要な内容を準備できます。接続設定では、AIへの送信をせずに会話・ファイル作業の実行範囲を確認できます。
 
-現在はテスター向けの確認版です。Developer ID署名とAppleの公証は未取得です。Apple Silicon MacでTauri版0.4.23を起動し、会話画面から送ったメッセージに実際のCodexが返信したことをテスターが確認しました。ファイル作業は今回の確認対象外です。Electron版では履歴の取り込みとChatGPTへの再接続を確認しています。[Electron版の検証状況](docs/preview-status.md)
+上記の0.4.26はテスター向けの確認版です。Apple Silicon MacでTauri版0.4.23を起動し、会話画面から送ったメッセージに実際のCodexが返信したことをテスターが確認しました。ファイル作業は今回の確認対象外です。
 
 Tauri 0.4.24では、⌘Rで下書きを保存して画面を再読み込みできます。「ウィンドウ」メニューから表示の復帰・診断ができ、バックエンドが異常終了すると再起動を選べます。
 
-Rust/Tauri版はMac標準のWebKitで地図と会話を表示します。保存先はそれぞれの版で独立しています。
+Mac版はTauriとmacOS標準のWebKitを使います。提供を終了したElectron版のデータは元のフォルダで保管できます。Tauri版は専用の保存先を使い、旧版からの自動移行は行いません。
 
 ## A2ACraftを開発する
 
-両版の開発・配布元は [thinksyncs/a2acraft](https://github.com/thinksyncs/a2acraft) です。開発には `main` を使い、公開版を再現する場合は対応するリリースタグを使います。地図とチャットの共通画面は `public/`、共通のCodexバックエンドはリポジトリ直下、デスクトップ固有の実装は `src-tauri/` と `electron/` にあります。
+開発には `main` を使い、公開版を再現する場合は対応するリリースタグを使います。地図とチャットの画面は `public/`、Codexバックエンドはリポジトリ直下、Tauriのデスクトップ実装は `src-tauri/` にあります。
 
 ```sh
 git clone https://github.com/thinksyncs/a2acraft.git
@@ -68,10 +68,10 @@ npm ci
 npm test
 ```
 
-Apple Silicon MacとNode.js 22以降で、Tauri版は `npm run tauri:build`、Electron版は `npm run dist:mac:arm64` でビルドします。Tauri版にはRust、Cargo、Xcode Command Line Toolsも必要です。
+Apple Silicon MacにNode.js 22以降、Rust、Cargo、Xcode Command Line Toolsを用意して、`npm run tauri:build` でビルドします。
 
 - [Rust/Tauri版をビルドする](docs/tauri.md)
-- [Electron版をビルドする](docs/electron.md)
+- [Mac配布版の署名と公証](docs/macos-signing.md)
 - [初回起動と確認手順](docs/mac-first-start.md)
 - [同梱ソフトウェアの通知](NOTICE.md)
 

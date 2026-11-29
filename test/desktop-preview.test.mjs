@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {startPreviewServer} from '../electron/preview-server.mjs';
+import {startPreviewServer} from '../desktop/preview-server.mjs';
 import {staticFiles} from '../public-assets.mjs';
 
 test('packaged preview serves the complete static UI with no backend or write endpoints',async()=>{

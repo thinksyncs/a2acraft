@@ -51,15 +51,15 @@ The Apple Silicon preview bundles Codex 0.169.0 and provides an independent Chat
 
 Imported Codex conversations can be opened and prepared for continuation. Connection settings include a separate readiness check that starts no model turn and verifies the effective conversation and file-work permissions.
 
-This preview is for testers. Developer ID signing and Apple notarization are pending. On Apple Silicon, a tester launched the packaged Tauri 0.4.23 app, sent a message, and saw a live Codex reply in the chat window. File work was outside that test. For the Electron edition, native history import and ChatGPT reconnection were verified. See the [Electron verification status](docs/preview-status.md).
+The linked 0.4.26 release is a tester build. On Apple Silicon, a tester launched the packaged Tauri 0.4.23 app, sent a message, and saw a live Codex reply in the chat window. File work was outside that test.
 
 In Tauri 0.4.24, ⌘R saves drafts before reloading. The Window menu can recover or diagnose a window, and the app offers to restart when its backend stops unexpectedly.
 
-The Rust/Tauri edition uses the macOS system webview. Each edition has its own saved data.
+The Mac app uses Tauri with the system WebKit. If you previously used the retired Electron edition, you can keep its data in its original folder. Tauri stores its own data separately and has no automatic migration.
 
 ## Develop A2ACraft
 
-Both editions are developed and released from [thinksyncs/a2acraft](https://github.com/thinksyncs/a2acraft). Use the `main` branch for development and the release tag to reproduce a published version. The map and chat UI live in `public/`, the shared Codex backend is at the repository root, and the desktop hosts are in `src-tauri/` and `electron/`.
+Use the `main` branch for development and the release tag to reproduce a published version. The map and chat UI live in `public/`, the Codex backend is at the repository root, and the Tauri desktop host is in `src-tauri/`.
 
 ```sh
 git clone https://github.com/thinksyncs/a2acraft.git
@@ -68,10 +68,10 @@ npm ci
 npm test
 ```
 
-On an Apple Silicon Mac with Node.js 22 or later, run `npm run tauri:build` for Tauri or `npm run dist:mac:arm64` for Electron. The Tauri build also requires Rust, Cargo and Xcode Command Line Tools.
+On an Apple Silicon Mac with Node.js 22 or later, Rust, Cargo, and Xcode Command Line Tools, run `npm run tauri:build` to build the app.
 
 - [Build the Rust/Tauri app](docs/tauri.md)
-- [Build the Electron app](docs/electron.md)
+- [Sign and notarize a Mac release](docs/macos-signing.md)
 - [First start and verification](docs/mac-first-start.md)
 - [Third-party notices](NOTICE.md)
 
