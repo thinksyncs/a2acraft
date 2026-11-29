@@ -278,8 +278,8 @@ fn install_session(window: &WebviewWindow, token: String) -> Result<(), &'static
 }
 
 fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
-    let practice = std::env::args().any(|arg| arg == "--practice");
     let demo = std::env::args().any(|arg| arg == "--demo");
+    let practice = !demo && std::env::args().any(|arg| arg == "--practice");
     let base_dir = app.path().app_data_dir()?;
     #[cfg(debug_assertions)]
     let base_dir = std::env::var_os("CHAT_UI_TAURI_TEST_DIR")
@@ -314,7 +314,7 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         activations.listen(move || reveal_main(&handle));
     }
     let mut settings = read_json(&data_dir.join("desktop-settings.json"))?;
-    if !demo && practice && settings.is_none() {
+    if practice && settings.is_none() {
         settings = read_json(&base_dir.join("desktop-settings.json"))?;
         if let Some(inherited) = settings.as_mut().and_then(Value::as_object_mut) {
             inherited.remove("workDirectory");

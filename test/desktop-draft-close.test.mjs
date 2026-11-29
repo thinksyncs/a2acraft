@@ -65,7 +65,7 @@ test('preload acknowledges renderer save failure and resumes the renderer when c
     on:(name,callback)=>listeners.set(name,callback),
     removeListener:(name,callback)=>{if(listeners.get(name)===callback)listeners.delete(name);}
   };
-  vm.runInNewContext(source,{location:new URL('http://127.0.0.1:4317/'),require:()=>({ipcRenderer,contextBridge:{exposeInMainWorld:(_name,value)=>{desktop=value;}}}),process:{platform:'darwin',versions:{electron:'fixture'}}});
+  vm.runInNewContext(source,{location:new URL('http://127.0.0.1:4317/'),require:()=>({ipcRenderer,contextBridge:{exposeInMainWorld:(_name,value)=>{desktop=value;}}}),process:{platform:'darwin',argv:[],versions:{electron:'fixture'}}});
   const states=[];
   const unsubscribe=desktop.onBeforeClose(async closing=>{states.push(closing);if(closing)throw Error('Disk full');});
   await listeners.get('ui:flush')({notExposed:true},'request-id');
