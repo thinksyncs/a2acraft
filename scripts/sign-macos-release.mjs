@@ -114,7 +114,7 @@ async function main(args) {
   }
   for (const target of targets) verifySignature(target, team);
   execFileSync(codesign, ['--verify', '--deep', '--strict', '--all-architectures', bundle], {stdio:'inherit'});
-  const xml = execFileSync(codesign, ['--display', '--entitlements', '-', runtime], {stdio:['ignore','pipe','pipe']});
+  const xml = execFileSync(codesign, ['--display', '--entitlements', '-', '--xml', runtime], {stdio:['ignore','pipe','pipe']});
   const nodeRights = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert','json','-o','-','-'], {input:xml,encoding:'utf8'}));
   if (Object.keys(nodeRights).length !== 1 || nodeRights['com.apple.security.cs.allow-jit'] !== true) {
     throw Error('Unexpected bundled Node entitlements');
