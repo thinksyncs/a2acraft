@@ -130,11 +130,38 @@ jobs:
           /usr/bin/security set-keychain-settings -lut 21600 "$kc"
           /usr/bin/security unlock-keychain -p "$kc_password" "$kc"
           /usr/bin/security list-keychains -d user -s "$kc"
-          printf '%s' "$CERT_B64" | /usr/bin/base64 -D > "$signing/identity.p12"
-          /usr/bin/security import "$signing/identity.p12" -k "$kc" -f pkcs12 -P "$CERT_PASSWORD" -T /usr/bin/codesign
-          rm "$signing/identity.p12"
+          # Keychain exports can contain duplicate certificates. Import one signing
+          # identity, then install the Apple intermediate only if it is missing.
+          export P12_TMP_PASSWORD="$kc_password" OPENSSL_CONF=/dev/null
+          source_p12="$signing/identity.p12"
+          leaf="$signing/leaf.pem"
+          key="$signing/encrypted-key.pem"
+          clean_p12="$signing/signing-only.p12"
+          trap 'rm -f "$source_p12" "$leaf" "$key" "$clean_p12"' EXIT
+          printf '%s' "$CERT_B64" | /usr/bin/base64 -D > "$source_p12"
+          read_p12() {
+            if /usr/bin/openssl pkcs12 -in "$source_p12" -passin env:CERT_PASSWORD "$@" 2>/dev/null; then
+              return 0
+            fi
+            case "$(/usr/bin/openssl version)" in
+              "OpenSSL 3"*) /usr/bin/openssl pkcs12 -legacy -in "$source_p12" -passin env:CERT_PASSWORD "$@" ;;
+              *) echo "Cannot read the Developer ID PKCS#12 export. Check the file and its export password." >&2; return 1 ;;
+            esac
+          }
+          read_p12 -clcerts -nokeys -out "$leaf"
+          read_p12 -nocerts -passout env:P12_TMP_PASSWORD -out "$key"
+          /usr/bin/openssl x509 -in "$leaf" -out "$signing/leaf-only.pem"
+          /usr/bin/openssl pkcs12 -export -in "$signing/leaf-only.pem" -inkey "$key" \
+            -passin env:P12_TMP_PASSWORD -passout env:P12_TMP_PASSWORD \
+            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -out "$clean_p12"
+          /usr/bin/security import "$clean_p12" -k "$kc" -f pkcs12 -P "$kc_password" -T /usr/bin/codesign
+          rm -f "$source_p12" "$leaf" "$key" "$clean_p12"
           /usr/bin/curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 3 https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$signing/DeveloperIDG2CA.cer"
-          /usr/bin/security import "$signing/DeveloperIDG2CA.cer" -k "$kc"
+          g2_sha256=$(/usr/bin/shasum -a 256 "$signing/DeveloperIDG2CA.cer" | awk '{print toupper($1)}')
+          /usr/bin/security find-certificate -a -Z "$kc" > "$signing/certificates.txt"
+          if ! grep -Fqx "SHA-256 hash: $g2_sha256" "$signing/certificates.txt"; then
+            /usr/bin/security add-certificates -k "$kc" "$signing/DeveloperIDG2CA.cer"
+          fi
           /usr/bin/security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_password" "$kc" >/dev/null
           /usr/bin/xcrun notarytool store-credentials A2ACraft --keychain "$kc" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APP_PASSWORD"
       - name: Sign, notarize, staple and validate the distributable
