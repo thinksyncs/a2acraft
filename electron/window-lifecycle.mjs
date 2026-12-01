@@ -1,3 +1,7 @@
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
 // The caller supplies the work area of the window's own display. Preserve its
 // size where possible and support displays to the left/above the main display.
 export function fitWindowBounds(bounds, workArea) {
@@ -85,21 +89,18 @@ export async function waitForWindowLoad(window, url, {timeoutMs = 30000, canReve
 
 // Keep the same native window across startup, navigation and activation so
 // accessibility and capture clients can track it by its original window ID.
-export function startupPageURL() {
-  const html = `<!doctype html><html lang="ja"><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>A2ACraft · 起動中</title><style>
-html{color-scheme:dark;background:#142426;color:#f4e8c5;font:15px -apple-system,sans-serif}
-body{margin:0;min-height:240px;display:grid;place-content:center;text-align:center;gap:12px}
-h1{font-size:23px;margin:0}p{color:#bccfc7;margin:0;line-height:1.8}
-</style><h1>A2ACraft</h1><p>保存した会話と地図を読み込んでいます…</p></html>`;
+export function startupPageURL(publicRoot = fileURLToPath(new URL('../public/', import.meta.url))) {
+  const page = readFileSync(path.join(publicRoot, 'desktop-startup.html'), 'utf8');
+  // The isolated session permits one data URL before the backend is ready.
+  const image = readFileSync(path.join(publicRoot, 'assets', 'arrival-landscape.png'));
+  const html = page.replace('src="assets/arrival-landscape.png"', 'src="data:image/png;base64,' + image.toString('base64') + '"');
   return 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
 }
 
 // The returned navigation is bound to the same native window that the OS sees
 // during launch, even if startup takes several seconds to prepare the session.
-export function beginWindowSession(window, reveal = revealWindow) {
+export function beginWindowSession(window, reveal = revealWindow, startupURL = startupPageURL()) {
   reveal(window);
-  void window.loadURL(startupPageURL()).catch(() => {});
+  void window.loadURL(startupURL).catch(() => {});
   return (url, options) => waitForWindowLoad(window, url, options);
 }

@@ -1,3 +1,4 @@
+import {characterPortrait} from './character-appearance.js';
 import {questText} from './i18n-quests.js';
 import {getLocale, onLocaleChange} from './i18n.js';
 import {equipmentSlots,slotLabels,demoEquipmentSkills,equipmentIconNames,equipmentPresentation,skillTokenEstimate} from './equipment-catalog.js';
@@ -126,6 +127,13 @@ export function initEquipment({api,demo,storeKey,getChats,getSelected,onSelect,o
       if(skill){detail.title=skill.displayName;const remove=text('button','×','text-btn');remove.type='button';remove.disabled=!canChange;remove.setAttribute('aria-label',isTrial?questText('試着をやめる'):questText('{slot}の装備を外す',{slot:slotLabels[slot]}));if(!isTrial)remove.dataset.removeSlot=slot;remove.onclick=()=>isTrial?cancelPreview():change(slot,null);row.append(detail,remove);}else row.append(detail);
       slots.append(row);
     }
+    const hero=character.querySelector('.equipment-hero');
+    if (chat && hero.dataset.resident !== chat.id) {
+      const portrait=characterPortrait(chat.id,'equipment-hero');
+      portrait.dataset.resident=chat.id;hero.replaceWith(portrait);
+    } else if (!chat && hero.dataset.resident) {
+      hero.replaceWith(equipmentIcon('hero','equipment-hero'));
+    }
     const weapon=equipmentPresentation(displayEquipment?.weapon),magic=equipmentPresentation(displayEquipment?.spell);
     $('#equipment-hand').replaceChildren(...(weapon?[equipmentIcon(weapon)]:[]));$('#equipment-magic').replaceChildren(...(magic?[equipmentIcon(magic)]:[]));
     character.classList.toggle('has-equipment',Boolean(weapon));character.classList.toggle('equipment-fitting',Boolean(trial));character.dataset.previewSkill=trial?.id||'';character.setAttribute('aria-disabled',String(!canChange));
@@ -186,7 +194,7 @@ export function initEquipment({api,demo,storeKey,getChats,getSelected,onSelect,o
   function renderPane(element,chat){
     let button=element.querySelector('.panel-equipment');
     if(!button){button=text('button','','panel-equipment');button.type='button';button.onclick=event=>{event.stopPropagation();onSelect(chat.id);};element.querySelector('.panel-foot').prepend(button);}
-    const keys=JSON.stringify(chat.equipment||{});if(button.dataset.equipment!==keys){button.replaceChildren(equipmentIcon('hero','equipment-icon equipment-mini-hero'),...equipmentSlots.filter(slot=>chat.equipment?.[slot]).map(slot=>equipmentIcon(chat.equipment[slot])));button.dataset.equipment=keys;}
+    const keys=JSON.stringify(chat.equipment||{});if(button.dataset.equipment!==keys){button.replaceChildren(characterPortrait(chat.id,'equipment-icon equipment-mini-hero'),...equipmentSlots.filter(slot=>chat.equipment?.[slot]).map(slot=>equipmentIcon(chat.equipment[slot])));button.dataset.equipment=keys;}
     button.setAttribute('aria-label',questText('{name}の装備とお店を開く',{name:chat.title}));
   }
   function renderMessage(node,skills=[]){

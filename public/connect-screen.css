@@ -32,10 +32,11 @@
   z-index: -1;
   inset: 0;
   pointer-events: none;
+  image-rendering: pixelated;
   background:
     linear-gradient(0deg, rgb(10 17 16 / 80%), transparent 24%, transparent 82%, rgb(13 23 22 / 33%)),
     linear-gradient(90deg, #11211ff5 0%, #142321e8 25%, #162522a8 45%, #17251c20 68%, #16211e12 100%),
-    #263830 url("/assets/adventure-landscape.png") 64% 49% / cover no-repeat;
+    #263830 url("/assets/arrival-landscape.png") 64% 49% / cover no-repeat;
 }
 #connect-screen .entry-bar,
 #connect-screen .entry-footer {
@@ -276,7 +277,7 @@ body.electron-app[data-platform="darwin"] #connect-screen .entry-bar { padding-l
   #connect-screen .entry-landscape {
     background:
       linear-gradient(0deg, #10201ffa 0%, #12221fe8 23%, #17251fb0 46%, #17251c12 73%, #11201f40 100%),
-      #263830 url("/assets/adventure-landscape.png") 59% 36% / cover no-repeat;
+      #263830 url("/assets/arrival-landscape.png") 59% 36% / cover no-repeat;
   }
   #connect-screen .entry-content { align-self: end; padding-block: 84px 26px; }
   #connect-screen .entry-intro h1 { font-size: clamp(52px, 12vw, 74px); margin-bottom: 12px; }

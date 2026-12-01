@@ -39,6 +39,11 @@ const villageSample=demo&&new URLSearchParams(location.search).get('village')===
 const projectSample=demo&&new URLSearchParams(location.search).get('projects')==='sample';
 const subagentSample=demo&&new URLSearchParams(location.search).get('subagents')==='sample';
 const desktop = window.desktop?.isElectron || window.desktop?.isTauri ? window.desktop : null;
+// The map and draft snapshots are independent native reads. Restore their values
+// at their existing initialization points while the other request is in flight.
+const initialUiState = desktop && !demo
+  ? Promise.resolve().then(() => desktop.getUiState()).catch(error => ({loadError: error?.message || String(error)}))
+  : null;
 await mapStorage.initialize({desktop,demo,onError:error=>toast(error.message)});
 const desktopName = desktop?.isTauri ? 'Tauri' : 'Electron';
 const storeKey = demo ? 'chat-ui-demo' : 'chat-ui';
@@ -214,7 +219,7 @@ function receiveEncounters(value){state.encounters=value;village.render();}
 const village=initVillage({api,demo,encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
-},initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenHistory:()=>history.open(),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
+},initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
   teamMessaging:{
     read:id=>({draft:drafts[id]||'',...teamSendStatus(id)}),
     refreshQuota:refreshUsage,
@@ -1186,7 +1191,7 @@ $('#stop-btn').onclick = async () => { const chat = chats.find(chat => chat.id =
 async function boot() {
   if (desktop && !demo) {
     try{
-      const saved = await desktop.getUiState();
+      const saved = await initialUiState;
       if(saved?.loadError)throw Error(saved.loadError);
       if (saved && typeof saved === 'object') {
         drafts = saved.drafts || {}; sendRequests = saved.sendRequests || {}; selected = saved.selected || null;

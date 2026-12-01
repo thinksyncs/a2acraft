@@ -2,11 +2,6 @@ import {smoothCoast, offshoreIslets, onCoastalLand} from './world-coast.js';
 // Display geometry only. Existing work, routes and saved world positions stay put.
 const finitePoint = point => point && Number.isFinite(point.x) && Number.isFinite(point.y);
 const cross = (a,b,c) => (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
-const seed = value => {
-  let result=2166136261;
-  for(const char of String(value))result=Math.imul(result^char.charCodeAt(0),16777619);
-  return result>>>0;
-};
 const rectPoints = rect => rect && ['left','right','top','bottom'].every(key=>Number.isFinite(rect[key]))
   ? [{x:Math.min(rect.left,rect.right),y:Math.min(rect.top,rect.bottom)},
     {x:Math.max(rect.left,rect.right),y:Math.min(rect.top,rect.bottom)},
@@ -34,11 +29,45 @@ function boundsOf(points) {
   {left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
 }
 
-function touchesConvex(rect,polygon) {
-  const bounds=boundsOf(polygon);
+function touchesConvex(rect,polygon,bounds) {
   if(rect.right<bounds.left||rect.left>bounds.right||rect.bottom<bounds.top||rect.top>bounds.bottom)return false;
   const corners=rectPoints(rect);
   return polygon.every((a,index)=>corners.some(point=>cross(a,polygon[(index+1)%polygon.length],point)>=-1e-7));
+}
+
+// Main headlands in map-relative coordinates, moving clockwise from the west.
+// Each recess opens to the sea so an inlet reads as a cut into a peninsula.
+const shoreline = [
+  [-.97,-.29],[-.91,-.46],[-.81,-.53],[-.83,-.60],[-.72,-.59],[-.61,-.67],
+  [-.65,-.77],[-.53,-.82],[-.46,-.76],[-.38,-.77],[-.31,-.89],[-.22,-.98],
+  [-.17,-.91],[-.23,-.80],[-.31,-.73],[-.28,-.63],[-.17,-.56],[-.01,-.59],
+  [.11,-.66],[.16,-.81],[.28,-.90],[.37,-.85],[.43,-.77],[.56,-.73],
+  [.62,-.61],[.62,-.50],[.69,-.45],[.76,-.52],[.89,-.57],[.97,-.66],
+  [.94,-.50],[.88,-.45],[.87,-.38],[.79,-.29],[.76,-.21],[.85,-.18],
+  [.88,-.12],[.82,-.05],[.71,-.06],[.60,-.12],[.49,-.07],[.36,.02],
+  [.31,.10],[.42,.14],[.54,.10],[.63,.12],[.74,.08],[.84,.05],
+  [.93,.11],[.96,.20],[.87,.28],[.79,.35],[.74,.45],[.78,.55],
+  [.82,.65],[.79,.74],[.72,.79],[.62,.77],[.53,.73],[.46,.66],
+  [.40,.70],[.38,.78],[.43,.88],[.39,.98],[.30,.94],[.22,.82],
+  [.17,.72],[.13,.61],[.04,.51],[-.03,.55],[-.08,.61],[-.07,.71],
+  [-.16,.78],[-.25,.79],[-.32,.86],[-.42,.89],[-.56,.86],[-.63,.78],
+  [-.67,.68],[-.77,.63],[-.86,.52],[-.91,.42],[-.84,.34],[-.71,.30],
+  [-.57,.21],[-.42,.14],[-.40,.06],[-.47,.02],[-.55,.07],[-.68,.13],
+  [-.76,.09],[-.83,.03],[-.90,-.08],[-.90,-.14],[-.97,-.22],
+];
+
+function mainlandAt(nx,ny) {
+  // Displace shorelines on two scales. The outer shelf stays coherent while
+  // neighboring coves acquire different slopes and orientations.
+  const rocks=.5+.5*Math.cos(3*nx-4*ny);
+  const x=nx+.044*Math.sin(8*ny+2*nx)+.019*Math.sin(24*ny-5*nx)+rocks*.012*Math.sin(51*ny+17*nx);
+  const y=ny+.041*Math.sin(9*nx-3*ny)+.016*Math.cos(27*nx+8*ny)+rocks*.009*Math.cos(46*nx-13*ny);
+  let inside=false;
+  for(let i=0,j=shoreline.length-1;i<shoreline.length;j=i++){
+    const a=shoreline[j],b=shoreline[i];
+    if((a[1]>y)!==(b[1]>y)&&x<a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]))inside=!inside;
+  }
+  return inside;
 }
 
 function tileCoast(bounds,protectedHull) {
@@ -51,25 +80,17 @@ function tileCoast(bounds,protectedHull) {
   const halfWidth=(bounds.right-bounds.left)/2,halfHeight=(bounds.bottom-bounds.top)/2;
   const key=(x,y)=>x+','+y,land=new Set(),protectedCells=new Set();
   const neighbors=([x,y])=>[[x-1,y],[x+1,y],[x,y-1],[x,y+1]];
-  const ellipse=(x,y,cx,cy,rx,ry)=>(x-cx)**2/(rx*rx)+(y-cy)**2/(ry*ry);
-  // Several broad landforms joined by necks, with four sea-connected gulfs.
-  // Coordinates are proportions of our own world, not a copied game map.
-  const continents=[[-.28,-.55,.70,.35],[.62,-.42,.31,.42],[-.58,.20,.38,.62],
-    [.52,.48,.45,.40],[0,.80,.22,.18],[0,0,.40,.38],[.27,-.28,.40,.18]];
-  const bays=[[-.62,-.10,.50,.22],[.83,.05,.60,.22],[-.22,.77,.22,.38],[.08,-.90,.17,.26]];
+  const hullBounds=boundsOf(protectedHull);
+  const landAt=(x,y)=>mainlandAt((x-center.x)/halfWidth,(y-center.y)/halfHeight);
   for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
     const rect={left:left+x*cell,right:left+(x+1)*cell,top:top+y*cell,bottom:top+(y+1)*cell};
     const point={x:(rect.left+rect.right)/2,y:(rect.top+rect.bottom)/2};
     // Keep the smoothed fringe clear of the saved world's convex footprint.
     const buffer=cell*.65;
     const protectedCell=touchesConvex({left:rect.left-buffer,right:rect.right+buffer,
-      top:rect.top-buffer,bottom:rect.bottom+buffer},protectedHull);
-    const nx=(point.x-center.x)/halfWidth,ny=(point.y-center.y)/halfHeight;
-    const roughness=(seed(Math.floor((left/cell+x)/3)+':'+Math.floor((top/cell+y)/2))%13-6)*.012;
-    const continent=continents.some(shape=>ellipse(nx,ny,...shape)<=1+roughness);
-    const bay=bays.some(shape=>ellipse(nx,ny,...shape)<1-roughness*.5);
+      top:rect.top-buffer,bottom:rect.bottom+buffer},protectedHull,hullBounds);
     if(protectedCell)protectedCells.add(key(x,y));
-    if(protectedCell||continent&&!bay)land.add(key(x,y));
+    if(protectedCell||landAt(point.x,point.y))land.add(key(x,y));
   }
   // Preserve one walkable island. Optional fringe pixels must not become
   // detached rocks or invisible diagonal bridges around the protected world.
@@ -122,7 +143,23 @@ function tileCoast(bounds,protectedHull) {
     active=next;
   }
   const gridBounds=boundsOf(gridOutline);
-  const coast=smoothCoast(vertices,cell,{left,top}),islets=offshoreIslets(coast,cell,gridBounds);
+  // Recover the shoreline between adjacent cell centers before smoothing.
+  // Keeping the grid only for topology avoids a staircase at walking scale.
+  const controls=vertices.map(([x,y],i)=>{
+    const next=vertices[(i+1)%vertices.length];
+    const dx=next[0]-x,dy=next[1]-y;
+    const mx=left+(x+dx/2)*cell,my=top+(y+dy/2)*cell;
+    const px=-dy*cell,py=dx*cell;
+    let outside=-.5,inside=.5;
+    if(landAt(mx+px*outside,my+py*outside)||!landAt(mx+px*inside,my+py*inside))return {x:mx,y:my};
+    for(let n=0;n<5;n++){
+      const mid=(outside+inside)/2;
+      if(landAt(mx+px*mid,my+py*mid))inside=mid;else outside=mid;
+    }
+    const t=(inside+outside)/2;
+    return {x:mx+px*t,y:my+py*t};
+  });
+  const coast=smoothCoast(controls),islets=offshoreIslets(coast,cell,gridBounds);
   return {coast,islets,landPatches,gridSize:cell,gridBounds};
 }
 

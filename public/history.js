@@ -9,27 +9,47 @@ export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api
   const saveError=document.querySelector('#history-save-error'),retrySave=document.querySelector('#history-retry-save');
   const labels={idle:'待機中',starting:'開始中',running:'実行中',stopping:'停止中',completed:'完了',cancelled:'停止済み',failed:'エラー'};
   const dates={format(value){return new Intl.DateTimeFormat(getLocale(),{dateStyle:'medium',timeStyle:'short'}).format(value);}};
-  let rendered='',saving=false,retryError='';
-  const migration=initCodexMigration({api,onImported:async result=>{await onImported(result);render();},getDemo,dates});
+  const savedPanel=document.querySelector('#history-saved'),importPanel=document.querySelector('#history-migration');
+  const showSaved=document.querySelector('#history-show-saved'),showImport=document.querySelector('#history-show-import');
+  const reload=document.querySelector('#history-reload'),finish=document.querySelector('#history-finish');
+  let rendered='',saving=false,retryError='',fromVillage=false;
+  function showPanel(importing) {
+    savedPanel.hidden=importing;importPanel.hidden=!importing;
+    showSaved.setAttribute('aria-pressed',String(!importing));showImport.setAttribute('aria-pressed',String(importing));
+    if(importing)migration.openCandidates();
+    render();
+  }
+  showSaved.addEventListener('click',()=>showPanel(false));
+  showImport.addEventListener('click',()=>showPanel(true));
+  reload.addEventListener('click',()=>location.reload());
+  finish.addEventListener('click',()=>{if(fromVillage)dialog.close();else {showPanel(false);search.focus();}});
+  const migration=initCodexMigration({api,onImported:async result=>{
+    await onImported(result);
+    if(result.imported>0||result.skipped>0)finish.hidden=false;
+    render();
+  },getDemo,dates});
   function render() {
-    migration.refresh();
     if(!dialog.open)return;
+    migration.refresh();
+    finish.textContent=fromVillage?chatText('村へ戻る'):chatText('保存した会話を見る');
+    if(savedPanel.hidden)return;
     const persistenceError=getPersistenceError();
     saveError.hidden=!persistenceError&&!retryError;saveError.textContent=retryError||persistenceError||'';
     retrySave.hidden=!persistenceError;retrySave.disabled=saving||getDemo()||typeof onRetrySave!=='function';
     retrySave.textContent=saving?chatText('履歴を保存しています…'):chatText('履歴の保存を再試行');
-    const failure=getError(),loaded=isLoaded(),all=historyEntries(getChats()),entries=historyEntries(getChats(),{query:search.value});
-    error.hidden=!failure;error.textContent=failure||'';
+    const failure=getError(),loaded=isLoaded(),all=historyEntries(getChats()),entries=search.value?historyEntries(getChats(),{query:search.value}):all;
+    error.hidden=!failure;error.textContent=failure||'';reload.hidden=!failure;
     status.textContent=failure?chatText('履歴を読み込めませんでした。'):!loaded?chatText('履歴を読み込んでいます…'):chatText('{shown}件 / {total}件の会話', {shown:entries.length,total:all.length});
-    dialog.setAttribute('aria-busy',String(!loaded&&!failure));
+    savedPanel.setAttribute('aria-busy',String(!loaded&&!failure));
     const signature=JSON.stringify([getLocale(),loaded,failure,search.value,getSelected(),entries]);
     if(signature===rendered)return;
     rendered=signature;
     const focused=document.activeElement?.dataset.historyId;
     list.replaceChildren();
     if(!entries.length){
+      if(failure||!loaded)return;
       const empty=document.createElement('p');empty.className='history-empty';
-      empty.textContent=failure?chatText('履歴を取得できませんでした。アプリを再読み込みしてください。'):!loaded?chatText('保存した会話を読み込んでいます。'):all.length?chatText('検索に一致する会話はありません。'):chatText('保存された会話はまだありません。会話すると、ここから開けます。');
+      empty.textContent=all.length?chatText('検索に一致する会話はありません。'):chatText('保存された会話はまだありません。会話すると、ここから開けます。');
       list.append(empty);return;
     }
     for(const entry of entries){
@@ -43,7 +63,14 @@ export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api
     }
     if(focused)list.querySelector(`[data-history-id="${CSS.escape(focused)}"]`)?.focus({preventScroll:true});
   }
-  function open(){if(!dialog.open)dialog.showModal();rendered='';render();search.focus();}
+  function open(options={}){
+    fromVillage=options.fromVillage===true;
+    if(!dialog.open)dialog.showModal();
+    rendered='';
+    const importing=fromVillage&&!getDemo();
+    showPanel(importing);
+    (importing?showImport:search).focus();
+  }
   for(const button of document.querySelectorAll('[data-history-open]'))button.addEventListener('click',open);
   document.querySelector('#history-close').addEventListener('click',()=>dialog.close());
   retrySave.addEventListener('click',async()=>{
@@ -62,20 +89,22 @@ export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api
 }
 
 function importSummary(imported, skipped, failed) {
-  return chatText('{count}件を取り込みました。',{count:imported||0}) + (skipped?chatText(' {count}件は取り込み済みです。',{count:skipped}):'') + (failed?chatText(' {count}ファイルを取り込めませんでした。',{count:failed}):chatText(' 下の履歴一覧から開けます。'));
+  return chatText('{count}件を取り込みました。',{count:imported||0}) + (skipped?chatText(' {count}件は取り込み済みです。',{count:skipped}):'') + (failed?chatText(' {count}ファイルを取り込めませんでした。',{count:failed}):'');
 }
 
 function initCodexMigration({api,onImported,getDemo,dates}) {
   const element=id=>document.getElementById(id);
-  const fields=element('history-migration-fields'),archived=element('history-codex-archived');
+  const fields=element('history-migration-fields'),archived=element('history-codex-archived'),fileSource=element('history-file-source');
   const load=element('history-codex-load'),more=element('history-codex-more'),list=element('history-codex-list');
   const selection=element('history-codex-selection'),select=element('history-codex-select'),submit=element('history-codex-import');
   const files=element('history-codex-files'),status=element('history-migration-status'),error=element('history-migration-error'),warnings=element('history-migration-warnings');
   const maximum=20,maxFileBytes=16*1024*1024;
-  let busy=false,rows=[],cursor=null,selected=new Set(),message='';
+  let busy=false,rows=[],cursor=null,selected=new Set(),message='',requested=false;
   function refresh() {
     const unavailable=getDemo()||typeof api!=='function';
     fields.disabled=busy||unavailable;
+    files.disabled=busy||unavailable;
+    element('history-finish').disabled=busy;
     fields.setAttribute('aria-busy',String(busy));
     more.hidden=!cursor;
     selection.hidden=!rows.length;
@@ -115,6 +144,7 @@ function initCodexMigration({api,onImported,getDemo,dates}) {
     const requestedCursor=append?cursor:null;
     if(append&&!requestedCursor)return;
     await run(async()=>{
+      requested=true;load.hidden=false;
       message=chatText('Codexの会話を読み込んでいます…');refresh();
       const result=await api('history/codex/list',{cursor:requestedCursor,archived:archived.checked});
       if(!Array.isArray(result.data))throw Error(chatText('Codexの会話一覧を読み込めませんでした。'));
@@ -122,14 +152,15 @@ function initCodexMigration({api,onImported,getDemo,dates}) {
       const known=new Set(rows.map(row=>row.id));
       for(const row of result.data)if(typeof row.id==='string'&&!known.has(row.id)){rows.push(row);known.add(row.id);}
       cursor=result.nextCursor||null;
-      message=rows.length?chatText('{count}件の会話を表示しています。一度に{max}件まで選択できます。', {count:rows.length,max:maximum}):chatText('この保存先に該当する会話はありません。別のPCの履歴はファイルから取り込めます。');
+      message=rows.length?chatText('{count}件の会話を表示しています。一度に{max}件まで選択できます。', {count:rows.length,max:maximum}):chatText('該当する会話はありません。Codex アプリの履歴ファイルも取り込めます。');
+      if(!rows.length&&!cursor)fileSource.open=true;
       renderRows();
     });
   }
   load.addEventListener('click',()=>loadRows(false));
   more.addEventListener('click',()=>loadRows(true));
   archived.addEventListener('change',()=>{
-    rows=[];cursor=null;selected.clear();message=chatText('「Codexの会話を読み込む」で一覧を更新してください。');fail('');showWarnings();renderRows();
+    rows=[];cursor=null;selected.clear();renderRows();loadRows(false);
   });
   list.addEventListener('change',event=>{
     const checkbox=event.target.closest('[data-codex-history-id]');if(!checkbox)return;
@@ -172,5 +203,5 @@ function initCodexMigration({api,onImported,getDemo,dates}) {
     });
   });
   refresh();
-  return {refresh};
+  return {refresh,openCandidates(){if(!requested)loadRows(false);}};
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {districtTerrainGeometry,districtScenery,villageRoadRects,villageRiverBanks,villageBridge,homesAt,developmentScenery,villageOutskirtsGeometry,villageSurroundingsScenery,villageOutskirtsLandmarks} from '../public/world-terrain.js';
+import {districtTerrainGeometry,districtScenery,villageRoadRects,villageRiverBanks,villageRiverSection,villageBridge,homesAt,developmentScenery,villageOutskirtsGeometry,villageSurroundingsScenery,villageOutskirtsLandmarks} from '../public/world-terrain.js';
 import {village3DScene} from '../public/village-3d-scene.js';
 import {drawDevelopmentLandscape} from '../public/village-art.js';
 import {VILLAGE_PLACES,VILLAGE_WORLD} from '../public/village-world.js';
@@ -47,6 +47,18 @@ test('river strips follow the shared 2D bank polygon within one world unit',()=>
     }
   });
   assert.ok(new Set(water.map(strip=>Math.round(strip.left))).size>20,'the river must curve');
+});
+
+test('the visible river bends across the island while the existing timber deck spans its banks',()=>{
+  for(const reach of [[-3900,-3100,-2200,-1500],[1650,2140,3600,4390,5850]]){
+    const banks=reach.map(y=>villageRiverSection(y).left);
+    assert.ok(Math.max(...banks)-Math.min(...banks)>1400,'each reach must bend at atlas scale');
+    assert.ok(banks.slice(1).some((x,i)=>x>banks[i])&&banks.slice(1).some((x,i)=>x<banks[i]));
+  }
+  for(const y of [villageBridge.y,villageBridge.y+villageBridge.h]){
+    const bank=villageRiverSection(y);
+    assert.ok(villageBridge.x<=bank.left&&villageBridge.x+villageBridge.w>=bank.right);
+  }
 });
 
 test('homes, well, gardens and trees are deterministic shared landmarks',()=>{

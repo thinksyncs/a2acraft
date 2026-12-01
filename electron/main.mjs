@@ -372,12 +372,11 @@ async function startBackend(token) {
 
 }
 
-function createDesktopSession(){
+function createDesktopSession(startupURL){
   const desktopSession = session.fromPartition('chat-ui-' + randomBytes(12).toString('hex'));
   desktopSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   desktopSession.setPermissionCheckHandler(() => false);
   desktopSession.on('will-download', event => event.preventDefault());
-  const startupURL = startupPageURL();
   desktopSession.webRequest.onBeforeRequest((details, callback) => {
     const isStartupPage = !origin && details.resourceType === 'mainFrame' && details.url === startupURL;
     callback({cancel: !isStartupPage && !isAppUrl(details.url, origin)});
@@ -390,7 +389,7 @@ async function stopBackend() {
   await stopOwnedChild(backend);
 }
 
-function createWindow(desktopSession) {
+function createWindow(desktopSession, startupURL) {
   window = new BrowserWindow({
     width: 1560, height: 1060, minWidth: 920, minHeight: 620,
     title: 'A2ACraft · Toppy', backgroundColor: '#060b12',
@@ -437,7 +436,7 @@ function createWindow(desktopSession) {
   window.on('maximize', windowState); window.on('unmaximize', windowState);
   // Provide an app-owned surface immediately and keep its native identity for
   // the entire session, including a slow settings or backend startup.
-  return beginWindowSession(window, revealAppWindow);
+  return beginWindowSession(window, revealAppWindow, startupURL);
 }
 
 async function loadProductWindow(navigate) {
@@ -505,8 +504,10 @@ else {
     event.preventDefault(); closeWithSavedDrafts();
   });
   app.whenReady().then(async () => {
-    const desktopSession=createDesktopSession();
-    const navigate = createWindow(desktopSession);
+    const frontendRoot = app.isPackaged ? path.join(process.resourcesPath, 'backend', 'public') : path.join(app.getAppPath(), 'public');
+    const startupURL = startupPageURL(frontendRoot);
+    const desktopSession=createDesktopSession(startupURL);
+    const navigate = createWindow(desktopSession, startupURL);
     await mkdir(app.getPath('userData'), { recursive: true, mode: 0o700 });
     if(quitting)return;
     await readSettings();
