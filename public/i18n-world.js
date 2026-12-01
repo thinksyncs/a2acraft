@@ -14,7 +14,7 @@ const english = {
   "更新できませんでした。前回取得した時刻表を表示しています。": "Update failed. Showing the last downloaded timetable.",
   "時刻表を取得できませんでした。": "The timetable could not be downloaded.",
   "時刻表を取得中…": "Downloading timetable…",
-  "時刻表上の活動 · {count}人（日本時間）": "Following scheduled departures · {count} residents (JST)",
+  "時刻表上の活動 · {count}人（日本時間）": "Residents following scheduled departures · {count} (JST)",
   "今は発車時刻に連動する村人はいません。": "No residents have a matching departure right now.",
   "時刻表上 · {activity}（日本時間）": "Scheduled · {activity} (JST)",
   "出会いの記録を開く": "Open encounter history",

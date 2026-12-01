@@ -100,3 +100,49 @@ test('keeps the original request in a long conversation whose recent messages ha
   for (let i=0; i<50; i++) messages.push({role:'assistant',text:'作業を続けています'});
   assert.equal(project([chat('long','',{messages})])[0].station, '岩瀬浜');
 });
+
+test('an explicit departure and destination require alighting downstream on the same trip', () => {
+  const dep = (from, onward, id, offset) => ({...train(from, port.route, at + offset * minute, id), onwardStopIds:onward});
+  const options = [
+    dep('beach', ['centre','toyama'], 'reverse', 0),
+    dep('toyama', ['south'], 'wrong-way', 1),
+    dep('toyama', ['centre','beach','south'], 'correct', 4),
+  ];
+  for (const text of ['富山駅から岩瀬浜へ市電で行く','富山駅から岩瀬浜電停まで','富山駅から岩瀬浜に行く']) {
+    assert.deepEqual(project([chat('a',text)], options).map(a => [a.stopId,a.tripId]), [['toyama','correct']]);
+  }
+  assert.equal(project([chat('b','岩瀬浜電停から富山駅へ市電で戻る')], options)[0].tripId, 'reverse');
+  assert.equal(project([chat('c','富山駅から丸の内電停まで')], options)[0].tripId, 'correct');
+  assert.deepEqual(project([chat('d','富山駅から岩瀬浜へ市電で行く')], [city,port]), []);
+  assert.deepEqual(project([chat('e','富山駅から西富山駅まで市電で行く')], options), []);
+  assert.deepEqual(project([chat('f','西富山駅から富山駅へ市電で行く')], options), []);
+});
+
+test('matches the stated via stops in order before the alighting stop', () => {
+  const route = [ ['beach','centre','south'], ['centre','south'], ['centre','beach','south'] ];
+  const options = route.map((onwardStopIds,i) => ({
+    ...train('toyama', port.route, at + i * minute, String(i)), onwardStopIds,
+  }));
+  for (const text of ['富山駅から丸の内電停を経由して岩瀬浜へ', '丸の内経由で富山駅から岩瀬浜まで', '富山駅から岩瀬浜へ、丸の内経由で']) {
+    assert.equal(project([chat('x',text)], options)[0]?.tripId, '2');
+  }
+  assert.deepEqual(project([chat('y','富山駅から未知駅を経由して岩瀬浜へ')], options), []);
+});
+
+test('recognizes a stop by its everyday name when the feed includes a parenthetic landmark', () => {
+  const schedule = {
+    stops:[...stops,{id:'hasu',name:'蓮町（馬場記念公園前）'}],
+    departures:[{...city,onwardStopIds:['hasu','beach']}],
+  };
+  assert.equal(buildRailActivities([chat('a','富山駅から蓮町を経由して岩瀬浜まで市電で行きたい')],schedule,at)[0]?.stopId,'toyama');
+});
+
+test('a list sharing one via marker must be served in the stated order', () => {
+  const options = [
+    {...city,tripId:'skips-first',onwardStopIds:['hasu','beach']},
+    {...city,tripId:'opposite-order',onwardStopIds:['hasu','centre','beach']},
+    {...city,tripId:'same-order',onwardStopIds:['centre','hasu','beach']},
+  ];
+  const schedule = {stops:[...stops,{id:'hasu',name:'蓮町'}],departures:options};
+  assert.equal(buildRailActivities([chat('x','富山駅から丸の内・蓮町を経由して岩瀬浜まで')],schedule,at)[0]?.tripId,'same-order');
+});

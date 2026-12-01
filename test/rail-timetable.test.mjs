@@ -25,6 +25,21 @@ test('service days combine previous-day 24-hour trips and date exceptions across
   assert.deepEqual(railWindow(schedule, at('2026-12-02T00:00')).departures, []);
 });
 
+
+test('onward destinations follow each trip sequence and exclude stops without alighting', () => {
+  const fixture = new Map(timetable);
+  fixture.set('stops.txt', 'stop_id,stop_name\na,富山駅\nb,途中の電停\nc,通過地点\nd,終点');
+  fixture.set('stop_times.txt', [
+    'trip_id,stop_id,stop_sequence,departure_time,pickup_type,drop_off_type',
+    'night,d,4,24:09:00,1,0', 'night,b,2,24:06:00,0,0',
+    'night,a,1,24:05:00,0,1', 'night,c,3,24:08:00,1,1',
+  ].join('\n'));
+  const {departures} = railWindow(compileRailSchedule(fixture), at('2026-12-01T00:05'));
+  assert.deepEqual(departures.map(row => [row.stopId, row.onwardStopIds]), [
+    ['a', ['b', 'd']], ['b', ['d']]
+  ]);
+});
+
 test('valid idle periods are empty and an expired feed is identified', () => {
   assert.equal(railWindow(schedule, at('2026-12-01T12:00')).departures.length, 0);
   assert.throws(() => railWindow(schedule, at('2027-01-03T12:00')), /有効期間外/);

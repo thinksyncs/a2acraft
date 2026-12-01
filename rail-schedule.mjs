@@ -42,13 +42,29 @@ export function compileRailSchedule(tables) {
   for (const row of records(tables, 'trips')) {
     if (routes.has(row.route_id) && row.service_id) trips.set(row.trip_id, row);
   }
-  const events = [];
+  const stopsByTrip = new Map();
   for (const row of records(tables, 'stop_times')) {
-    const trip = trips.get(row.trip_id), offset = timeOffset(row.departure_time);
-    if (!trip || !stops.has(row.stop_id) || !Number.isFinite(offset)) continue;
-    if (row.pickup_type && row.pickup_type !== '0') continue;
-    events.push({service:trip.service_id, offset, stopId:row.stop_id, routeId:trip.route_id,
-      route:routes.get(trip.route_id), tripId:row.trip_id, headsign:row.stop_headsign || trip.trip_headsign || ''});
+    if (!trips.has(row.trip_id) || !stops.has(row.stop_id)) continue;
+    if (!stopsByTrip.has(row.trip_id)) stopsByTrip.set(row.trip_id, []);
+    stopsByTrip.get(row.trip_id).push(row);
+  }
+  const events = [];
+  for (const [tripId, rows] of stopsByTrip) {
+    const trip = trips.get(tripId);
+    if (rows.length > 256) throw Error('Too many stops in one tram trip');
+    rows.sort((a, b) => Number(a.stop_sequence) - Number(b.stop_sequence));
+    // The same line can run both ways or loop back through a stop.
+    // Keep only alighting stops that this particular departure still serves.
+    let onwardStopIds = [];
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i], offset = timeOffset(row.departure_time);
+      if ((!row.pickup_type || row.pickup_type === '0') && Number.isFinite(offset)) {
+        events.push({service:trip.service_id, offset, stopId:row.stop_id, routeId:trip.route_id,
+          route:routes.get(trip.route_id), tripId, headsign:row.stop_headsign || trip.trip_headsign || '',
+          onwardStopIds});
+      }
+      if (!row.drop_off_type || row.drop_off_type === '0') onwardStopIds = [row.stop_id, ...onwardStopIds];
+    }
   }
   if (!events.length) throw Error('No rail departures in timetable');
   events.sort((a,b) => a.offset - b.offset);

@@ -52,6 +52,60 @@ function chatText(chat) {
   return normalize(text.join('\n'));
 }
 
+// Read stop particles within one sentence. Each set can contain several platforms
+// at the same named stop. Later sentences may update a previously stated trip.
+function directedJourney(text, mentions) {
+  let latest = null, stationIndex = 0;
+  for (const match of text.matchAll(/[^。！？!?\n]+/gu)) {
+    const sentence = match[0];
+    const end = match.index + sentence.length;
+    const stations = [];
+    while (stationIndex < mentions.length && mentions[stationIndex].start < end) {
+      const station = mentions[stationIndex++];
+      const tail = text.slice(station.end, end).replace(/^\s*(?:駅|電停|停留場)?\s*[」』）)]?\s*/u, '');
+      stations.push({ids:station.ids, tail, start:station.start - match.index, position:station.end - match.index});
+    }
+    const origins = stations.filter(station => station.tail.startsWith('から'));
+    const origin = origins.at(-1);
+    const from = origin?.position ?? sentence.indexOf('から');
+    if (from < 0 || !stations.length) continue;
+    const destinations = stations.filter(station => station.position > from && /^(?:まで|へ|に(?!寄))/u.test(station.tail));
+    const via = stations.filter((station, i) => {
+      if (origins.length > 1 && station.position <= from) return false;
+      // Stops sharing one 経由 marker can be listed as A・B or AとB.
+      let last = i;
+      while (last + 1 < stations.length && /^(?:駅|電停|停留場)?\s*[、,・と]\s*$/u.test(
+        sentence.slice(stations[last].position, stations[last+1].start))) last += 1;
+      return /^(?:を?経由|を通って|に寄って)/u.test(stations[last].tail);
+    });
+    const destination = destinations.at(-1);
+    const afterFrom = sentence.slice(from + 2);
+    // If the named destination or a via stop is unknown, no listed train
+    // establishes this trip. Do not reinterpret its other endpoint as a boarding stop.
+    const unknownDestination = !destination && /(?:まで|へ|(?:駅|停留場|電停)に)/u.test(afterFrom);
+    const unknownVia = (sentence.match(/経由/gu) || []).length > via.filter(station => /経由/u.test(station.tail.slice(0, 3))).length;
+    if (!origin && !destination) continue;
+    latest = {origin:origin?.ids, calls:[...via.map(stop => stop.ids), ...(destination ? [destination.ids] : [])],
+      unresolved:!origin || unknownDestination || unknownVia};
+  }
+  return latest;
+}
+
+function followsJourney(departure, journey) {
+  if (!journey) return true;
+  if (journey.unresolved || !journey.origin.has(departure.stopId)) return false;
+  if (!journey.calls.length) return true;
+  if (!Array.isArray(departure.onwardStopIds)) return false;
+  let index = 0;
+  for (const stopId of departure.onwardStopIds) {
+    if (journey.calls[index].has(stopId)) {
+      index += 1;
+      if (index === journey.calls.length) return true;
+    }
+  }
+  return false;
+}
+
 function railMentions(text, catalog) {
   const local = toyamaContext.test(text);
   const routes = new Set();
@@ -64,7 +118,7 @@ function railMentions(text, catalog) {
     for (const route of catalog.routes.get(name)) routes.add(route);
     routeSpans.push([match.index, match.index + name.length]);
   }
-  const stops = new Set();
+  const stops = new Set(), mentions = [];
   for (const match of matchingNames(text, catalog.stopMatcher)) {
     const name = match[0];
     if (!hasNameBoundaries(text, name, match.index)) continue;
@@ -75,14 +129,17 @@ function railMentions(text, catalog) {
     const lineStart = text.lastIndexOf('\n', match.index - 1) + 1;
     const lineEnd = text.indexOf('\n', match.index);
     const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
-    if (!stationMention && !railContext.test(line) && !routes.size) continue;
+    if (!stationMention && !railContext.test(line) && !routes.size && !/から[^。！？]*(?:まで|へ|に)/u.test(line)) continue;
+    const ids = new Set();
     for (const stopId of catalog.stops.get(name)) {
       const canonical = normalize(catalog.stopById.get(stopId).name).replace(/(?:駅|電停|停留場)$/u, '');
       if (!local && commonStops.has(canonical)) continue;
       stops.add(stopId);
+      ids.add(stopId);
     }
+    if (ids.size) mentions.push({start:match.index, end:match.index + name.length, ids});
   }
-  return {stops, routes};
+  return {stops, routes, journey:directedJourney(text, mentions)};
 }
 
 function timetableCatalog(schedule) {
@@ -91,7 +148,10 @@ function timetableCatalog(schedule) {
   for (const stop of schedule.stops) {
     if (!stop?.id || !normalize(stop.name)) continue;
     stopById.set(stop.id, stop);
-    addName(stops, stop.name, stop.id);
+    const stationName = normalize(stop.name);
+    addName(stops, stationName, stop.id);
+    const shortName = stationName.replace(/\s*\([^()]+\)\s*$/u, '');
+    if (shortName !== stationName) addName(stops, shortName, stop.id);
     if (Array.isArray(stop.aliases)) {
       for (const alias of stop.aliases) addName(stops, alias, stop.id);
     }
@@ -120,7 +180,7 @@ function nextActivity(mentions, catalog, nowMs) {
   const {stops, routes} = mentions;
   if (!stops.size && !routes.size) return null;
   let eligible = catalog.departures.filter(departure => (!routes.size || routes.has(departure.route))
-    && (!stops.size || stops.has(departure.stopId)));
+    && (!stops.size || stops.has(departure.stopId)) && followsJourney(departure, mentions.journey));
   if (!stops.size) {
     // For a line-only mention, follow one stop rather than switching stops
     // every time another tram on that line departs somewhere in the city.
