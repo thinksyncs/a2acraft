@@ -2,7 +2,7 @@
 
 [日本語](mac-first-start.md)
 
-Download the Apple Silicon ZIP linked in the [README](../README.md). Compare its SHA-256 with the value shown there. In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it. The tester build is ad-hoc signed. See the README for supported macOS versions and Apple's first-launch instructions.
+Download the [notarized Tauri 0.4.26 ZIP for Apple Silicon](https://github.com/thinksyncs/a2acraft/releases/download/v0.4.26-tauri/A2ACraft-0.4.26-Tauri-mac-arm64-notarized.zip). You can check its SHA-256 and the supported macOS versions in the [README](../README.md#try-a2acraft-on-mac). In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it from there.
 
 ## Choose your language
 
@@ -17,3 +17,7 @@ Starting with 0.4.25, the Connect screen follows your preferred supported langua
 5. In Finder press **⇧⌘G** and paste the folder path from the reply. Open `hello.txt` and check its contents.
 
 You can explore the sample village using **Open offline**. Live Codex replies and file creation require a connection. If the connection check reports a managed policy error, its diagnostic identifies the failed check. A dedicated workspace can be selected in Settings.
+
+## Record a sample walk
+
+With the notarized app installed in **Applications**, download and unzip the [original 0.4.26 ZIP](https://github.com/thinksyncs/a2acraft/releases/download/v0.4.26-tauri/A2ACraft-0.4.26-Tauri-mac-arm64.zip). Copy only `村の散策と会話を録画.command` into a new empty folder, then open that copy in Finder. The recorder will use the app in Applications. Keep the village window visible until Terminal shows the path to the recording.
