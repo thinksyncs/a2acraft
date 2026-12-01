@@ -1,0 +1,35 @@
+name: Check the published macOS 0.4.26 ZIP
+on:
+  push:
+    branches: [verify/notarized-026]
+permissions: {}
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Download the published ZIP and match the GitHub release digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
+            -o published.zip https://github.com/thinksyncs/a2acraft/releases/download/v0.4.26-tauri/A2ACraft-0.4.26-Tauri-mac-arm64-notarized.zip
+          echo 'fb4efd380d9454180bfae95383a986451d54a55c1daa03c0245741a109887858  published.zip' | shasum -a 256 -c -
+          ditto -x -k published.zip extracted
+          ls -A extracted
+      - name: Verify the bundle identity, Developer ID, notarization ticket and Gatekeeper
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/extracted/A2ACraft.app"
+          plist="$app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" = 'com.thinksyncs.chatui.tauri'
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" = '0.4.26'
+          exe=$(plutil -extract CFBundleExecutable raw -o - "$plist")
+          test "$(lipo -archs "$app/Contents/MacOS/$exe")" = 'arm64'
+          codesign --verify --strict --deep --verbose=2 "$app"
+          codesign --verify --strict -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app"
+          codesign --display --verbose=4 "$app" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier|Timestamp)='
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=4 "$app"
