@@ -97,6 +97,8 @@ const sourceFiles = [
   "village-demo.js",
   "village-initiative.js",
   "village-model.js",
+  "rail-activities.js",
+  "village-rail.js",
   "village-party-control.js",
   "village-resident-motion.js",
   "village-semantic-layout.js",

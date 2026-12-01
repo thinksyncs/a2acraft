@@ -339,3 +339,12 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 #village-encounters p{white-space:pre-wrap}
 #village-encounter-notice{position:absolute;z-index:6;left:50%;bottom:108px;transform:translateX(-50%);width:max-content;max-width:min(430px,calc(100% - 20px));padding:6px 12px;background:#173829f5;border:1px solid #d2c38c;border-radius:8px;color:#fff2cc;white-space:pre-line;overflow-wrap:anywhere;text-align:start;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #village-encounter-notice[hidden]{display:none}
+
+.village-rail {margin:10px 0;padding:8px 10px;background:#233e36;border:1px solid #82977777;border-radius:7px;font-size:14px}
+.village-rail summary {cursor:pointer;color:#f2dfaa;font-weight:600}
+.village-rail p {margin:6px 0;overflow-wrap:anywhere}
+.village-directory .village-rail label {display:flex;gap:8px;align-items:center;margin:8px 0;cursor:pointer;font-size:14px}
+.village-rail input {width:auto;flex:none}
+.village-rail a {color:#ffe6a6}
+.history-village #village-open-timetable {min-height:30px;width:auto;margin-top:6px;padding:3px 8px;font-size:12px}
+.village-resident-copy .village-rail-label {color:#f2d78e}

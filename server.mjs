@@ -42,6 +42,7 @@ import {BoardDispatchStore,selectBoardParty,eligibleBoardTodos} from './board-di
 import {MediaStore} from './media.mjs';
 import {InboxStore} from './inbox.mjs';
 import {SchedulerStore} from './schedules.mjs';
+import {railTimetable} from './rail-timetable.mjs';
 import {DailyReportStore} from './reports.mjs';
 import {buildDailyReport} from './public/daily-report.js';
 import {MAX_CODEX_HISTORY_BYTES,listCodexHistory,readCodexHistory,parseCodexRolloutBundle} from './codex-history.mjs';
@@ -1115,6 +1116,9 @@ const server=http.createServer(async(req,res)=>{
     return json(res,200,await attachments.upload({conversationId,name:url.searchParams.get('name'),mimeType:req.headers['content-type'],bytes:await attachmentBody(req)}));
    }
    const b=await body(req,p==='/api/history/codex/file'?MAX_CODEX_HISTORY_BYTES*6+4096:p==='/api/reports/save'?650000:65536);
+   if(p==='/api/rail/timetable'){
+    try{return json(res,200,await railTimetable());}catch(error){return json(res,503,{error:error.message});}
+   }
    if(p==='/api/encounters/state')return json(res,200,encounters.public());
    if(p==='/api/encounters/settings'){
     const result=await encounters.configure(b.enabled);

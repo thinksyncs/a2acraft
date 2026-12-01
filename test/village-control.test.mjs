@@ -15,7 +15,7 @@ import { villageDemoActivityState, villageDemoChats } from "../public/village-de
 // Run the actual controller, animation and canvas drawing, without a browser,
 // external services or WebGL. Character ground shadows locate the rendered
 // party; real canvas transforms keep viewport culling meaningful in the fixture.
-function fixture(t, { saved, demo = false, sampleWalk = false, building = false, visible = true, extraChats = [], withTeams = false, teamMessaging, initiative, meetingOptions } = {}) {
+function fixture(t, { saved, api, demo = false, sampleWalk = false, building = false, visible = true, extraChats = [], withTeams = false, teamMessaging, initiative, meetingOptions } = {}) {
   const frames = new Map(), storage = new Map(), navigations = [], openedChats = [];
   const documentListeners = new Map();
   let nextFrame = 0, now = 0, view, root;
@@ -24,7 +24,7 @@ function fixture(t, { saved, demo = false, sampleWalk = false, building = false,
       this.tagName = tag; this.dataset = {}; this.style = { setProperty() {} };
       this.children = []; this.listeners = new Map(); this.attributes = new Map();
       this.classList = { add() {}, toggle() {} }; this.value = ""; this.open = false;
-      this.clientWidth = 1000; this.clientHeight = 640; this.shadows = [];
+      this.clientWidth = 1000; this.clientHeight = 640; this.shadows = []; this.railMarkers=[];
       let matrix={a:1,b:0,c:0,d:1,e:0,f:0};const states=[];
       this.context = new Proxy({canvas:this,
         measureText:text=>({width:String(text).length*6}),
@@ -35,7 +35,7 @@ function fixture(t, { saved, demo = false, sampleWalk = false, building = false,
         translate:(x,y)=>{matrix.e+=matrix.a*x+matrix.c*y;matrix.f+=matrix.b*x+matrix.d*y;},
         scale:(x,y)=>{matrix.a*=x;matrix.b*=x;matrix.c*=y;matrix.d*=y;},
         ellipse:(x,y)=>{if(this.context.fillStyle==="#17382e60")this.shadows.push({x:x-1,y:y-1});},
-        fillRect:(x,y,w,h)=>{if(x===0&&y===0&&w===1000&&h===640)this.shadows=[];},
+        fillRect:(x,y,w,h)=>{if(x===0&&y===0&&w===1000&&h===640){this.shadows=[];this.railMarkers=[];}if(x===-5&&y===-6&&w===10&&h===10)this.railMarkers.push(this.context.fillStyle);},
       }, {get:(target,key)=>key in target ? target[key] : ()=>{}});
     }
     getContext() { return this.context; }
@@ -90,7 +90,7 @@ function fixture(t, { saved, demo = false, sampleWalk = false, building = false,
   const state=withTeams||sampleWalk?structuredClone(villageDemoActivityState(baseState)):baseState;
   const start=()=>{
     root=new Element();root.id="history-village";body.replaceChildren(root);
-    view=initVillage({...meetingOptions,getChats:()=>chats,getState:()=>state,demo,teamMessaging,initiative,onNavigate:id=>navigations.push(id),
+    view=initVillage({...meetingOptions,...(api?{api}:{}),getChats:()=>chats,getState:()=>state,demo,teamMessaging,initiative,onNavigate:id=>navigations.push(id),
       onOpenChat:(id,encounter)=>openedChats.push({id,encounter})});
     if(visible)view.setVisible(true);return view;
   };
@@ -585,4 +585,46 @@ test('walking back through a teammate reports their distinct chat IDs through th
   const count=contacts.length;
   f.advance(10,150);
   assert.equal(contacts.length,count);
+});
+
+test('a real village opts in locally then follows a tram departure without moving the controlled party', async t=>{
+  const calls=[];
+  const at=Date.parse('2026-12-01T14:05:00+09:00');
+  let now=at-2*60_000, reject=true;
+  t.mock.method(Date,'now',()=>now);
+  const chats=['rail','unrelated','busy'].map((id,index)=>({id,characterName:id,title:id,status:id==='busy'?'running':'idle',
+    messages:[{id:'u'+index,role:'user',text:index===1?'夕食を作ろう':'富山駅の電車で移動しよう'}]}));
+  const schedule={stops:[{id:'t',name:'富山駅'}],departures:[{stopId:'t',routeId:'1',tripId:'7',
+    route:'市内軌道線',headsign:'南富山駅前',departureAt:at}],fetchedAt:now,
+    sourceUrl:'https://opendata.pref.toyama.jp/dataset/chitetsu_tram_gtfs',sourceName:'富山地方鉄道 市内電車'};
+  const api=async(...args)=>{calls.push(args);if(reject)throw Error('offline');return schedule;};
+  const f=fixture(t,{extraChats:chats,api}),flush=()=>new Promise(resolve=>setImmediate(resolve));
+  const toggle=f.element('village-rail-enabled'),status=f.element('village-rail-status'),hero=f.hero();
+  const roster=()=>f.element('village-residents').querySelectorAll('small').map(el=>el.textContent).filter(s=>s?.includes('時刻表上'));
+  const canvas=f.element('village-canvas');
+  assert.equal(toggle.checked,false);assert.equal(calls.length,0);
+  f.element('village-open-timetable').click();
+  assert.equal(f.element('village-rail').open,true);assert.equal(calls.length,0);
+  toggle.checked=true;toggle.onchange();await flush();
+  assert.deepEqual(calls,[['rail/timetable',{}]]);
+  assert.equal(JSON.parse(f.storage.get(f.key)).railEnabled,true);assert.match(status.textContent,/取得できません/);
+  reject=false;f.element('village-rail-retry').click();await flush();
+  assert.deepEqual(calls,[['rail/timetable',{}],['rail/timetable',{}]]);
+  assert.deepEqual(roster(),['時刻表上 · 電車を待つ · 富山駅 14:05発 · 市内軌道線 · 南富山駅前（日本時間）']);
+  assert.equal(canvas.railMarkers.includes('#f3d28a'),true);
+  assert.deepEqual(f.hero(),hero);
+  f.hide(true);now=at;f.hide(false);f.advance();
+  assert.match(roster().join(),/電車で移動中/);assert.equal(canvas.railMarkers.includes('#c6e1d2'),true);
+  assert.equal(calls.length,2);
+  toggle.checked=false;toggle.onchange();
+  assert.equal(roster().length,0);assert.equal(canvas.railMarkers.length,0);
+  f.hide(true);now+=20*60_000;f.hide(false);assert.equal(calls.length,2);
+});
+
+test('the sample village never downloads a timetable, including with a restored preference',t=>{
+  let calls=0;
+  const f=fixture(t,{demo:true,saved:{railEnabled:true},api:async()=>{calls++;}});
+  const toggle=f.element('village-rail-enabled');assert.equal(toggle.disabled,true);
+  toggle.checked=true;toggle.onchange();
+  assert.equal(toggle.checked,false);assert.equal(calls,0);
 });

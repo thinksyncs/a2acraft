@@ -1,6 +1,22 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "市内電車の時刻表": "City tram timetable",
+  "停留場へ歩く": "Walking to the stop",
+  "電車を待つ": "Waiting for the tram",
+  "電車で移動中": "On the tram",
+  "{phase} · {station} {time}発 · {route}": "{phase} · {station}, departs {time} · {route}",
+  "富山市内電車の時刻表を取得し、会話に登場する停留場の発車時刻に合わせて村人が動きます。会話と停留場の照合はこの端末で行います。": "Residents follow scheduled departures at Toyama City Tram stops mentioned in their chats. The app downloads the timetable and matches chats on this device.",
+  "時刻表と村人の活動を連動": "Let residents follow the timetable",
+  "もう一度取得": "Retry download",
+  "取得 {time}（日本時間） · 出典 ": "Retrieved {time} JST · Source: ",
+  "実際の時刻表は自分の村で利用できます。": "Timetable downloads are available in your own village.",
+  "更新できませんでした。前回取得した時刻表を表示しています。": "Update failed. Showing the last downloaded timetable.",
+  "時刻表を取得できませんでした。": "The timetable could not be downloaded.",
+  "時刻表を取得中…": "Downloading timetable…",
+  "時刻表上の活動 · {count}人（日本時間）": "Following scheduled departures · {count} residents (JST)",
+  "今は発車時刻に連動する村人はいません。": "No residents have a matching departure right now.",
+  "時刻表上 · {activity}（日本時間）": "Scheduled · {activity} (JST)",
   "出会いの記録を開く": "Open encounter history",
   "村で出会いました · {names}": "Village encounter · {names}",
   "住民の出会い": "Resident encounters",
