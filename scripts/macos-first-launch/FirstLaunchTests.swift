@@ -16,8 +16,9 @@ final class FirstLaunchTests: XCTestCase {
             buttons.matching(NSPredicate(format: "label IN %@ OR title IN %@ OR identifier IN %@",
                                          labels, labels, labels)).firstMatch
         }
-        let connect = button(labels: ["Connect", "Connect →"])
-        let offline = button(labels: ["Open offline", "接続せずに開く"])
+        let connect = button(labels: ["Use Codex", "Codex を使う"])
+        let offline = button(labels: ["Open locally (no AI usage)", "Open locally (no AI usage) →",
+                                      "ローカルで開く（AI利用料なし）", "ローカルで開く（AI利用料なし） →"])
         let usable = NSPredicate(format: "exists == YES AND enabled == YES")
         let connectReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
         let offlineReady = XCTNSPredicateExpectation(predicate: usable, object: offline)
@@ -27,9 +28,16 @@ final class FirstLaunchTests: XCTestCase {
             if FileManager.default.fileExists(atPath: diagnostics.path) {
                 reportFirstLaunchFailure(app, connect: connect, offline: offline)
             }
-            XCTFail("Normal startup did not expose enabled Connect and Open offline buttons in the web view.")
+            XCTFail("Normal startup did not expose enabled local and Codex choices in the web view.")
             return
         }
+        connect.click()
+        let enableCloud = button(labels: ["Enable Codex", "Codex を有効にする"])
+        XCTAssertTrue(enableCloud.waitForExistence(timeout: 10), "Cloud execution must require its own choice.")
+        let cancel = button(labels: ["Cancel", "キャンセル"])
+        XCTAssertTrue(cancel.exists)
+        cancel.click()
+        XCTAssertTrue(offline.exists && offline.isEnabled, "Cancel must preserve the local entry point.")
     }
 
     @MainActor
@@ -47,7 +55,7 @@ final class FirstLaunchTests: XCTestCase {
                        "Could not establish a private connection", "アプリ専用の接続を確認できませんでした",
                        "The app screen did not become ready", "アプリ画面の起動を確認できませんでした",
                        "A2ACraft could not start", "A2ACraft を起動できませんでした",
-                       "Open offline", "接続せずに開く", "Reconnect", "再接続", "準備中",
+                       "Open locally (no AI usage)", "ローカルで開く（AI利用料なし）", "Use Codex", "Codex を使う", "Reconnect", "再接続", "準備中",
                        "LaunchRequested", "BootstrapNavigation", "BootstrapLoaded",
                        "AppNavigation", "AppDocumentLoaded", "RendererReady"]
         let matches = markers.filter { hierarchy.contains($0) }.joined(separator: " | ")
@@ -73,7 +81,7 @@ final class FirstLaunchTests: XCTestCase {
             }
             let recognized = normalized(lines.joined())
             let visual = markers.filter { recognized.contains(normalized($0)) }.joined(separator: " | ")
-            let connectLabel = lines.contains { ["connect", "connect→"].contains(normalized($0)) }
+            let connectLabel = lines.contains { ["usecodex", "codexを使う"].contains(normalized($0)) }
             print("FIRST_LAUNCH windowOCR connectLabel=\(connectLabel) markers=[\(visual)]")
         } catch {
             print("FIRST_LAUNCH window OCR unavailable")

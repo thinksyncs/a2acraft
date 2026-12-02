@@ -7,16 +7,24 @@ export const MAX_CODEX_HISTORY_MESSAGES=10000;
 const MAX_ITEMS=50000,MAX_PAGES=1000,PAGE_SIZE=100;
 const attachmentPlaceholder='［添付ファイルは移行されていません］';
 const omittedWarning='ツール実行・内部指示・推論の記録は移行していません。';
+const credentialWarning='認識できた認証情報を取り込み時に伏せました。';
 const injectedUserContext=/^(?:# AGENTS\.md instructions for(?:\s|$)|<environment_context(?:>|\s)|<permissions instructions>|<collaboration_mode>)/u;
 const attachmentWarning='添付ファイルの本体は移行していません。必要なファイルは送信前に添付し直してください。';
 // Legacy rollouts omit channel. Explicit assistant channels must identify text
 // intended for the user; analysis and unknown internal channels stay private.
 const visibleAssistantChannel=channel=>channel==null||channel==='final'||channel==='commentary';
+const visibleRecipient=recipient=>recipient==null||recipient==='all'||recipient==='user';
+// Only recognizable credential formats are masked. Arbitrary prose can still contain private information.
+export function redactHistoryText(text){
+ return text.replace(/-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----[\s\S]*?(?:-----END \1-----|$)/gu,'[REDACTED PRIVATE KEY]')
+  .replace(/\b(?:sk-(?:proj-|svcacct-|ant-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{25,}|github_pat_[A-Za-z0-9_]{30,}|xox[baprs]-[A-Za-z0-9-]{20,})/gu,'[REDACTED]')
+  .replace(/(\bAuthorization\s*:\s*(?:Bearer|Basic)\s+)[A-Za-z0-9_.~+/=-]+/giu,'$1[REDACTED]');
+}
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const fail=message=>{throw Error(message);};
 const boundedString=(value,max)=>typeof value==='string'?value.slice(0,max):'';
 const identifier=value=>typeof value==='string'&&value.length>0&&value.length<=200&&!/[\u0000-\u0020\u007f]/u.test(value);
-const titleText=value=>boundedString(value,4000).replace(/\s+/gu,' ').trim().slice(0,80);
+const titleText=value=>redactHistoryText(boundedString(value,4000)).replace(/\s+/gu,' ').trim().slice(0,80);
 function timestamp(value,{seconds=false}={}){
  if(typeof value==='number'){
   const result=seconds?value*1000:value;
@@ -33,7 +41,8 @@ function cursorValue(value){
 }
 function safeSummary(thread,archived){
  if(!object(thread)||!identifier(thread.id))fail('Codexの会話情報が不正です。');
- return {id:thread.id,title:titleText(thread.name)||titleText(thread.preview)||'Codexの会話',preview:boundedString(thread.preview,300),createdAt:timestamp(thread.createdAt,{seconds:true}),updatedAt:timestamp(thread.updatedAt,{seconds:true}),cwd:boundedString(thread.cwd,4096),archived};
+ const preview=visibleHistoryText('user',boundedString(thread.preview,4000))||'';
+ return {id:thread.id,title:titleText(thread.name)||titleText(preview)||'Codexの会話',preview:preview.slice(0,300),createdAt:timestamp(thread.createdAt,{seconds:true}),updatedAt:timestamp(thread.updatedAt,{seconds:true}),archived};
 }
 export async function listCodexHistory(rpc,{cursor=null,archived=false,searchTerm=''}={}){
  if(typeof archived!=='boolean'||typeof searchTerm!=='string'||searchTerm.length>200)fail('履歴の検索条件が不正です。');
@@ -43,12 +52,20 @@ export async function listCodexHistory(rpc,{cursor=null,archived=false,searchTer
  const data=page.data.map(thread=>safeSummary(thread,archived)).filter(row=>!seen.has(row.id)&&seen.add(row.id));
  return {data,nextCursor:cursorValue(page.nextCursor)};
 }
+export function visibleHistoryText(role,text){
+ if(typeof text!=='string'||!['user','assistant'].includes(role))return null;
+ if(role==='user'&&injectedUserContext.test(text.trimStart()))return null;
+ return redactHistoryText(text);
+}
 function collector(sourceThreadId){
  const messages=[],warnings=new Set();let bytes=0,itemCount=0;
  function add({role,text,createdAt=null,id,source,attachments=false}){
   if(++itemCount>MAX_ITEMS)fail('履歴の項目数が上限を超えています。');
   if(role!=='user'&&role!=='assistant'){warnings.add(omittedWarning);return;}
   if(typeof text!=='string')fail('会話本文の形式が不正です。');
+  const safe=visibleHistoryText(role,text);
+  if(safe===null){warnings.add(omittedWarning);return;}
+  if(safe!==text){text=safe;warnings.add(credentialWarning);}
   if(attachments){warnings.add(attachmentWarning);text+=(text?'\n\n':'')+attachmentPlaceholder;}
   if(!text)return;
   bytes+=Buffer.byteLength(text,'utf8');
@@ -74,7 +91,7 @@ function userContent(content){
 function addItem(result,item,createdAt){
  if(!object(item))fail('Codexの会話項目が不正です。');
  if(item.type==='userMessage')result.add({role:'user',...userContent(item.content),id:item.id,createdAt});
- else if(item.type==='agentMessage')result.add({role:'assistant',text:item.text,id:item.id,createdAt});
+ else if(item.type==='agentMessage'&&visibleAssistantChannel(item.channel)&&visibleRecipient(item.recipient))result.add({role:'assistant',text:item.text,id:item.id,createdAt});
  else result.warnings.add(omittedWarning);
 }
 async function pages(rpc,method,params,onRow){
@@ -124,7 +141,7 @@ export async function readCodexHistory(rpc,threadId,{archived=false}={}){
   for(const turn of hydrated.turns)await addTurn(turn);
  }
  if(!result.messages.length)fail('移行できるユーザーまたはアシスタントのメッセージがありません。');
- return {sourceThreadId:threadId,title:summary.title,createdAt:summary.createdAt,updatedAt:latest(summary.updatedAt,...result.messages.map(item=>item.createdAt)),cwd:summary.cwd,messages:result.messages,warnings:[...result.warnings]};
+ return {sourceThreadId:threadId,title:summary.title,createdAt:summary.createdAt,updatedAt:latest(summary.updatedAt,...result.messages.map(item=>item.createdAt)),messages:result.messages,warnings:[...result.warnings]};
 }
 
 export function parseCodexRollout(text){
@@ -144,23 +161,19 @@ export function parseCodexRollout(text){
   }
  }
  if(!meta)fail('Codexのsession_metaがありません。rollout形式のJSONLファイルを選択してください。');
- const result=collector(meta.id),candidates=[],hasUserEvents=records.some(row=>row.type==='event_msg'&&row.payload.type==='user_message');
+ const result=collector(meta.id),candidates=[];
  let updatedAt=timestamp(meta.timestamp),name=titleText(meta.name)||titleText(meta.title);
  for(const record of records){
   const payload=record.payload,createdAt=timestamp(record.timestamp);
   updatedAt=latest(updatedAt,createdAt);
   if(record.type==='response_item'){
    if(payload.type!=='message'||!['user','assistant'].includes(payload.role)){result.warnings.add(omittedWarning);continue;}
-   if(payload.role==='assistant'&&!visibleAssistantChannel(payload.channel)){result.warnings.add(omittedWarning);continue;}
+   if(payload.role==='assistant'&&(!visibleAssistantChannel(payload.channel)||!visibleRecipient(payload.recipient))){result.warnings.add(omittedWarning);continue;}
    const content=userContent(payload.content);
-   // Rollouts can mix old response-only turns with newer mirrored events. Keep
-   // both formats, excluding recognizable runtime scaffolding when canonical
-   // user events exist, then pair mirrored messages below.
-   if(payload.role==='user'&&hasUserEvents&&injectedUserContext.test(content.text.trimStart())){result.warnings.add(omittedWarning);continue;}
    candidates.push({role:payload.role,...content,id:payload.id,createdAt,source:'response'});
   }else if(record.type==='event_msg'){
    if(payload.type==='user_message'||payload.type==='agent_message'){
-    if(payload.type==='agent_message'&&!visibleAssistantChannel(payload.channel)){result.warnings.add(omittedWarning);continue;}
+    if(payload.type==='agent_message'&&(!visibleAssistantChannel(payload.channel)||!visibleRecipient(payload.recipient))){result.warnings.add(omittedWarning);continue;}
     if(typeof payload.message!=='string')fail('Codexのイベント本文が不正です。');
     candidates.push({role:payload.type==='user_message'?'user':'assistant',text:payload.message,createdAt,source:'event',attachments:payload.type==='user_message'&&[payload.images,payload.local_images,payload.attachments].some(value=>Array.isArray(value)&&value.length>0)});
    }else if(payload.type==='thread_name_updated')name=titleText(payload.thread_name)||titleText(payload.name)||name;
@@ -177,7 +190,7 @@ export function parseCodexRollout(text){
  }
  for(const {source,sources,...message} of merged)result.add(message);
  if(!result.messages.length)fail('移行できるユーザーまたはアシスタントのメッセージがありません。');
- return {sourceThreadId:meta.id,title:name||titleText(result.messages.find(row=>row.role==='user')?.text)||'Codexの会話',createdAt:timestamp(meta.timestamp)??timestamp(records.find(row=>row.type==='session_meta')?.timestamp),updatedAt,cwd:boundedString(meta.cwd,4096),messages:result.messages,warnings:[...result.warnings]};
+ return {sourceThreadId:meta.id,title:name||titleText(result.messages.find(row=>row.role==='user')?.text)||'Codexの会話',createdAt:timestamp(meta.timestamp)??timestamp(records.find(row=>row.type==='session_meta')?.timestamp),updatedAt,messages:result.messages,warnings:[...result.warnings]};
 }
 
 // Portable exports may concatenate complete sessions. Validate every session

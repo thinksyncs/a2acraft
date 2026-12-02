@@ -19,9 +19,9 @@ export async function moduleFixture(t,initial={},environment={}){
  const post=async(route,body={})=>{const response=await fetch(origin+'/api/'+route,{method:'POST',headers:{'X-Chat-UI':'1','Content-Type':'application/json'},body:JSON.stringify(body)});return {status:response.status,body:await response.json()};};
  const state=async()=>await(await fetch(origin+'/api/state')).json();
  const until=async predicate=>{for(let i=0;i<200;i++){const value=await state();if(predicate(value))return value;await new Promise(r=>setTimeout(r,15));}assert.fail('Expected state was not reached: '+JSON.stringify((await state()).party.quest));};
- await post('connect');const chats=[];for(const title of ['Leader','Scout','Writer','Reviewer'])chats.push((await post('conversations',{title})).body);
+ await post('connect',{allowCloud:true});const chats=[];for(const title of ['Leader','Scout','Writer','Reviewer'])chats.push((await post('conversations',{title})).body);
  const config={name:'Fixture party',leaderId:chats[0].id,members:chats.map((chat,index)=>({conversationId:chat.id,role:['まとめ','調査','執筆','レビュー'][index]}))};
  assert.equal((await post('party/configure',{party:config})).status,200);
- return {post,state,until,get origin(){return origin;},update,chats,config,dir,stop,restart:async()=>{await stop();await boot();await post('connect');},log:async()=> (await readFile(logFile,'utf8')).trim().split('\n').map(JSON.parse)};
+ return {post,state,until,get origin(){return origin;},update,chats,config,dir,stop,restart:async({connect=true}={})=>{await stop();await boot();if(connect)await post('connect',{allowCloud:true});},log:async()=> (await readFile(logFile,'utf8')).trim().split('\n').map(JSON.parse)};
 }
 

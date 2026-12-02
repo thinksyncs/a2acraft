@@ -113,6 +113,9 @@ try {
   await mkdir(runtime);
   await regularCopy(process.execPath, path.join(runtime,nodeName));
   await chmod(path.join(runtime,nodeName), 0o755);
+  if (process.platform === 'darwin' && process.arch === 'arm64') {
+    execFileSync('/usr/bin/python3', [path.join(root,'scripts/prepare-local-model.py'), path.join(runtime,'local-ai')], {stdio:'inherit'});
+  }
   const destination = path.join(resources,'backend');
   try {
     await ownedDirectory(destination);

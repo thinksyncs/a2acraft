@@ -44,8 +44,8 @@ test('a large latest message has a labelled bounded excerpt while its full text 
   assert.equal(JSON.parse((await readFile(archivePath(input), 'utf8')).trimEnd()).text, text);
 });
 
-test('local-thread imports and successfully sent context do not reread or resend history', async () => {
-  for (const migration of [undefined, {method: 'local'}, {method: 'rollout', contextSent: true}])
+test('ordinary chats and previously authorized, sent context do not resend history', async () => {
+  for (const migration of [undefined, ...['local','rollout'].map(method=>({method, contextSent:true, shareApproved:true}))])
     assert.deepEqual(await prepareImportedHistoryInput({migration}, {}), []);
 });
 
@@ -83,7 +83,7 @@ test('imported long history continues once, survives restart, and remains access
   const imported = await f.post('history/codex/file', {name: 'rollout-fixture.jsonl', text: rollout('INITIAL SPEC\n' + 'x'.repeat(210000))});
   assert.equal(imported.status, 200);
   const id = imported.body.conversations[0].id;
-  const send = () => f.post('send', {id, text: 'Continue this development', model: 'fixture-model'});
+  const send = () => f.post('send', {id, text: 'Continue this development', model: 'fixture-model',allowImportedContext:true,importedContextVersion:imported.body.conversations[0].migration.sourceDigest});
   assert.equal((await send()).status, 200);
   await f.until(state => state.conversations.find(value => value.id === id)?.status === 'completed');
   let turns = (await f.log()).filter(call => call.method === 'turn/start');
@@ -104,8 +104,41 @@ test('archive preparation failure prevents thread creation and model submission'
   const imported = await f.post('history/codex/file', {name: 'rollout-fixture.jsonl', text: rollout('Preserve this history')});
   const id = imported.body.conversations[0].id;
   await writeFile(path.join(f.dir, 'data', 'workspace', 'chats'), 'ordinary file blocks directory creation');
-  const result = await f.post('send', {id, text: 'Continue', model: 'fixture-model'});
+  const result = await f.post('send', {id, text: 'Continue', model: 'fixture-model',allowImportedContext:true,importedContextVersion:imported.body.conversations[0].migration.sourceDigest});
   assert.equal(result.status, 400);
   assert.equal((await f.log()).filter(call => ['thread/start', 'turn/start'].includes(call.method)).length, 0);
   assert.equal((await f.state()).conversations.find(value => value.id === id).migration.contextSent, false);
+});
+
+test('importing an app thread requires current consent and never forks the original tool context',async t=>{
+  const source='source-with-private-tools';
+  const thread={id:source,name:'Trip notes',updatedAt:10,turns:[{id:'t',items:[
+    {type:'userMessage',id:'u',content:[{type:'text',text:'Remember the public station'}]},
+    {type:'commandExecution',id:'x',command:'private tool sentinel'},
+    {type:'agentMessage',id:'a',text:'Station identified'},
+  ]}]};
+  const f=await moduleFixture(t,{historyThreads:[thread]});
+  const imported=await f.post('history/codex/import',{threadIds:[source]});
+  assert.equal(imported.status,200);
+  const chat=imported.body.conversations[0], request={id:chat.id,text:'Continue',model:'fixture-model'};
+  assert.equal(chat.migration.shareApproved,false);
+  for(const consent of [{},{allowImportedContext:true,importedContextVersion:'old-version'}]){
+    assert.equal((await f.post('send',{...request,...consent})).status,400);
+  }
+  const starts=calls=>calls.filter(call=>['thread/start','thread/fork','turn/start'].includes(call.method));
+  assert.deepEqual(starts(await f.log()),[]);
+  await f.stop();
+  const file=path.join(f.dir,'data','conversations.json'),saved=JSON.parse(await readFile(file,'utf8'));
+  const legacy=saved.find(row=>row.id===chat.id);
+  delete legacy.migration.shareApproved;
+  legacy.migration.contextSent=true;legacy.threadId='legacy-unfiltered-fork';
+  await writeFile(file,JSON.stringify(saved));await f.restart();
+  assert.equal((await f.post('send',request)).status,400);
+  assert.equal((await f.post('send',{...request,allowImportedContext:true,importedContextVersion:chat.migration.sourceDigest})).status,200);
+  const calls=await f.log();
+  assert.deepEqual(starts(calls).map(call=>call.method),['thread/start','turn/start']);
+  assert.equal(calls.some(call=>call.method==='thread/resume'&&call.params.threadId===legacy.threadId),false);
+  const input=starts(calls).at(-1).params.input;assert.match(input[0].text,/Remember the public station/);
+  assert.doesNotMatch(await readFile(archivePath(input),'utf8'),/private tool sentinel/);
+  assert.equal((await f.state()).conversations.find(row=>row.id===chat.id).migration.shareApproved,true);
 });

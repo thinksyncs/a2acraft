@@ -112,6 +112,8 @@
           "rail-gtfs.mjs",
           "rail-schedule.mjs",
           "rail-timetable.mjs",
+          "local-inference.mjs",
+          "local-bundled.mjs",
           "reports.mjs",
           "codex-history.mjs",
           "imported-history-context.mjs",
@@ -138,6 +140,7 @@
       }
     ],
     "mac": {
+      "extraResources": [{"from":"artifacts/bundled-local-ai","to":"backend/runtime/local-ai"}],
       "category": "public.app-category.productivity",
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
       "identity": null,

@@ -26,8 +26,8 @@ async function fixture(t,options={}){
  const calls=async()=> (await readFile(logFile,'utf8')).trim().split('\n').map(JSON.parse);
  const until=async predicate=>{for(let i=0;i<160;i++){const s=await state();if(predicate(s))return s;await new Promise(r=>setTimeout(r,20));}assert.fail('Expected state not reached');};
  const send=()=>post('send',{id:original.id,text:'Continue once',model:'fixture-model'});
- await post('connect');
- return {post,state,calls,until,update,send,restart:async()=>{await stop();await boot();await post('connect');}};
+ await post('connect',{allowCloud:true});
+ return {post,state,calls,until,update,send,restart:async()=>{await stop();await boot();await post('connect',{allowCloud:true});}};
 }
 
 test('Writer recovery preserves local history, forks once before sending, and survives restart',async t=>{

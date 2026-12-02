@@ -109,4 +109,22 @@ test('a map message uses normal send for its recipient, preserving the other com
   assert.equal(pendingSends.size, 0);
   assert.deepEqual(drafts, {leader:'', other:'別の下書き'});
   assert.equal(fields['#prompt'].value, '別の下書き');
+
+  chat.migration={source:'codex',contextSent:true,sourceDigest:'fixture-digest'};chat.status='idle';
+  drafts.leader='imported follow-up';state.executionMode='online';let approve=false;
+  context.confirmCloudAction=async()=>approve;
+  await sender('leader',squadId);
+  assert.equal(payloads.length,2);
+  assert.equal(drafts.leader,'imported follow-up');
+  approve=true;await sender('leader',squadId);
+  assert.equal(payloads[2][1].allowImportedContext,true);
+  assert.equal(payloads[2][1].importedContextVersion,'fixture-digest');
+
+  state.executionMode='local';chat.status='idle';drafts.leader='local only';approve=false;
+  const sendLocal=vm.runInContext('sendConversationTurn',context);
+  await sendLocal(chat,'local only',{localModel:'on-device'});assert.equal(payloads.length,3);
+  approve=true;await sendLocal(chat,'local only',{localModel:'on-device'});
+  assert.deepEqual(payloads[3],['local/send',{id:'leader',text:'local only',model:'on-device',
+    requestId:'delivery-3',allowImportedContext:true,importRevision:'fixture-digest'}]);
+  assert.equal(fingerprints[3].kind,'local');
 });

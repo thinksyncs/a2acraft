@@ -169,7 +169,7 @@
   letter-spacing: 0;
   text-transform: none;
 }
-#connect-screen #start-connect {
+#connect-screen #open-offline {
   display: inline-flex;
   width: auto;
   min-width: 165px;
@@ -185,8 +185,8 @@
   color: #222923;
   font: 650 15px/1.4 var(--entry-font);
 }
-#connect-screen #start-connect:enabled:hover { background: #f4dbac; }
-#connect-screen #start-connect:disabled { background: #bda779; color: #30352d; border-color: #c8b78c; opacity: 1; }
+#connect-screen #open-offline:enabled:hover { background: #f4dbac; }
+#connect-screen #open-offline:disabled { background: #bda779; color: #30352d; border-color: #c8b78c; opacity: 1; }
 #connect-screen .entry-arrow { margin-left: auto; padding-left: 12px; font-size: 20px; line-height: 1; }
 #connect-screen #connect-spinner { color: currentColor; border-color: rgb(34 41 35 / 23%); border-top-color: currentColor; }
 #connect-screen button.entry-offline,
@@ -283,7 +283,7 @@ body.electron-app[data-platform="darwin"] #connect-screen .entry-bar { padding-l
   #connect-screen .entry-intro h1 { font-size: clamp(52px, 12vw, 74px); margin-bottom: 12px; }
   #connect-screen .entry-intro p { font-size: 14px; }
   #connect-screen .entry-actions { margin-top: 20px; gap: 8px 18px; }
-  #connect-screen #start-connect { min-width: 134px; }
+  #connect-screen #open-offline { min-width: 134px; }
   #connect-screen .entry-footer { flex-wrap: wrap; gap: 0 14px; }
   #connect-screen .entry-tools { gap: 0 17px; }
   #connect-screen .entry-edition { font-size: 10px; }
@@ -298,5 +298,5 @@ body.electron-app[data-platform="darwin"] #connect-screen .entry-bar { padding-l
 @media (forced-colors: active) {
   #connect-screen .entry-landscape { display: none; }
   #connect-screen .entry-language-control,
-  #connect-screen #start-connect { border: 1px solid ButtonText; }
+  #connect-screen #open-offline { border: 1px solid ButtonText; }
 }

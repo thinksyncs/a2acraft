@@ -83,8 +83,10 @@ export function buildResidentContext({visit, conversation, conversations, party,
     : visit.source === 'projects' ? null : party;
   const partyKey = residentPartyKey(accompanyingParty);
   if (visit.partyKey !== partyKey) throw Error('同行する仲間が変わりました。今の編成を確認して、もう一度送信してください。');
-  const roster = companionRoster(accompanyingParty, conversations, conversation.id);
   const records = new Map((Array.isArray(conversations) ? conversations : []).map(chat => [chat.id, chat]));
+  // A request to talk to one resident does not grant access to another archive.
+  const roster = companionRoster(accompanyingParty, conversations, conversation.id)
+    .filter(member => !records.get(member.id)?.migration);
   // Divide the budget fairly so a large first conversation cannot hide the
   // perspective of the last companion. Attachments/tool records are excluded.
   const allowance = Math.min(maxMemberContext, Math.floor(maxContext / Math.max(1, roster.length)));

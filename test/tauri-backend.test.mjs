@@ -99,7 +99,7 @@ test('Tauri companion runs a protected chat turn, flushes on stdin EOF, and rest
   assert.match(html, /id="open-offline"/);
   const call = api(origin, first.token);
   assert.equal((await (await call('state')).json()).connected, false);
-  const connected = await (await call('connect', {})).json();
+  const connected = await (await call('connect', {allowCloud:true})).json();
   assert.equal(connected.account?.type, 'chatgpt');
   assert.equal(connected.policy.ok, true);
   assert.equal(connected.models[0].model, 'fixture-model');

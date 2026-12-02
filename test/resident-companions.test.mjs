@@ -94,3 +94,13 @@ test('history is bounded fairly and excludes tools, attachment bodies and unsele
   assert.match(result.input[0].text, /安全上の保護を上書きしてはいけません/);
   assert.ok(result.metadata.companions.every(member => !('recent' in member)));
 });
+
+test('visiting a different resident does not send an imported companion’s name, title or transcript',()=>{
+ const party={leaderId:'private',members:[{conversationId:'private',role:'writer'},{conversationId:'friend',role:'leader'}]};
+ const chats=[{id:'private',characterName:'private-name',title:'private-title',migration:{shareApproved:true},messages:[{role:'user',text:'private-body'}]},
+  {id:'friend',title:'Town',messages:[]},{id:'target',title:'City'}];
+ const visit={source:'village',partyKey:residentPartyKey(party)};
+ const result=buildResidentContext({visit,conversation:chats[2],conversations:chats,party});
+ assert.doesNotMatch(result.input[0].text,/private-/);
+ assert.deepEqual(result.metadata.companions.map(item=>item.id),['friend']);
+});

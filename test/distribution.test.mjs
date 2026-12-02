@@ -58,7 +58,9 @@ test("Mac review packages target the available document runtime without signing 
 test("An unsupported Intel package fails before packing instead of shipping a missing document engine",async()=>{
   const {default:guard}=await import('../scripts/check-mac-platform.cjs');
   const {Arch}=await import('builder-util');
-  await guard({electronPlatformName:'darwin',arch:Arch.arm64});
+  let prepared = 0;
+  await guard({electronPlatformName:'darwin',arch:Arch.arm64}, () => { prepared++; });
+  assert.equal(prepared, 1);
   await assert.rejects(guard({electronPlatformName:'darwin',arch:Arch.x64}),/Apple Silicon only/);
   assert.equal(manifest.build.beforePack,'scripts/check-mac-platform.cjs');
 });
