@@ -20,7 +20,7 @@ function configureLaunch(env) {
   // Both servers validate their Host and optional Origin before calling this handler.
   let pending = true;
   return function handleLaunch(req, res) {
-    if (req.method !== 'POST' || req.url !== '/desktop-session-start') return false;
+    if (req.method !== 'GET' || req.url !== '/desktop-session-start') return false;
     const supplied = req.headers['x-a2acraft-launch-proof'];
     if (!pending || typeof supplied !== 'string' || !keyFormat.test(supplied) ||
         !timingSafeEqual(expected, Buffer.from(supplied, 'hex'))) {

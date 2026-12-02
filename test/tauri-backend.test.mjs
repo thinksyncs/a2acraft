@@ -156,9 +156,9 @@ test('native proof establishes one HttpOnly desktop session for the selected lau
       const url = origin + '/desktop-session-start';
       const headers = {'X-A2ACraft-Launch-Proof':proof};
       for (const options of [
-        {headers}, {method:'HEAD',headers}, {method:'POST'}, {method:'POST',body:proof},
-        {method:'POST',headers:{'X-A2ACraft-Launch-Proof':session.token}},
-        {method:'POST',headers:{...headers,Origin:'https://unrelated.example'}},
+        {}, {method:'HEAD',headers}, {method:'POST',headers},
+        {headers:{'X-A2ACraft-Launch-Proof':session.token}},
+        {headers:{...headers,Origin:'null'}}, {headers:{...headers,Origin:'https://unrelated.example'}},
       ]) {
         const denied = await fetch(url, options);
         assert.equal(denied.status, 403);
@@ -166,18 +166,20 @@ test('native proof establishes one HttpOnly desktop session for the selected lau
       }
       // A raw local request preserves the Host header as written.
       const hostStatus = await new Promise((resolve, reject) => {
-        const req = httpRequest(url, {method:'POST',headers:{...headers,Host:'localhost:'+new URL(origin).port}}, response => {
+        const req = httpRequest(url, {method:'GET',headers:{...headers,Host:'localhost:'+new URL(origin).port}}, response => {
           response.resume(); resolve(response.statusCode);
         });
         req.once('error',reject); req.end();
       });
       assert.equal(hostStatus, 403);
-      for (const suffix of ['?x', '/']) assert.equal((await fetch(url+suffix, {method:'POST',headers})).status, 403);
+      for (const suffix of ['?x', '/']) assert.equal((await fetch(url+suffix, {headers})).status, 403);
       for (const route of ['/', '/app.js', '/api/state', '/api/media/aaaa']) {
         assert.equal((await fetch(origin+route,{headers})).status, 403, route);
       }
 
-      const launch = () => fetch(url, {method:'POST',headers:{...headers,Origin:origin},redirect:'manual'});
+      // Native top-level GET normally omits Origin. An explicit matching Origin is also valid.
+      const launchHeaders = mode === 'demo' ? {...headers,Origin:origin} : headers;
+      const launch = () => fetch(url, {headers:launchHeaders,redirect:'manual'});
       const responses = await Promise.all([launch(), launch()]);
       assert.deepEqual(responses.map(r=>r.status).sort(), [200,403]);
       const response = responses.find(r => r.ok);
