@@ -1,3 +1,4 @@
+import {handleDesktopLaunch} from './desktop-launch.mjs';
 import http from 'node:http';
 import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
@@ -1090,7 +1091,8 @@ const server=http.createServer(async(req,res)=>{
   const hosts=desktop?[`127.0.0.1:${port}`]:[`127.0.0.1:${port}`,`localhost:${port}`];
   const origins=desktop?[origin]:[origin,`http://localhost:${port}`];
   if(!hosts.includes(req.headers.host)){return json(res,403,{error:'Invalid host'});}
-  if(req.headers.origin && !origins.includes(req.headers.origin))return json(res,403,{error:'Invalid origin'});
+  if(req.headers.origin !== undefined && !origins.includes(req.headers.origin))return json(res,403,{error:'Invalid origin'});
+  if(handleDesktopLaunch?.(req,res))return;
   if(!authenticated(req))return json(res,403,{error:'Invalid desktop session'});
   if(closing)return json(res,503,{error:'Shutting down'});
   const url=new URL(req.url,origin),p=url.pathname;

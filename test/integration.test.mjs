@@ -26,6 +26,8 @@ test('App Server bridge: login gate, send, stable-turn steer, stop, origin isola
   child.on('message',message=>{if(message.type==='ready'){clearTimeout(timer);resolve(message);}if(message.type==='startup-error'){clearTimeout(timer);reject(Error(message.message));}});
   child.once('error',error=>{clearTimeout(timer);reject(error);});child.once('exit',code=>{clearTimeout(timer);reject(Error('Server exited '+code+': '+stderr));});
  });
+  assert.equal((await fetch(base+'/desktop-session-start')).status,404);
+  assert.equal((await fetch(base+'/desktop-session-start',{method:'POST'})).status,404);
   const post=async(route,data={})=>{const r=await fetch(base+'/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Chat-UI':'1'},body:JSON.stringify(data)});return {status:r.status,body:await r.json()};};
   const initial=await (await fetch(base+'/api/state')).json();assert.equal(initial.policy.ok,false);
   const connected=await post('connect');assert.equal(connected.status,200);assert.equal(connected.body.policy.ok,true);

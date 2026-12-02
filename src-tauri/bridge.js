@@ -1,7 +1,8 @@
 // The native command also checks the window label and the exact loopback origin.
 // Before the authenticated origin is known, the native host permits only its
 // packaged loading page. Later it permits only the sidecar origin it verified.
-if (window.top === window && location.protocol === "http:" && location.hostname === "127.0.0.1") {
+if (window.top === window && location.protocol === "http:" && location.hostname === "127.0.0.1" &&
+    location.pathname !== "/desktop-session-start") {
   const invoke = (action, value = null) => window.__TAURI__.core.invoke('desktop_request', {action, value});
   Object.defineProperty(window, 'desktop', {value: Object.freeze({
     isTauri: true, practice: __CHAT_UI_PRACTICE__, platform: __CHAT_UI_PLATFORM__, version: __CHAT_UI_VERSION__,

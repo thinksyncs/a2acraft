@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
+import {request as httpRequest} from 'node:http';
 import {copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -18,19 +19,19 @@ async function stage(directory) {
   const bundle = path.join(directory, 'backend');
   await mkdir(bundle);
   await copyFile(path.join(root, 'src-tauri/sidecar.mjs'), path.join(bundle, 'sidecar.mjs'));
-  for (const file of ['backend-bootstrap.mjs', 'codex-workspace-policy.mjs', 'electron', 'public', 'public-assets.mjs']) {
+  for (const file of ['backend-bootstrap.mjs', 'desktop-launch.mjs', 'codex-workspace-policy.mjs', 'electron', 'public', 'public-assets.mjs']) {
     await symlink(path.join(root, file), path.join(bundle, file));
   }
   return path.join(bundle, 'sidecar.mjs');
 }
 
-function start(script, directory, args = []) {
+function start(script, directory, args = [], launch = {}) {
   const token = randomBytes(32).toString('hex');
   const child = spawn(process.execPath, [script, ...args], {
     stdio:['pipe', 'pipe', 'pipe'],
     cwd:directory,
     env:{
-      PATH:path.dirname(process.execPath) + path.delimiter + '/usr/bin' + path.delimiter + '/bin',
+      ...launch, PATH:path.dirname(process.execPath) + path.delimiter + '/usr/bin' + path.delimiter + '/bin',
       OPENSSL_CONF:'/dev/null', PORT:'0', CHAT_UI_DESKTOP:'1', CHAT_UI_READY_STDOUT:'1',
       CHAT_UI_SESSION_TOKEN:token, CHAT_UI_DATA_DIR:path.join(directory, 'data'),
       CODEX_BIN:path.join(root, 'test/fake-codex.mjs'),
@@ -90,8 +91,7 @@ test('Tauri companion runs a protected chat turn, flushes on stdin EOF, and rest
   assert.equal((await fetch(origin + '/api/state')).status, 403);
   const initialPage = origin + '/?desktop=1';
   assert.equal((await fetch(initialPage)).status, 403);
-  // Match the first native WKWebView navigation: the verified HttpOnly session
-  // cookie is present, before an app-specific Codex login has been started.
+  // The protected UI loads after the host finishes installing its session cookie.
   const page = await fetch(initialPage, {headers:{Cookie:'chat_ui_session=' + first.token}});
   assert.equal(page.status, 200);
   const html = await page.text();
@@ -133,6 +133,93 @@ test('Tauri companion runs a protected chat turn, flushes on stdin EOF, and rest
   assert.deepEqual((await second.control('uiRead')).result, state);
   assert.deepEqual((await second.control('mapRead', {demo:false})).result, {version:1, items});
   assert.equal(await second.close(), 0);
+});
+
+test('native proof establishes one HttpOnly desktop session for the selected launch mode', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'a2acraft-desktop-start-'));
+  t.after(() => rm(directory, {recursive:true, force:true}));
+  const script = await stage(directory);
+  const modes = [
+    ['normal', [], '/?desktop=1'],
+    ['demo', ['--demo'], '/?desktop=1&demo=1&village=sample&projects=sample&subagents=sample'],
+    ['record', ['--demo'], '/?desktop=1&demo=1&village=sample&subagents=sample&walk=resident'],
+  ];
+  for (const [mode, args, destination] of modes) {
+    await t.test(mode, async t => {
+      const proof = randomBytes(32).toString('hex');
+      const session = start(script, directory, args, {CHAT_UI_LAUNCH_MODE:mode, CHAT_UI_LAUNCH_PROOF:proof});
+      t.after(async () => {
+        if (session.child.exitCode === null && session.child.signalCode === null) session.child.kill('SIGTERM');
+        await session.exited;
+      });
+      const {origin} = await session.ready();
+      const url = origin + '/desktop-session-start';
+      const headers = {'X-A2ACraft-Launch-Proof':proof};
+      for (const options of [
+        {}, {method:'HEAD',headers}, {method:'POST',headers},
+        {headers:{'X-A2ACraft-Launch-Proof':session.token}},
+        {headers:{...headers,Origin:'null'}}, {headers:{...headers,Origin:'https://unrelated.example'}},
+      ]) {
+        const denied = await fetch(url, options);
+        assert.equal(denied.status, 403);
+        assert.equal(denied.headers.get('set-cookie'), null);
+      }
+      // A raw local request preserves the Host header as written.
+      const hostStatus = await new Promise((resolve, reject) => {
+        const req = httpRequest(url, {method:'GET',headers:{...headers,Host:'localhost:'+new URL(origin).port}}, response => {
+          response.resume(); resolve(response.statusCode);
+        });
+        req.once('error',reject); req.end();
+      });
+      assert.equal(hostStatus, 403);
+      for (const suffix of ['?x', '/']) assert.equal((await fetch(url+suffix, {headers})).status, 403);
+      for (const route of ['/', '/app.js', '/api/state', '/api/media/aaaa']) {
+        assert.equal((await fetch(origin+route,{headers})).status, 403, route);
+      }
+
+      // Native top-level GET normally omits Origin. An explicit matching Origin is also valid.
+      const launchHeaders = mode === 'demo' ? {...headers,Origin:origin} : headers;
+      const launch = () => fetch(url, {headers:launchHeaders,redirect:'manual'});
+      const responses = await Promise.all([launch(), launch()]);
+      assert.deepEqual(responses.map(r=>r.status).sort(), [200,403]);
+      const response = responses.find(r => r.ok);
+      assert.equal(responses.find(r => !r.ok).headers.get('set-cookie'), null);
+      assert.equal(response.headers.get('location'), null);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+      assert.match(response.headers.get('content-type'), /^text\/html/);
+      const policy = response.headers.get('content-security-policy').split(';').map(directive => directive.trim());
+      assert.ok(policy.includes("default-src 'none'"));
+      assert.ok(policy.includes("frame-ancestors 'none'"));
+      const html = await response.text();
+      assert.equal(html, '<!doctype html><meta http-equiv="refresh" content="0;url='+destination.replaceAll('&','&amp;')+'"><title>A2ACraft</title>');
+      const cookie = response.headers.get('set-cookie');
+      assert.equal(cookie,'chat_ui_session='+session.token+'; HttpOnly; SameSite=Strict; Path=/');
+      assert.equal((await fetch(origin+destination,{headers:{Cookie:cookie.split(';')[0]}})).status, 200);
+      assert.equal((await fetch(origin+destination)).status, 403);
+    });
+  }
+});
+
+test('launch proof is removed before child startup and unusable configurations stay disabled', () => {
+  const key = randomBytes(32).toString('hex'), token = randomBytes(32).toString('hex');
+  const helper = new URL('../desktop-launch.mjs',import.meta.url).href;
+  const source = `import {handleDesktopLaunch} from ${JSON.stringify(helper)};
+    import {execFileSync} from 'node:child_process';
+    if (process.env.CHAT_UI_LAUNCH_PROOF !== undefined) process.exit(1);
+    execFileSync(process.execPath,['-e','if(process.env.CHAT_UI_LAUNCH_PROOF !== undefined)process.exit(1)']);
+    console.log(typeof handleDesktopLaunch === 'function');`;
+  for (const [mode, proof, desktop, enabled] of [
+    ['normal',key,'1',true], ['demo','','1',false], ['unrecognized',key,'1',false],
+    ['record',token,'1',false], ['normal','not-hex','1',false], ['normal',key,'0',false],
+  ]) {
+    const output = execFileSync(process.execPath,['--input-type=module','--eval',source],{
+      env:{CHAT_UI_LAUNCH_MODE:mode, CHAT_UI_SESSION_TOKEN:token, CHAT_UI_LAUNCH_PROOF:proof, CHAT_UI_DESKTOP:desktop},
+      encoding:'utf8',
+    });
+    assert.equal(output.trim(),String(enabled));
+  }
 });
 
 test('Closing a Tauri window during startup leaves no running backend', async t => {

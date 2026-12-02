@@ -6,8 +6,12 @@ use std::{
     fs::{self, OpenOptions},
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
-    time::Duration,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+        Mutex,
+    },
+    time::{Duration, Instant},
 };
 use tauri::{Manager, Url, WebviewUrl, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -30,6 +34,8 @@ mod sample_snapshot;
 
 struct Desktop {
     origin: String,
+    awaiting_app_navigation: AtomicBool,
+    startup_events: mpsc::Sender<StartupStage>,
     data_dir: PathBuf,
     initial_settings: Value,
     settings: Mutex<Value>,
@@ -122,7 +128,10 @@ async fn desktop_request(
     value: Value,
 ) -> Result<Value, String> {
     let url = window.url().map_err(|e| e.to_string())?;
-    if window.label() != "main" || !policy::is_app_url(&url, &state.origin) {
+    if window.label() != "main"
+        || state.awaiting_app_navigation.load(Ordering::SeqCst)
+        || !policy::is_app_url(&url, &state.origin)
+    {
         return Err("Desktop request rejected".into());
     }
     #[cfg(target_os = "macos")]
@@ -223,6 +232,8 @@ async fn desktop_request(
         "settingsRead" => {}
         "flushRegistered" => {
             state.close.lock().map_err(|e| e.to_string())?.registered = true;
+            // Only the real application installs the renderer's draft-save listener.
+            let _ = state.startup_events.send(StartupStage::RendererReady);
         }
         "flushComplete" => {
             if let Some(id) = value["id"].as_u64() {
@@ -238,6 +249,7 @@ async fn desktop_request(
     Ok(json!({"ok":true}))
 }
 
+#[cfg(not(target_os = "macos"))]
 // runtime-wry acknowledges the SetCookie message even when WebKit rejects
 // the write. Verify the session before sending the first authenticated GET.
 fn install_session(window: &WebviewWindow, token: String) -> Result<(), &'static str> {
@@ -274,6 +286,65 @@ fn install_session(window: &WebviewWindow, token: String) -> Result<(), &'static
     match receiver.recv_timeout(Duration::from_secs(12)) {
         Ok(true) => Ok(()),
         _ => Err(label("アプリ専用の接続を確認できませんでした。A2ACraftをもう一度開いてください。", "Could not establish a private connection. Reopen A2ACraft to try again.")),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum StartupStage {
+    LaunchRequested,
+    BootstrapNavigation,
+    BootstrapLoaded,
+    AppNavigation,
+    AppDocumentLoaded,
+    RendererReady,
+}
+
+fn await_renderer(events: mpsc::Receiver<StartupStage>) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut last = StartupStage::LaunchRequested;
+    while let Ok(stage) = events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        eprintln!("A2ACraft startup: {stage:?}");
+        if stage == StartupStage::RendererReady { return Ok(()); }
+        last = last.max(stage);
+    }
+    Err(format!("{} ({last:?})", label("アプリ画面の起動を確認できませんでした。", "The app screen did not become ready.")))
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+
+    #[test]
+    fn finished_app_document_needs_the_renderer_registration() {
+        let (sent, events) = mpsc::channel();
+        sent.send(StartupStage::AppDocumentLoaded).unwrap();
+        drop(sent);
+        assert!(await_renderer(events).unwrap_err().contains("AppDocumentLoaded"));
+
+        let (sent, events) = mpsc::channel();
+        sent.send(StartupStage::RendererReady).unwrap();
+        assert!(await_renderer(events).is_ok());
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn request_launch_session(window: &WebviewWindow, url: &Url, proof: String) -> Result<(), String> {
+    use std::ffi::{c_char, c_void, CString};
+    extern "C" {
+        fn a2acraft_request_session(view: *mut c_void, url: *const c_char, proof: *const c_char) -> bool;
+    }
+
+    let address = CString::new(url.as_str()).map_err(|_| "Invalid startup address")?;
+    let proof = CString::new(proof).map_err(|_| "Invalid launch proof")?;
+    let (sent, result) = mpsc::sync_channel(1);
+    window.with_webview(move |webview| {
+        // The WKWebView lives on the main thread. loadRequest copies the NSURLRequest.
+        let accepted = unsafe { a2acraft_request_session(webview.inner().cast(), address.as_ptr(), proof.as_ptr()) };
+        let _ = sent.try_send(accepted);
+    }).map_err(|e| e.to_string())?;
+    match result.recv_timeout(Duration::from_secs(10)) {
+        Ok(true) => Ok(()),
+        _ => Err(label("WebKitで接続を開始できませんでした。", "WebKit could not start the session request.").into()),
     }
 }
 
@@ -358,8 +429,19 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         script
     };
     let script = if recording { String::from(include_str!("../sample-input-guard.js")) + &script } else { script };
+    #[cfg(target_os = "macos")]
+    let recording_query = sample_recorder::QUERY;
+    #[cfg(not(target_os = "macos"))]
+    let recording_query = "";
+    let (launch_mode, query) = if recording {
+        ("record", recording_query)
+    } else if demo {
+        ("demo", "?desktop=1&demo=1&village=sample&projects=sample&subagents=sample")
+    } else {
+        ("normal", "?desktop=1")
+    };
     let navigation = app.clone();
-    let (loaded, wait_loaded) = std::sync::mpsc::sync_channel(1);
+    let (startup_events, wait_startup) = mpsc::channel();
     let handle = app.clone();
     let window =
         tauri::WebviewWindowBuilder::new(app, "main", WebviewUrl::App("desktop-startup.html".into()))
@@ -378,6 +460,15 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
             .initialization_script(script)
             .on_navigation(move |url| {
                 if let Some(state) = navigation.try_state::<Desktop>() {
+                    if state.awaiting_app_navigation.load(Ordering::SeqCst) {
+                        if cfg!(target_os = "macos") && policy::is_session_start_url(url, &state.origin) {
+                            let _ = state.startup_events.send(StartupStage::BootstrapNavigation);
+                            return true;
+                        }
+                        if !policy::is_first_app_url(url, &state.origin, query) { return false; }
+                        state.awaiting_app_navigation.store(false, Ordering::SeqCst);
+                        let _ = state.startup_events.send(StartupStage::AppNavigation);
+                    }
                     #[cfg(target_os = "macos")]
                     if recording { return sample_recorder::is_sample_url(url, &state.origin); }
                     return policy::is_app_url(url, &state.origin);
@@ -385,11 +476,14 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
                 policy::is_startup_url(url)
             })
             .on_page_load(move |window, payload| {
-                if payload.event() == tauri::webview::PageLoadEvent::Finished
-                    && window.try_state::<Desktop>().is_some_and(|state|
-                        policy::is_app_url(payload.url(), &state.origin))
-                {
-                    let _ = loaded.try_send(());
+                if payload.event() != tauri::webview::PageLoadEvent::Finished { return; }
+                if let Some(state) = window.try_state::<Desktop>() {
+                    let stage = if policy::is_session_start_url(payload.url(), &state.origin) {
+                        StartupStage::BootstrapLoaded
+                    } else if policy::is_first_app_url(payload.url(), &state.origin, query) {
+                        StartupStage::AppDocumentLoaded
+                    } else { return; };
+                    let _ = state.startup_events.send(stage);
                 }
             })
             .on_new_window(move |url, _| {
@@ -401,9 +495,11 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
             .on_download(|_, _| false)
             .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
             .build()?;
-    let (backend, origin, token, backend_exit) = backend::start(app, &data_dir, &settings, practice, demo)?;
+    let (backend, origin, credential, backend_exit) = backend::start(app, &data_dir, &settings, practice, demo, launch_mode)?;
     app.manage(Desktop {
         origin: origin.clone(),
+        awaiting_app_navigation: AtomicBool::new(true),
+        startup_events,
         data_dir,
         initial_settings: settings.clone(),
         settings: Mutex::new(settings),
@@ -418,19 +514,14 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         .to_string(),
     )?;
     crate::desktop_menu::restore_preferences(&window)?;
-    install_session(&window, token)?;
     #[cfg(target_os = "macos")]
-    let recording_query = sample_recorder::QUERY;
+    request_launch_session(&window, &Url::parse(&format!("{origin}{}", policy::SESSION_START_PATH))?, credential)?;
     #[cfg(not(target_os = "macos"))]
-    let recording_query = "";
-    let query = if recording { recording_query } else if demo {
-        "?desktop=1&demo=1&village=sample&projects=sample&subagents=sample"
-    } else {
-        "?desktop=1"
-    };
-    window.navigate(Url::parse(&format!("{origin}/{query}"))?)?;
-    wait_loaded.recv_timeout(Duration::from_secs(30))
-        .map_err(|_| label("画面を30秒以内に読み込めませんでした。A2ACraftを開き直してください。", "The window did not load within 30 seconds. Reopen A2ACraft."))?;
+    {
+        install_session(&window, credential)?;
+        window.navigate(Url::parse(&format!("{origin}/{query}"))?)?;
+    }
+    await_renderer(wait_startup)?;
     #[cfg(target_os = "macos")]
     if recording { sample_recorder::start(&window)?; }
     std::thread::spawn(move || {
