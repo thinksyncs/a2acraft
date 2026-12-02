@@ -1042,6 +1042,11 @@ async function connect(login = false) {
     // Re-read account state on every retry, including when the app-server is still alive.
     state = await api('connect',{allowCloud}); serverUnavailable = false; subscribeEvents(); updateState();
     if (state.executionMode !== 'online') return;
+    // Returning to local mode can leave Codex's browser sign-in in progress.
+    if (allowCloud && state.login) {
+      if (desktop) void openDesktopLogin(loginUrl());
+      return;
+    }
     if (login || (!state.login && state.account?.type !== 'chatgpt')) {
       const beforeLogin = state;
       const pendingLogin = await api('login');
@@ -1161,7 +1166,7 @@ $('#connect-settings').onclick = () => {
   switchView('settings',()=>$('#settings-connect-btn').focus());
 };
 connectionReadiness=initConnectionReadiness({api,getState:()=>({...state,connected:state.executionMode==='online'&&state.connected&&!serverUnavailable}),demo,onConnect:()=>connect(),
-  isBlocked:()=>booting||connectionBusy||Boolean(state.login)||Boolean(state.workQuestPlanning)||boardActive()||partyActive()||Boolean(state.projects?.activeCount)||chats.some(active),
+  isBlocked:()=>booting||connectionBusy||(state.executionMode!=='local' && Boolean(state.login))||Boolean(state.workQuestPlanning)||boardActive()||partyActive()||Boolean(state.projects?.activeCount)||chats.some(active),
   onBusyChange:busy=>{for(const id of ['select-codex-path','reset-codex-path','select-work-directory','save-work-directory'])$('#'+id).disabled=busy;updateComposer();}});
 $('#start-connect').onclick = () => connect(); $('#connect-btn').onclick = () => connect(); $('#login-btn').onclick = () => connect(true);
 $('#town-chatgpt-login').onclick = () => connect();

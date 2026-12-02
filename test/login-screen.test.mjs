@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
+import {initConnectionReadiness} from '../public/connection-readiness.js';
 import {chatText, chatError} from '../public/i18n-chat.js';
 import {getLocale, setLocale, t} from '../public/i18n.js';
 import '../public/i18n-shell.js';
@@ -22,6 +23,7 @@ function element() {
     setAttribute(key, value) { this[key] = String(value); },
     getAttribute(key) { return this[key] ?? null; },
     removeAttribute(key) { delete this[key]; },
+    replaceChildren() {},
     focus() { this.focused = true; },
     select() { this.selected = true; },
     showModal() { this.open = true; },
@@ -81,7 +83,7 @@ function screenFixture({
     if (safariError) throw safariError;
     return true;
   };
-  const render = () => context.updateConnectionScreen();
+  const render = () => { context.updateConnectionScreen(); context.connectionReadiness?.render(); };
   context = vm.createContext({
     URL, clearTimeout, desktop,
     document:{body:{classList:{toggle(){},add(){}},dataset:{}}},
@@ -94,8 +96,11 @@ function screenFixture({
     $:get, chatText, chatError, t, toast(){}, subscribeEvents(){},
     setText:(selector,value)=>{get(selector).textContent=value;},
     contextSharing:{render(){}}, equipment:{invalidate(){}}, mediaView:{visible(){}}, view:'town',
+    viewTransitionTimer:null, pendingView:null, pendingViewFocus:null, viewTransition:{hidden:true},
     applyView(){}, updateState:render,
     chats:[], selected:null, drafts:{}, switchView(_view,onSwitch){onSwitch?.();},
+    boardActive:()=>false, partyActive:()=>false, active:()=>false,
+    initConnectionReadiness:options => initConnectionReadiness({...options,root:{getElementById:id=>get('#'+id)}}),
     townSection(){}, village:{focus(){}},
     async api(route, payload) {
       apiCalls.push(route);
@@ -118,7 +123,7 @@ function screenFixture({
     },
   });
   // Evaluate the application's connection functions and their real click bindings.
-  const actions = section("$('#start-connect').onclick", "async function refreshUsage");
+  const actions = section("connectionReadiness=initConnectionReadiness(", "async function refreshUsage");
   vm.runInContext(section('function loginUrl()', 'let terminal,') +
     section('async function confirmCloudAction(', 'function applyMotion()') +
     section('function continueLogin(event)', '\nif (desktop) {') +
@@ -126,10 +131,13 @@ function screenFixture({
   render();
   return {
     get, apiCalls, opened, safariOpened, copied, render,
-    async chooseCloud() {
-      const pending = get('#start-connect').click();
-      get('#cloud-choice').close('accept');
+    async chooseCloud(selector = '#start-connect', choice = 'accept') {
+      const pending = get(selector).click();
+      await Promise.resolve();
+      get('#cloud-choice').close(choice);
       await pending;
+      // The Settings DOM listener launches its async Connect handler without returning it.
+      await new Promise(resolve=>setImmediate(resolve));
     },
     receive(value) {server = structuredClone(value); context.state = structuredClone(value); render();},
   };
@@ -309,21 +317,38 @@ test('the local entry is first and dismissing the optional cloud prompt contacts
   assert.equal(ui.get('#connect-screen').hidden,false);
 });
 
-test('a retained login is hidden in local mode and can be resumed after explicit cloud consent', async () => {
+test('consenting again in the village or settings opens the retained desktop sign-in exactly once', async () => {
+  for (const selector of ['#town-chatgpt-login','#settings-connect-btn','#login-btn']) {
+    const ui = screenFixture();
+    const login = {loginId:'earlier',authUrl:authUrl(7)};
+    ui.receive({...loggedOut(),login});
+    assert.equal(ui.get('#settings-connect-btn').disabled,true);
+    await ui.get('#open-offline').click();
+    assert.equal(ui.get('#settings-connect-btn').disabled,false);
+    assert.equal(ui.get('#connect-login-options').hidden,true);
+    assert.ok(!ui.get('#connect-login-link').href);
+    await ui.chooseCloud(selector,'cancel');
+    assert.deepEqual(ui.apiCalls,['local-mode']);
+    assert.deepEqual(ui.opened,[]);
+    await ui.chooseCloud(selector);
+    ui.receive({...loggedOut(),login});
+    assert.equal(ui.get('#connect-login-link').href,authUrl(7));
+    assert.deepEqual(ui.apiCalls,['local-mode','connect']);
+    assert.deepEqual(ui.opened,[authUrl(7)]);
+  }
+});
+
+test('local pending sign-in preserves the work guard and rejects an unapproved URL', async () => {
   const ui = screenFixture();
-  ui.receive({...localState(),login:{loginId:'earlier',authUrl:authUrl(7)}});
-  assert.equal(ui.get('#start-connect').hidden,false);
-  assert.equal(ui.get('#connect-login-options').hidden,true);
-  assert.ok(!ui.get('#connect-login-link').href);
-  assert.deepEqual(ui.opened,[]);
-  assert.deepEqual(ui.apiCalls,[]);
-  await ui.chooseCloud();
+  const login = {loginId:'earlier',authUrl:'https://example.org/invalid'};
+  ui.receive({...localState(),login,projects:{activeCount:1}});
+  assert.equal(ui.get('#settings-connect-btn').disabled,true);
+  ui.receive({...localState(),login});
+  assert.equal(ui.get('#settings-connect-btn').disabled,false);
+  await ui.chooseCloud('#settings-connect-btn');
   assert.deepEqual(ui.apiCalls,['connect']);
   assert.deepEqual(ui.opened,[]);
-  assert.equal(ui.get('#connect-login-link').href,authUrl(7));
-  await ui.get('#connect-login-link').click();
-  assert.deepEqual(ui.opened,[authUrl(7)]);
-  assert.deepEqual(ui.apiCalls,['connect']);
+  assert.equal(ui.get('#connect-login-link').hidden,true);
 });
 
 test('local entry sets local execution mode before and during sign-in', async () => {
