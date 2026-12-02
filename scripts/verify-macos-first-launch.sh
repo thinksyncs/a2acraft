@@ -69,6 +69,7 @@ ln -s "$app/Contents/Resources/backend/runtime/chat-ui-node" "$fixture/node"
 echo '{"loggedIn":false}' > "$fixture/control.json"
 mkdir -p "$profile"
 jq -n --arg cli "$fixture/fake-codex.mjs" '{codexPath:$cli,uiLanguage:"en"}' > "$profile/desktop-settings.json"
-# Both checks contribute to the job even if the initial village failed.
+# Keep cloud-consent cancellation and browser handoff independent, including on failure.
+ui_test test-without-building testSettingsOffersCloudConsent Settings || status=$?
 ui_test test-without-building testConnectOpensDefaultBrowser Login || status=$?
 exit "$status"

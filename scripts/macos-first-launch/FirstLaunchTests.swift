@@ -17,23 +17,23 @@ final class FirstLaunchTests: XCTestCase {
     }
 
     @MainActor
-    func testConnectOpensDefaultBrowser() throws {
-        continueAfterFailure = false
+    private func launchFixture() throws -> XCUIApplication {
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let fixtureControl = directory.appendingPathComponent("fixture/control.json")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: fixtureControl.path),
                           "The browser fixture runs only on a fresh GitHub-hosted Mac.")
-        // This fixed fixture contains no OAuth state, code, account, or query string.
-        let fixture = URL(string: "https://auth.openai.com/fixture-login")!
-        let handler = try XCTUnwrap(NSWorkspace.shared.urlForApplication(toOpen: fixture),
-                                    "macOS did not resolve a default HTTPS browser.")
-        let browser = XCUIApplication(url: handler)
         let appURL = directory.appendingPathComponent("AppUnderTest.app").resolvingSymlinksInPath()
         let app = XCUIApplication(url: appURL)
         app.launchEnvironment["A2ACRAFT_FIXTURE_CONTROL"] = fixtureControl.path
         app.launch()
-        defer { app.terminate() }
+        return app
+    }
 
+    @MainActor
+    func testSettingsOffersCloudConsent() throws {
+        continueAfterFailure = false
+        let app = try launchFixture()
+        defer { app.terminate() }
         // Follow the visible village menu. WKWebView may expose the dialog opener as a pop-up button.
         let menu = control(.any, in: app, labels: ["All features", "Menu"])
         XCTAssertTrue(menu.waitForExistence(timeout: 45), "The village did not expose its menu.")
@@ -45,20 +45,41 @@ final class FirstLaunchTests: XCTestCase {
         settings.click()
         let connect = control(.button, in: app, labels: ["Connect to Codex"])
         XCTAssertTrue(connect.waitForExistence(timeout: 10), "Settings did not expose the optional Codex connection.")
+        let web = app.webViews.firstMatch
+        let viewport = app.windows.firstMatch.frame.intersection(web.frame)
+        let center = CGPoint(x: connect.frame.midX, y: connect.frame.midY)
+        if !viewport.isEmpty, !viewport.insetBy(dx: 0, dy: viewport.height * 0.15).contains(center) {
+            web.scroll(byDeltaX: 0, deltaY: viewport.midY - center.y)
+        }
+        let usable = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES")
+        let ready = XCTNSPredicateExpectation(predicate: usable, object: connect)
+        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
+            reportConsentState(app, stage: "settings readiness", source: connect)
+            XCTFail("Connect to Codex was not enabled and hittable.")
+            return
+        }
         connect.click()
-        let enableCloud = control(.button, in: app, labels: ["Enable Codex"])
-        XCTAssertTrue(enableCloud.waitForExistence(timeout: 10), "The fixture must explicitly opt into cloud execution.")
-        let cancel = control(.button, in: app, labels: ["Cancel"])
+        guard waitForConsent(app, stage: "settings", source: connect) != nil else { return }
+        let cancel = app.buttons["Cancel"]
         XCTAssertTrue(cancel.exists)
         cancel.click()
         XCTAssertTrue(connect.isHittable, "Cancelling cloud access did not return to settings.")
-        let village = control(.button, in: app, labels: ["Town and party", "Village"])
-        XCTAssertTrue(village.waitForExistence(timeout: 10))
-        village.click()
+    }
+
+    @MainActor
+    func testConnectOpensDefaultBrowser() throws {
+        continueAfterFailure = false
+        let app = try launchFixture()
+        defer { app.terminate() }
+        // This fixed fixture contains no OAuth state, code, account, or query string.
+        let fixture = URL(string: "https://auth.openai.com/fixture-login")!
+        let handler = try XCTUnwrap(NSWorkspace.shared.urlForApplication(toOpen: fixture),
+                                    "macOS did not resolve a default HTTPS browser.")
+        let browser = XCUIApplication(url: handler)
         let villageLogin = control(.button, in: app, labels: ["Sign in with ChatGPT"])
-        XCTAssertTrue(villageLogin.waitForExistence(timeout: 10), "The village did not expose optional ChatGPT sign-in.")
+        XCTAssertTrue(villageLogin.waitForExistence(timeout: 45), "The village did not expose optional ChatGPT sign-in.")
         villageLogin.click()
-        XCTAssertTrue(enableCloud.waitForExistence(timeout: 10))
+        guard let enableCloud = waitForConsent(app, stage: "village", source: villageLogin) else { return }
         enableCloud.click()
         try checkBrowserAddress(browser, fixture: fixture, action: "Sign in with ChatGPT")
 
@@ -82,6 +103,43 @@ final class FirstLaunchTests: XCTestCase {
         safariButton.click()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.Safari")
         try checkBrowserAddress(safari, fixture: fixture, action: "Open in Safari")
+    }
+
+    @MainActor
+    private func waitForConsent(_ app: XCUIApplication, stage: String, source: XCUIElement) -> XCUIElement? {
+        // WebKit can expose a modal in the application accessibility tree outside its triggering web view.
+        let accept = app.buttons["Enable Codex"]
+        guard accept.waitForExistence(timeout: 12), accept.isEnabled, accept.isHittable else {
+            reportConsentState(app, stage: stage, source: source)
+            XCTFail("The \(stage) sign-in action did not expose an actionable Enable Codex confirmation.")
+            return nil
+        }
+        return accept
+    }
+
+    @MainActor
+    private func reportConsentState(_ app: XCUIApplication, stage: String, source: XCUIElement) {
+        func state(_ element: XCUIElement) -> String {
+            guard element.exists else { return "absent" }
+            return "enabled=\(element.isEnabled),hittable=\(element.isHittable),frame=\(element.frame)"
+        }
+        let web = app.webViews.firstMatch
+        let window = app.windows.firstMatch
+        let local = app.staticTexts["Local mode · No AI fees"].exists
+        let pending = control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists
+        print("CLOUD_CONSENT stage=\(stage) source=\(state(source)) window=\(window.frame) web=\(web.frame) local=\(local) pending=\(pending)")
+        print("CLOUD_CONSENT acceptApp=\(state(app.buttons["Enable Codex"])) acceptWeb=\(state(web.buttons["Enable Codex"])) cancel=\(state(app.buttons["Cancel"])) dialogs=\(app.dialogs.count)")
+        // Compare the drawn dialog to AX only in the dedicated fixture's foreground app window.
+        guard app.state == .runningForeground, window.exists, !window.frame.isEmpty else { return }
+        let recognition = VNRecognizeTextRequest()
+        recognition.recognitionLanguages = ["en-US"]
+        do {
+            try VNImageRequestHandler(data: window.screenshot().pngRepresentation, options: [:]).perform([recognition])
+            let lines = Set((recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string })
+            print("CLOUD_CONSENT visualTitle=\(lines.contains("Enable Codex?")) visualAccept=\(lines.contains("Enable Codex")) visualCancel=\(lines.contains("Cancel"))")
+        } catch {
+            print("CLOUD_CONSENT fixture window OCR unavailable")
+        }
     }
 
     @MainActor
