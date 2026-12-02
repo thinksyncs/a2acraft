@@ -20,6 +20,15 @@ scratch=$(mktemp -d "${TMPDIR:-/tmp}/a2acraft-first-launch.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 cp -R "$harness" "$scratch/harness"
 ln -s "$app" "$scratch/harness/AppUnderTest.app"
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+  # The XCTest runner receives a path in its temporary harness, never a desktop capture path.
+  mkdir "$scratch/harness/hosted-diagnostics"
+fi
+status=0
 /usr/bin/xcodebuild test -project "$scratch/harness/FirstLaunch.xcodeproj" \
   -scheme FirstLaunch -destination 'platform=macOS,arch=arm64' -derivedDataPath "$scratch/DerivedData" \
-  -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 150
+  -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 150 || status=$?
+if [ "$status" -ne 0 ] && [ -f "$scratch/harness/hosted-diagnostics/window.png" ]; then
+  cp "$scratch/harness/hosted-diagnostics/window.png" "$RUNNER_TEMP/a2acraft-first-launch.png"
+fi
+exit "$status"
