@@ -33,9 +33,6 @@ jobs:
         run: |
           /usr/bin/ditto -x -k "$RUNNER_TEMP/candidate/unsigned.zip" "$RUNNER_TEMP/installed"
           scripts/verify-macos-first-launch.sh "$RUNNER_TEMP/installed/A2ACraft.app"
-      - name: Capture fixed native milestones after XCTest
-        if: ${{ !cancelled() && (steps.first_launch.outcome == 'success' || steps.first_launch.outcome == 'failure') }}
-        run: python3 scripts/macos-first-launch/native-diagnostics.py "$RUNNER_TEMP/installed/A2ACraft.app"
       - name: Save the failing app window
         if: ${{ !cancelled() && steps.first_launch.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -44,3 +41,33 @@ jobs:
           path: ${{ runner.temp }}/a2acraft-first-launch.png
           if-no-files-found: ignore
           retention-days: 3
+  native:
+    # A fresh hosted VM guarantees XCTest's prior process cannot own the app's
+    # single-instance lock and consume the diagnostic launch as a reveal request.
+    needs: check
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - name: Get the fixed-marker reader
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/scripts/macos-first-launch/native-diagnostics.py?ref=$GITHUB_SHA" > "$RUNNER_TEMP/read-startup.py"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '15577354852'
+          merge-multiple: true
+          run-id: '46827180567'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/candidate
+      - name: Capture fixed native milestones after XCTest
+        run: |
+          /usr/bin/ditto -x -k "$RUNNER_TEMP/candidate/unsigned.zip" "$RUNNER_TEMP/installed"
+          python3 "$RUNNER_TEMP/read-startup.py" "$RUNNER_TEMP/installed/A2ACraft.app"

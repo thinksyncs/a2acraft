@@ -68,8 +68,8 @@ def run(bundle):
                                  env=ordinary_env, start_new_session=True)
         try:
             try:
-                child.wait(timeout=35)
-                print("NATIVE_START process-exited")
+                code = child.wait(timeout=35)
+                print("NATIVE_START process-exited-cleanly" if code == 0 else "NATIVE_START process-exited-with-error")
             except subprocess.TimeoutExpired:
                 print("NATIVE_START observation-complete")
         finally:

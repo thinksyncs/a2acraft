@@ -27,6 +27,7 @@ final class FirstLaunchTests: XCTestCase {
             if FileManager.default.fileExists(atPath: diagnostics.path) {
                 reportFirstLaunchFailure(app, connect: connect, offline: offline)
             }
+            app.terminate()
             XCTFail("Normal startup did not expose enabled Connect and Open offline buttons in the web view.")
             return
         }
