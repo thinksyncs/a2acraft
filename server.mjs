@@ -1090,7 +1090,16 @@ const server=http.createServer(async(req,res)=>{
   const hosts=desktop?[`127.0.0.1:${port}`]:[`127.0.0.1:${port}`,`localhost:${port}`];
   const origins=desktop?[origin]:[origin,`http://localhost:${port}`];
   if(!hosts.includes(req.headers.host)){return json(res,403,{error:'Invalid host'});}
-  if(req.headers.origin && !origins.includes(req.headers.origin))return json(res,403,{error:'Invalid origin'});
+  if(req.headers.origin !== undefined && !origins.includes(req.headers.origin))return json(res,403,{error:'Invalid origin'});
+  // A real HTML document lets the native webview commit the loopback origin before session setup.
+  if (desktop && req.method === 'GET' && req.url === '/desktop-session-start') {
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+    });
+    return res.end('<!doctype html><title>A2ACraft</title>');
+  }
   if(!authenticated(req))return json(res,403,{error:'Invalid desktop session'});
   if(closing)return json(res,503,{error:'Shutting down'});
   const url=new URL(req.url,origin),p=url.pathname;

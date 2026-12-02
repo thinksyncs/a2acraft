@@ -12,7 +12,16 @@ export async function startPreviewServer({root,assets,token}){
   const server=http.createServer(async(req,res)=>{
     const reject=status=>{res.writeHead(status,{'Content-Type':'text/plain'});res.end('Unavailable');};
     try{
-      if(req.headers.host!==new URL(origin).host||req.headers.origin&&req.headers.origin!==origin)return reject(403);
+      if(req.headers.host!==new URL(origin).host||req.headers.origin!==undefined&&req.headers.origin!==origin)return reject(403);
+      // A real HTML document lets the native webview commit the loopback origin before session setup.
+      if (req.method === 'GET' && req.url === '/desktop-session-start') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+          'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+          'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+        });
+        return res.end('<!doctype html><title>A2ACraft</title>');
+      }
       const cookie=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('chat_ui_session='))?.slice(16)||'';
       if(Buffer.byteLength(cookie)!==Buffer.byteLength(token)||!timingSafeEqual(Buffer.from(cookie),Buffer.from(token)))return reject(403);
       if(!['GET','HEAD'].includes(req.method))return reject(405);
