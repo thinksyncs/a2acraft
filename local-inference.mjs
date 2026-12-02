@@ -54,7 +54,8 @@ export function localMessages(chat,text){
  for(let i=chat.messages.length-1;i>=0&&messages.length<24&&remaining>0;i--){
   const item=chat.messages[i];
   if(!['user','assistant'].includes(item.role)||typeof item.text!=='string'||!item.text.trim())continue;
-  const content=item.text.slice(-remaining);
+  const speaker=chat.residentTwin&&item.residentSpeaker?.name;
+  const content=(speaker?speaker+': '+item.text:item.text).slice(-remaining);
   messages.unshift({role:item.role,content});
   remaining-=content.length;
  }

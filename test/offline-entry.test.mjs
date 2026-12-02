@@ -15,7 +15,7 @@ function fixture(values={}){
     $:selector=>{assert.equal(selector,'#prompt');return prompt;},
     updateState(){calls.push('show-workspace');},
     select(id,view,focus){calls.push({chat:id,view});focus();},
-    switchView(view,focus){calls.push({view});focus();},
+    switchView(view,focus){calls.push({view});focus?.();},
     townSection(section){calls.push({section});},village:{focus(){calls.push('focus-map');}},
     connect(){assert.fail('Offline entry must not connect');},api(){assert.fail('Offline entry must not dispatch work');}
   });
@@ -33,11 +33,12 @@ test('offline entry restores the selected draft or conversation without connecti
   }
 });
 
-test('offline entry opens the village for first use or a missing saved conversation',()=>{
-  for(const values of [{chats:[{id:'main',messages:[]}],selected:'main'},{chats:[],selected:'removed'}]){
-    const f=fixture(values);assert.equal(f.context.offlineBrowsing,true);
-    assert.deepEqual(f.calls,['show-workspace',{view:'town'},{section:'town'},'focus-map']);
+test('offline entry opens one chat on first use and stays in chat if the saved selection is missing',()=>{
+  for (const selected of ['main','removed']) {
+    const f=fixture({chats:[{id:'main',messages:[]}],selected});
+    assert.deepEqual(f.calls,['show-workspace',{chat:'main',view:'chat'},'focus-draft']);
   }
+  assert.deepEqual(fixture({chats:[]}).calls,['show-workspace',{view:'chat'}]);
 });
 
 test('offline entry waits for loading or an active connection attempt to finish',()=>{

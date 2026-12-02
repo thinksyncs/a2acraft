@@ -76,6 +76,7 @@ const sourceFiles = [
   "refined-utilities.css",
   "resident-conversation.css",
   "resident-conversation.js",
+  "resident-twin.js",
   "resident-companions.js",
   "resident-demo.js",
   "send-delivery.js",

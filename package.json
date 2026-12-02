@@ -96,6 +96,8 @@
           "discovery-store.mjs",
           "village.mjs",
           "encounter-runner.mjs",
+          "resident-twin.mjs",
+          "resident-twin-service.mjs",
           "projects.mjs",
           "project-workspaces.mjs",
           "project-codex.mjs",
