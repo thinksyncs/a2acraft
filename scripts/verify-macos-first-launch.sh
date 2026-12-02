@@ -46,6 +46,11 @@ export_window() {
     --id "$image" --type file --output-path "$RUNNER_TEMP/a2acraft-first-launch.png"
 }
 if [ "$status" -ne 0 ] && [ -d "$scratch/harness/hosted-diagnostics" ]; then
-  export_window || echo "FIRST_LAUNCH no app-window attachment could be exported" >&2
+  png="$scratch/harness/hosted-diagnostics/A2ACraftFirstLaunchWindow.png"
+  if [ -s "$png" ]; then
+    cp "$png" "$RUNNER_TEMP/a2acraft-first-launch.png"
+  else
+    export_window || echo "FIRST_LAUNCH no app-window attachment could be exported" >&2
+  fi
 fi
 exit "$status"

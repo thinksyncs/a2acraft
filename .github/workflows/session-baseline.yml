@@ -1,4 +1,4 @@
-name: Check first launch of the previous signed app
+name: Diagnose first launch of PR 28 on hosted Macs
 on:
   push:
     branches: [verify/wk-startup-733eb36]
@@ -7,7 +7,11 @@ permissions:
   actions: read
 jobs:
   check:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
       - name: Read the first-launch UI test
@@ -18,13 +22,25 @@ jobs:
           tar -xzf "$RUNNER_TEMP/test.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: '15567059191'
+          artifact-ids: '15577354852'
           merge-multiple: true
-          run-id: '46803196985'
+          run-id: '46827180567'
           github-token: ${{ github.token }}
           digest-mismatch: error
-          path: ${{ runner.temp }}/previous
-      - name: Open the previous signed app in a fresh account
+          path: ${{ runner.temp }}/candidate
+      - name: Open the PR build in a fresh account
+        id: first_launch
         run: |
-          ditto -x -k "$RUNNER_TEMP/previous/A2ACraft-0.4.26-Tauri-mac-arm64-notarized.zip" "$RUNNER_TEMP/installed"
+          /usr/bin/ditto -x -k "$RUNNER_TEMP/candidate/unsigned.zip" "$RUNNER_TEMP/installed"
           scripts/verify-macos-first-launch.sh "$RUNNER_TEMP/installed/A2ACraft.app"
+      - name: Capture fixed native milestones after XCTest
+        if: ${{ !cancelled() && (steps.first_launch.outcome == 'success' || steps.first_launch.outcome == 'failure') }}
+        run: python3 scripts/macos-first-launch/native-diagnostics.py "$RUNNER_TEMP/installed/A2ACraft.app"
+      - name: Save the failing app window
+        if: ${{ !cancelled() && steps.first_launch.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: first-window-${{ matrix.os }}
+          path: ${{ runner.temp }}/a2acraft-first-launch.png
+          if-no-files-found: ignore
+          retention-days: 3

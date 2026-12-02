@@ -55,6 +55,10 @@ final class FirstLaunchTests: XCTestCase {
         let window = app.windows.firstMatch
         guard window.exists, !window.frame.isEmpty else { return }
         let png = window.screenshot().pngRepresentation
+        // This directory exists only on the fresh hosted fixture.
+        let diagnostics = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("hosted-diagnostics/A2ACraftFirstLaunchWindow.png")
+        try? png.write(to: diagnostics, options: .atomic)
         let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
         attachment.name = "A2ACraftFirstLaunchWindow"
         attachment.lifetime = .keepAlways
