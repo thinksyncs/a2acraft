@@ -21,6 +21,7 @@ test('model discovery only runs when the local composer is opened and selects an
   form.render({visible:false});assert.equal(calls,0);
   form.render({visible:true});await setImmediate();
   assert.equal(form.controls.model,'local-b');assert.equal(calls,1);
+  assert.equal(form.controls.labelFor('local-a'),'Fixture built-in');
   const select=form.element('local-chat-model');assert.equal(select.children[0].textContent,'Fixture built-in');select.value='local-a';select.onchange();
   form.render({chat:{id:'other'}});assert.equal(form.controls.model,'local-b');
   form.render({chat:{id:'conversation'}});assert.equal(form.controls.model,'local-a');

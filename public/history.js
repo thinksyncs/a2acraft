@@ -116,6 +116,48 @@ function initCodexMigration({api,onImported,isLocal,getDemo,dates}) {
     status.textContent=getDemo()?chatText('デモではCodexの履歴を取り込みません。'):message;
   }
   function fail(value){error.textContent=value||'';error.hidden=!value;}
+  function importProgress(){
+    let imported=0,skipped=0,failed=0;
+    const notices=new Set(),details=[];
+    return {
+      count:()=>imported+skipped,
+      add(result){
+        imported+=result.imported||0;skipped+=result.skipped||0;
+        for(const warning of result.warnings||[]){
+          const value=typeof warning==='string'?warning:warning?.message;
+          if(value&&notices.size<10)notices.add(value.slice(0,500));
+        }
+      },
+      error(label,reason){
+        failed++;
+        if(details.length<10)details.push(String(label).slice(0,200)+' · '+String(reason).slice(0,500));
+      },
+      finish(interruption){
+        if(failed>details.length)details.push('…');
+        if(interruption)details.push(String(interruption.message||interruption).slice(0,500));
+        message=importSummary(imported,skipped,failed);fail(details.join('\n'));showWarnings([...notices]);
+      }
+    };
+  }
+  // Both endpoints validate a batch before committing it. Split a rejected
+  // batch in input order so a single corrupt chat cannot hide its neighbours.
+  async function importBatch(items,request,accepted,failed){
+    let result;
+    try{result=await request(items);}catch(reason){
+      const detail=String(reason?.displayReason||reason?.message||reason);
+      // Transport and storage errors affect the entire operation. A dropped
+      // response can also follow a commit; leave the selection available to retry.
+      if(reason instanceof TypeError||reason?.name==='AbortError'||reason?.name==='SyntaxError'||
+        /(?:\b(?:ENOSPC|EROFS|ECONNREFUSED)\b|会話を保存できません|Codexに接続してください)/u.test(detail))throw reason;
+      if(items.length===1){failed(items[0],detail);return;}
+      const half=Math.ceil(items.length/2);
+      await importBatch(items.slice(0,half),request,accepted,failed);
+      await importBatch(items.slice(half),request,accepted,failed);
+      return;
+    }
+    // UI errors after a successful commit are never treated as bad input.
+    await accepted(items,result);
+  }
   function showWarnings(values=[]) {
     warnings.replaceChildren();
     for(const value of [...new Set(values.map(value=>typeof value==='string'?value:value?.message).filter(Boolean))]){
@@ -189,52 +231,69 @@ function initCodexMigration({api,onImported,isLocal,getDemo,dates}) {
     selected=known;message=chatText('{count}件の会話を表示しています。',{count:rows.length});renderRows();
   }));
   submit.addEventListener('click',()=>run(async()=>{
-    const ids=[...selected],notices=[];let imported=0,skipped=0;
-    for(let i=0;i<ids.length;i+=batchSize){
-      const threadIds=ids.slice(i,i+batchSize);
-      message=chatText('会話を取り込み中（{done}/{total}）',{done:i,total:ids.length});refresh();
-      await importBatch(threadIds);
-    }
-    message=importSummary(imported,skipped,0);showWarnings(notices);
-    async function importBatch(threadIds){
-      let result;
-      try {result=await api('history/codex/import',{threadIds,archived:archived.checked,locale:getLocale()});}
-      catch(reason){
-        // The backend also bounds combined transcript bytes. Retry smaller
-        // batches while keeping already completed conversation IDs deselected.
-        if(threadIds.length<2||!String(reason.displayReason||reason.message).includes('32 MiB'))throw reason;
-        const half=Math.ceil(threadIds.length/2);
-        await importBatch(threadIds.slice(0,half));await importBatch(threadIds.slice(half));return;
+    const ids=[...selected],byId=new Map(rows.map(row=>[row.id,row])),progress=importProgress();
+    const request=threadIds=>api('history/codex/import',{threadIds,archived:archived.checked,locale:getLocale()});
+    async function accepted(threadIds,result){
+      for(const id of threadIds){
+        const row=byId.get(id);
+        if(row)row.imported=true;
+        selected.delete(id);
       }
+      progress.add(result);
       await onImported(result);
-      imported+=result.imported||0;skipped+=result.skipped||0;notices.push(...(result.warnings||[]));
-      for(const row of rows)if(threadIds.includes(row.id))row.imported=true;
-      for(const id of threadIds)selected.delete(id);
-      renderRows();
     }
+    let interrupted;
+    try{
+      for(let i=0;i<ids.length;i+=batchSize){
+        message=chatText('会話を取り込み中（{done}/{total}）',{done:i,total:ids.length});refresh();
+        await importBatch(ids.slice(i,i+batchSize),request,accepted,(id,detail)=>progress.error(byId.get(id)?.title||id,detail));
+      }
+    }catch(reason){interrupted=reason;}
+    progress.finish(interrupted);renderRows();
   }));
   files.addEventListener('change',()=>{
     const chosen=[...files.files];files.value='';
     if(!chosen.length)return;
     run(async()=>{
-      let imported=0,skipped=0;const notices=[],failures=[];
-      for(const [index,file] of chosen.entries()){
-        message=chatText('ファイルを取り込んでいます（{index}/{total}）: {name}', {index:index+1,total:chosen.length,name:file.name});refresh();
-        try{
-          if(!/\.jsonl$/i.test(file.name))throw Error(chatText('rollout-*.jsonl の履歴ファイルを選択してください。'));
-          for await(const session of rolloutSessions(file)){
-            if(session.error){failures.push(file.name+' · '+session.error);continue;}
-            try{
-              const result=await api('history/codex/file',{name:file.name,text:session.text,locale:getLocale()});
-              await onImported(result);
-              imported+=result.imported||0;skipped+=result.skipped||0;notices.push(...(result.warnings||[]));
-            }catch(reason){failures.push(file.name+' · '+(reason?.message||chatText('取り込みに失敗しました。')));}
-            message=chatText('取り込み済み {count}件 · {name}',{count:imported+skipped,name:file.name});refresh();
-          }
-        }catch(reason){failures.push(`${file.name}: ${reason?.message||chatText('取り込みに失敗しました。')}`);}
+      const progress=importProgress(),encoder=new TextEncoder();
+      const targetBytes=4*1024*1024;
+      let pending=[],bytes=0;
+      const request=part=>api('history/codex/file',{name:'rollout-bundle.jsonl',
+        text:part.map(item=>item.text).join('\n'),locale:getLocale()});
+      async function flush(){
+        if(!pending.length)return;
+        await importBatch(pending,request,async(part,result)=>{
+          progress.add(result);await onImported(result);
+          message=chatText('取り込み済み {count}件 · {name}',{count:progress.count(),name:part.at(-1).name});refresh();
+        },(item,detail)=>progress.error(item.label,detail));
+        pending=[];bytes=0;
       }
-      message=importSummary(imported,skipped,failures.length);
-      fail(failures.join('\n'));showWarnings(notices);
+      async function* fileEntries(){
+        for(const [index,file] of chosen.entries()){
+          message=chatText('ファイルを取り込んでいます（{index}/{total}）: {name}', {index:index+1,total:chosen.length,name:file.name});refresh();
+          try{
+            if(!/\.jsonl$/i.test(file.name))throw Error(chatText('rollout-*.jsonl の履歴ファイルを選択してください。'));
+            let number=0;
+            for await(const item of rolloutSessions(file)){
+              const label=file.name+' #'+(++number);
+              if(item.error)progress.error(label,item.error);
+              else yield {name:file.name,label,text:item.text};
+            }
+          }catch(reason){progress.error(file.name,reason?.message||chatText('取り込みに失敗しました。'));}
+        }
+      }
+      let interrupted;
+      try{
+        for await(const item of fileEntries()){
+          const length=encoder.encode(item.text).length;
+          if(pending.length&&bytes+length+1>targetBytes)await flush();
+          bytes+=length+(pending.length?1:0);pending.push(item);
+          // A valid individual session can exceed the normal batch byte target.
+          if(pending.length===batchSize||bytes>=targetBytes)await flush();
+        }
+        await flush();
+      }catch(reason){interrupted=reason;}
+      progress.finish(interrupted);
     });
   });
   refresh();

@@ -13,7 +13,7 @@ const english = {
   "shell.practice.separate": "This town uses its own data.",
   "shell.practice.allowance": "AI tasks use your ChatGPT allowance.",
   "shell.connect.browserLogin": "Sign in to ChatGPT in your browser →",
-  "shell.connect.offline": "Open locally (no AI usage)",
+  "shell.connect.offline": "Open locally (no AI fees)",
   "shell.chat.localModel": "On-device model",
   "shell.chat.localReload": "Reload models",
   "shell.chat.localSetup": "Use additional models",

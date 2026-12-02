@@ -28,12 +28,13 @@ test('protects prompts from remote aliases, unverified models and extra context'
   await assert.rejects(api.reply({messages:[]},'fixture',model,new AbortController().signal));
  assert.ok(sent.every(c=>c.path!=='/api/chat'));
  const chat={messages:[{role:'user',text:'previous synthetic question',attachments:[{text:'excluded attachment'}]},
+  {role:'assistant',text:'previous answer',origin:'local-ai',provider:'bundled'},
   {role:'tool',text:'excluded tool'},{role:'system',text:'excluded system'}]};
  assert.equal(await api.reply(chat,'new question',local.name,new AbortController().signal),'Synthetic local reply');
  const request=sent.at(-1).body;
  assert.equal(request.model,'sample:1b:local');
- assert.equal(request.messages.length,3);
- assert.deepEqual(request.messages.slice(1).map(x=>x.content),['previous synthetic question','new question']);
+ assert.deepEqual(request.messages.slice(1),[{role:'user',content:'previous synthetic question'},
+  {role:'assistant',content:'previous answer'},{role:'user',content:'new question'}]);
  assert.equal(request.tools,undefined);
  assert.ok(!JSON.stringify(request).includes('excluded'));
  const long=localMessages({messages:Array.from({length:1000},()=>({role:'user',text:'X'.repeat(780)}))},'latest');
@@ -91,6 +92,8 @@ test('loopback local chat saves both messages once, supports cancellation, and n
  await f.restart({connect:false});
  const saved=(await f.state()).conversations.find(c=>c.id===chat.id);
  assert.deepEqual(saved.messages.map(m=>m.text),['test message','Synthetic local reply']);
+ assert.equal(saved.messages[0].origin,undefined);
+ assert.equal(saved.messages[1].origin,'local-ai');assert.equal(saved.messages[1].provider,'ollama');
  assert.equal(saved.localModel,local.name);
  assert.equal((await f.post('local/models')).body.selectedModel,local.name);
  assert.equal((await f.post('local/send',send)).status,200);assert.equal(chatCalls,1);

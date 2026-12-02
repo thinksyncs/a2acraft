@@ -504,7 +504,7 @@ async function submitLocalConversation(c,b){
     run.saving=true;
     const now=Date.now(),messages=[...c.messages,
      {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt},
-     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,provider:b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
+     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,origin:'local-ai',provider:b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
     const patch={messages,localModel:b.model,updatedAt:now,status:'completed',error:null,activity:{...c.activity,completedAt:now}};
     // Commit both messages and the idempotency receipt before exposing success.
     writing=writing.catch(()=>{}).then(async()=>{

@@ -1,4 +1,4 @@
-import {chatError, chatText, messageCount, refreshSampleCopy} from './i18n-chat.js';
+import {chatError, chatText, messageAuthorLabel, messageCount, refreshSampleCopy} from './i18n-chat.js';
 import {getLocale, onLocaleChange} from './i18n.js';
 import {initContextSharing} from './context-sharing.js';
 import {initAttachments} from './attachments.js';
@@ -705,7 +705,8 @@ function updatePanel(chat, index) {
   notice.hidden = !chat.threadRecovery&&!chat.migration;
   notice.querySelector('summary').textContent = chat.migration ? chatText('移行した会話 · 元の作業環境は引き継ぎません') : chatText('保存した履歴から会話を再開しています');
   notice.querySelector('p').textContent = chat.migration ? (chat.migration.method==='local'?chatText('Codexから移行した会話です。送信すると元の履歴を複製して続けます。'):chatText('ファイルから移行した会話です。最初の送信で過去の本文を新しい会話に渡します。添付の実体・ツール結果は引き継ぎません。'))+chatText(' 作業場所はこのアプリ専用のフォルダです。元のプロジェクトは開きません。') : chat.threadRecovery ? chatText('履歴を引き継いだ新しい接続で続けています。元の会話は保持しています。') : '';
-  element.querySelector('.panel-model').textContent = chat.model || chatText('モデル未選択');
+  const localMode = !demo && state.executionMode === 'local';
+  element.querySelector('.panel-model').textContent = (localMode ? chat.localModel : chat.model) || chatText('モデル未選択');
   const list = element.querySelector('.messages');
   // A focusable region lets keyboard and assistive-technology users reach the
   // scrollable history. Imported transcripts must not become live announcements.
@@ -733,7 +734,7 @@ function updatePanel(chat, index) {
       list.append(node);
       node.addEventListener('animationend', () => node.classList.remove('message-enter'), {once:true});
     }
-    node.querySelector('.msg-label b').textContent = message.role === 'user' ? (message.steer ? 'YOU · STEER' : 'YOU') + (message.contextIds?.length ? ' · CONTEXT ' + message.contextIds.length : '') : activeEncounter?.conversationId===chat.id ? activeEncounter.name+(demo?chatText(' · デモ'):' · Codex') : 'CODEX';
+    node.querySelector('.msg-label b').textContent = messageAuthorLabel(message, residentView ? activeEncounter.name : null, demo);
     const text = node.querySelector('.msg-text');
     renderMessageMarkdown(text, body, {openLink:desktop ? url=>desktop.openExternal(url) : undefined,onLinkError:error=>toast(error.message)});
     attachments.renderMessage(node.querySelector('.message-attachments'),message.attachments || []);
@@ -750,7 +751,7 @@ function updatePanel(chat, index) {
   }
   for (const [id, node] of panel.messages) if (!ids.has(id)) { node.remove(); panel.messages.delete(id); }
   panel.visibleMessageCount = visibleCount;
-  element.querySelector('.panel-count').textContent = (demo ? 'DEMO' : 'CODEX PLAN') + ' · ' + messageCount(visibleCount);
+  element.querySelector('.panel-count').textContent = (demo ? 'DEMO' : localMode ? chatText('端末内AI') : 'CODEX PLAN') + ' · ' + messageCount(visibleCount);
   if (visibleCount) list.querySelector('.empty')?.remove();
   else if (!list.querySelector('.empty')) {
     const empty = document.createElement('div'); empty.className = 'empty';
@@ -1191,7 +1192,7 @@ async function sendConversationTurn(chat,text,{mapSquadId,localModel}={}) {
   const importedContextVersion=shareImported?(chat.migration.sourceDigest||String(chat.migration.importedAt??'')):null;
   if(shareImported){
     const confirmed=local?await confirmCloudAction('この会話を端末のモデルで続けますか？',
-      chatText('「{title}」の履歴をこの端末の {model} が参照して返信します。',{title:chat.title,model:localModel}),
+      chatText('「{title}」の履歴をこの端末の {model} が参照して返信します。',{title:chat.title,model:localChat.labelFor(localModel)}),
       '端末のモデルで送信'):await confirmCloudAction('この会話の履歴を Codex に共有しますか？',
       chatText('「{title}」に表示された履歴を Codex に共有します。Codex はこの会話の作業フォルダで履歴の全文を参照できます。送信には利用枠を使います。',{title:chat.title}),
       '履歴を共有して送信');

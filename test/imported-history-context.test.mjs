@@ -23,14 +23,14 @@ const rollout = text => [
 test('long imported histories preserve the full transcript and bound the model input', async t => {
   const cwd = await temporary(t);
   const messages = [{role: 'user', text: 'EARLY SPECIFICATION\n' + '大陸の地形'.repeat(50000)},
-    {role: 'assistant', text: 'Latest visible answer'}, {role: 'tool', text: 'Never carry tool output'}];
+    {role: 'assistant', text: 'Latest visible answer',origin:'local-ai',provider:'bundled'}, {role: 'tool', text: 'Never carry tool output'}];
   const value = chat(messages), input = await prepareImportedHistoryInput(value, {cwd});
   assert.ok(input[0].text.length < IMPORTED_HISTORY_PREVIEW_CHARS + 2000);
   assert.match(input[0].text, /直近の抜粋/);
   assert.match(input[0].text, /Latest visible answer/);
-  assert.doesNotMatch(input[0].text, /EARLY SPECIFICATION|Never carry tool output/);
+  assert.doesNotMatch(input[0].text, /EARLY SPECIFICATION|Never carry tool output|local-ai|bundled/);
   const file = archivePath(input), rows = (await readFile(file, 'utf8')).trimEnd().split('\n').map(JSON.parse);
-  assert.deepEqual(rows, messages.slice(0, 2));
+  assert.deepEqual(rows, messages.slice(0, 2).map(({role,text})=>({role,text})));
   assert.equal((await lstat(file)).mode & 0o777, 0o600);
   assert.equal(value.migration.contextSent, false, 'Preparation is not proof of a successful turn');
   assert.deepEqual(await prepareImportedHistoryInput(value, {cwd}), input, 'Retry verifies and reuses the immutable archive');

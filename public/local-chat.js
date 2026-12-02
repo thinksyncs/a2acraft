@@ -24,6 +24,7 @@ export function createLocalChatControls({root=document,api,onChange}){
   let optionsKey='';
   return {
     get model(){return !busy&&models.includes(select.value)?select.value:'';},
+    labelFor(model){return chatText(labels.get(model)||model);},
     render({visible,chat,locked=false}){
       panel.hidden=!visible;
       if(!visible)return;

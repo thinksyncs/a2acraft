@@ -17,7 +17,7 @@ final class FirstLaunchTests: XCTestCase {
                                          labels, labels, labels)).firstMatch
         }
         let connect = button(labels: ["Use Codex", "Codex を使う"])
-        let offline = button(labels: ["Open locally (no AI usage)", "Open locally (no AI usage) →",
+        let offline = button(labels: ["Open locally (no AI fees)", "Open locally (no AI fees) →",
                                       "ローカルで開く（AI利用料なし）", "ローカルで開く（AI利用料なし） →"])
         let usable = NSPredicate(format: "exists == YES AND enabled == YES")
         let connectReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
@@ -55,7 +55,7 @@ final class FirstLaunchTests: XCTestCase {
                        "Could not establish a private connection", "アプリ専用の接続を確認できませんでした",
                        "The app screen did not become ready", "アプリ画面の起動を確認できませんでした",
                        "A2ACraft could not start", "A2ACraft を起動できませんでした",
-                       "Open locally (no AI usage)", "ローカルで開く（AI利用料なし）", "Use Codex", "Codex を使う", "Reconnect", "再接続", "準備中",
+                       "Open locally (no AI fees)", "ローカルで開く（AI利用料なし）", "Use Codex", "Codex を使う", "Reconnect", "再接続", "準備中",
                        "LaunchRequested", "BootstrapNavigation", "BootstrapLoaded",
                        "AppNavigation", "AppDocumentLoaded", "RendererReady"]
         let matches = markers.filter { hierarchy.contains($0) }.joined(separator: " | ")

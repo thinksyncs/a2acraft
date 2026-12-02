@@ -24,7 +24,7 @@ test('a map message uses normal send for its recipient, preserving the other com
   const squadId = 'todo:waiting-team';
   const sendRequests = {};
   let deliverySequence = 0;
-  const context = vm.createContext({chatText, getLocale, chatError,
+  const context = vm.createContext({chatText, getLocale, chatError, localChat:{labelFor:model=>model},
     $:selector=>fields[selector], chats:[chat, other], selected:'other', state, drafts, demo:false,
     serverUnavailable:false, steerPending:false, pendingSends, conversationModeRequests:new Map(),
     boardActive:()=>false, partyActive:()=>false, connectionReadiness:{busy:false},
