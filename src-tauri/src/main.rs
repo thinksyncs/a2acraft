@@ -119,6 +119,24 @@ impl Desktop {
     }
 }
 
+// Both callers authorize the external navigation before passing it here.
+fn open_approved_external(app: &tauri::AppHandle, value: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if let Some(url) = policy::trusted_login_url(value) {
+        use std::ffi::{c_char, CString};
+        extern "C" {
+            fn a2acraft_open_browser_login(address: *const c_char) -> bool;
+        }
+        let address = CString::new(url.as_str()).map_err(|_| "BROWSER_OPEN_FAILED")?;
+        // The synchronous call copies this validated address into an NSURL.
+        if unsafe { a2acraft_open_browser_login(address.as_ptr()) } {
+            return Ok(());
+        }
+        return Err("BROWSER_OPEN_FAILED".into());
+    }
+    app.opener().open_url(value, None::<&str>).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn desktop_request(
     window: WebviewWindow,
@@ -178,9 +196,7 @@ async fn desktop_request(
                     return Err("External URL rejected".into());
                 }
             }
-            app.opener()
-                .open_url(url, None::<&str>)
-                .map_err(|e| e.to_string())?;
+            open_approved_external(&app, url)?;
         }
         "uiRead" | "uiSave" | "mapRead" | "mapSave" => return state.request(&action, value),
         "settingsSetLanguage" | "useLanguage" => {
@@ -488,7 +504,7 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
             })
             .on_new_window(move |url, _| {
                 if !recording && policy::trusted_external(url.as_str()) {
-                    let _ = handle.opener().open_url(url.as_str(), None::<&str>);
+                    let _ = open_approved_external(&handle, url.as_str());
                 }
                 tauri::webview::NewWindowResponse::Deny
             })

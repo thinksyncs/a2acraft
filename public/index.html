@@ -67,12 +67,19 @@
       </div>
       <div class="entry-actions">
         <button id="start-connect" type="button" disabled><span id="connect-spinner" class="pane-spinner" aria-hidden="true"></span><span id="start-connect-label">Connect</span><span class="entry-arrow" aria-hidden="true">→</span></button>
+        <a id="connect-login-link" target="_blank" rel="noopener noreferrer" hidden><span data-i18n="shell.connect.continueLogin">ブラウザでログインを続ける</span><span class="entry-arrow" aria-hidden="true">↗</span></a>
         <button id="open-offline" type="button" class="entry-offline" disabled data-i18n="shell.connect.offline">接続せずに開く</button>
       </div>
       <div class="entry-feedback">
         <p id="connect-status" role="status" aria-live="polite"><span data-i18n="shell.connect.loadingTown">保存した街の状態を読み込んでいます…</span></p>
         <p id="connect-error" role="alert" hidden></p>
-        <a id="connect-login-link" class="login-link" target="_blank" rel="noopener noreferrer" hidden data-i18n="shell.connect.browserLogin">ブラウザでChatGPTにログイン →</a>
+        <div id="connect-login-options" hidden>
+          <button id="connect-copy-login" type="button" data-i18n="shell.connect.copyLogin">ログインリンクをコピー</button>
+          <button id="connect-restart-login" type="button" data-i18n="shell.connect.restartLogin">ログインを最初からやり直す</button>
+          <p id="connect-copy-status" role="status" hidden></p>
+          <label id="connect-manual-label" for="connect-manual-login" hidden data-i18n="shell.connect.manualLogin">このリンクをコピーしてブラウザに貼り付けてください。</label>
+          <input id="connect-manual-login" type="text" readonly hidden autocomplete="off" spellcheck="false">
+        </div>
       </div>
     </div>
     <div class="entry-footer">

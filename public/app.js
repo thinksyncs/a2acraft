@@ -68,6 +68,7 @@ let motionPreference = 'system', demoDelay, demoStream;
 let renderedNavigation = '';
 let conversationRenderTimer = 0;
 let booting = true, connectionRequested = false, connectionBusy = false, connectionError = '', serverUnavailable = false, eventStream;
+let loginHandoff = {};
 let offlineBrowsing=false,historyLoaded=false,historyLoadError='';
 let connectionReadiness;
 let practiceEffortInitialized=false;
@@ -405,9 +406,42 @@ async function api(route, data = {}) {
 function loginUrl() {
   try {
     const url = new URL(state.login?.authUrl);
-    if (url.protocol === 'https:' && !url.username && !url.password && (!url.port || url.port === '443') && ['auth.openai.com','login.openai.com','chatgpt.com','auth.chatgpt.com'].includes(url.hostname)) return url.href;
+    if (url.href.length <= 8192 && url.protocol === 'https:' && !url.username && !url.password && (!url.port || url.port === '443') && ['auth.openai.com','login.openai.com','chatgpt.com','auth.chatgpt.com'].includes(url.hostname)) return url.href;
   } catch {}
   return null;
+}
+const browserOpenError = 'ブラウザを開けませんでした。ログインリンクをコピーしてブラウザに貼り付けてください。';
+async function openDesktopLogin(url) {
+  if (!desktop || serverUnavailable || !url || url !== loginUrl()) return;
+  const loginId = state.login.loginId;
+  loginHandoff.openFailed = false;
+  try { await desktop.openExternal(url); }
+  catch {
+    if (serverUnavailable || state.login?.loginId !== loginId || url !== loginUrl()) return;
+    loginHandoff.openFailed = true;
+    if ($('#connect-screen').hidden) toast(chatText(browserOpenError));
+  }
+  updateConnectionScreen();
+}
+async function copyLoginLink() {
+  const url = loginUrl();
+  if (!url || serverUnavailable || connectionBusy) return;
+  connectionRequested = true;
+  const loginId = state.login.loginId;
+  let copied;
+  try {
+    await navigator.clipboard.writeText(url);
+    copied = true;
+  } catch { copied = false; }
+  if (serverUnavailable || state.login?.loginId !== loginId || url !== loginUrl()) return;
+  loginHandoff.copied = copied;
+  loginHandoff.manual = !copied;
+  updateConnectionScreen();
+  if (loginHandoff.manual) {
+    const field = $('#connect-manual-login');
+    field.focus();
+    field.select();
+  }
 }
 async function openTeamsExternal(value){
  if(demo)throw Error(chatText('デモではMicrosoftの認証画面やTeamsを開きません。'));
@@ -427,22 +461,34 @@ function updateConnectionScreen() {
   workspace.hidden = !showWorkspace;
   workspace.inert = !showWorkspace;
   screen.hidden = showWorkspace;
-  const url = loginUrl(), waiting = Boolean(state.login && !serverUnavailable), error = connectionError || (!authenticated || serverUnavailable ? state.error : '') || '';
+  const waiting = Boolean(state.login && !serverUnavailable), url = waiting ? loginUrl() : null;
+  if (loginHandoff.loginId !== state.login?.loginId || !waiting) loginHandoff = {loginId:state.login?.loginId};
+  const error = connectionError || (waiting && !url ? 'ログインリンクを確認できません。ログインを最初からやり直してください。' : '') ||
+    (waiting && loginHandoff.openFailed ? browserOpenError : '') || (!authenticated || serverUnavailable ? state.error : '') || '';
+  const showLogin = waiting && !booting && !connectionBusy;
+  $('#start-connect').hidden = showLogin;
   $('#start-connect').disabled = booting || connectionBusy;
   $('#open-offline').disabled = booting || connectionBusy;
-  $('#connect-spinner').hidden = !(booting || connectionBusy || waiting);
+  $('#connect-spinner').hidden = !(booting || connectionBusy);
   $('#connect-screen').setAttribute('aria-busy', String(booting || connectionBusy));
-  setText('#start-connect-label', booting ? chatText('準備中…') : connectionBusy ? chatText('接続中…') : waiting ? chatText('ログインをやり直す') : error || connectionRequested ? chatText('再接続') : 'Connect');
-  const status = booting ? chatText('保存した街の状態を読み込んでいます…') : connectionBusy ? chatText('Codexへの接続・ログイン状態を確認しています…') : waiting ? chatText('ブラウザでログインを完了してください。完了後にメイン画面へ進みます。') : '';
+  setText('#start-connect-label', booting ? chatText('準備中…') : connectionBusy ? chatText('接続中…') : error || connectionRequested ? chatText('再接続') : 'Connect');
+  const status = booting ? chatText('保存した街の状態を読み込んでいます…') : connectionBusy ? chatText('Codexへの接続・ログイン状態を確認しています…') : url && !loginHandoff.openFailed ? chatText('ブラウザでログインを完了してください。完了後にメイン画面へ進みます。') : '';
   setText('#connect-status', status); $('#connect-status').hidden = !status;
   setText('#connect-error', chatError(error)); $('#connect-error').hidden = !error;
-  const link = $('#connect-login-link'); link.hidden = !url || serverUnavailable;
-  if (url) link.href = url;
+  const link = $('#connect-login-link'); link.hidden = !showLogin || !url;
+  if (!link.hidden) link.href = url; else link.removeAttribute('href');
+  $('#connect-login-options').hidden = !showLogin;
+  $('#connect-copy-login').hidden = !url;
+  $('#connect-copy-status').hidden = !loginHandoff.copied;
+  setText('#connect-copy-status', loginHandoff.copied ? chatText('ログインリンクをコピーしました。ブラウザに貼り付けてください。') : '');
+  const manual = $('#connect-manual-login');
+  manual.hidden = $('#connect-manual-label').hidden = !showLogin || !url || !loginHandoff.manual;
+  if (manual.value !== (manual.hidden ? '' : url)) manual.value = manual.hidden ? '' : url;
   if (changed) {
     if (showWorkspace) { applyView('town'); $('#town-navigation-title').focus(); }
     else {
       clearTimeout(viewTransitionTimer); pendingView = null; pendingViewFocus = null; viewTransition.hidden = true;
-      $('#start-connect').focus();
+      (showLogin ? (url ? link : $('#connect-restart-login')) : $('#start-connect')).focus();
       equipment.invalidate();
     }
   }
@@ -652,7 +698,7 @@ function updateState() {
   updateEfforts();
   const url = loginUrl(), link = $('#login-link');
   link.hidden = true;
-  if (url) { link.href = url; link.hidden = false; }
+  if (url && !serverUnavailable) { link.href = url; link.hidden = false; } else link.removeAttribute('href');
   updateComposer();
 }
 function updateEfforts() {
@@ -932,10 +978,13 @@ async function connect(login = false) {
   try {
     // Re-read account state on every retry, including when the app-server is still alive.
     state = await api('connect'); serverUnavailable = false; subscribeEvents(); updateState();
-    if (login || state.account?.type !== 'chatgpt' || state.login) {
+    if (login || (!state.login && state.account?.type !== 'chatgpt')) {
+      const beforeLogin = state;
       const pendingLogin = await api('login');
       // A completion notification can arrive before the HTTP response.
-      if (!state.login && !state.error && state.account?.type !== 'chatgpt') state.login = pendingLogin;
+      if (state === beforeLogin || (!state.error && state.account?.type !== 'chatgpt' &&
+          (!state.login || state.login.loginId === beforeLogin.login?.loginId))) state.login = pendingLogin;
+      if (desktop && state.login?.loginId === pendingLogin.loginId) void openDesktopLogin(loginUrl());
     }
   } catch (error) { connectionError = error.displayReason || error.message; }
   finally { connectionBusy = false; updateState(); }
@@ -969,14 +1018,24 @@ $('#select-codex-path')?.addEventListener('click', async () => { try { await des
 $('#reset-codex-path')?.addEventListener('click', async () => { try { await desktop.resetCodexPath(); await updateDesktopSettings(); } catch (error) { toast(error.message); } });
 $('#select-work-directory')?.addEventListener('click', async () => { try { await desktop.selectWorkDirectory(); await updateDesktopSettings(); } catch (error) { setText('#desktop-settings-status',error.message); } });
 $('#save-work-directory')?.addEventListener('click', async () => { try { await desktop.setWorkDirectory($('#work-directory-input').value.trim()); await updateDesktopSettings(); } catch (error) { setText('#desktop-settings-status',error.message); } });
+function continueLogin(event) {
+  const url = loginUrl();
+  if (!url || serverUnavailable || connectionBusy || event.currentTarget.getAttribute('href') !== url) {
+    event.preventDefault();
+    return;
+  }
+  connectionRequested = true;
+  if (desktop) {
+    event.preventDefault();
+    void openDesktopLogin(url);
+  }
+}
+for (const link of [$('#login-link'),$('#connect-login-link')]) link.addEventListener('click', continueLogin);
+$('#connect-copy-login').onclick = copyLoginLink;
+$('#connect-restart-login').onclick = () => connect(true);
 if (desktop) {
   document.body.classList.add('desktop-app', ...(desktop.isTauri ? ['tauri-app','is-tauri'] : ['electron-app','is-electron']));
   document.body.dataset.platform = desktop.platform;
-  for (const link of [$('#login-link'),$('#connect-login-link')]) link.addEventListener('click', async event => {
-    event.preventDefault();
-    try { await desktop.openExternal(event.currentTarget.href); }
-    catch (error) { connectionError = error.displayReason || error.message; updateState(); }
-  });
   desktop.onWindowState?.(windowState => { document.body.classList.toggle('window-maximized',windowState.maximized); for (const button of $$('[data-window-action="maximize"]')) { button.title = windowState.maximized ? chatText('元のサイズに戻す') : chatText('最大化'); button.setAttribute('aria-label',button.title); } });
   updateDesktopSettings().catch(error => toast(error.message));
 }
