@@ -1,0 +1,30 @@
+name: Check first launch of the previous signed app
+on:
+  push:
+    branches: [verify/wk-startup-733eb36]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 14
+    steps:
+      - name: Read the first-launch UI test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/test.tgz"
+          tar -xzf "$RUNNER_TEMP/test.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '15567059191'
+          merge-multiple: true
+          run-id: '46803196985'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/previous
+      - name: Open the previous signed app in a fresh account
+        run: |
+          ditto -x -k "$RUNNER_TEMP/previous/A2ACraft-0.4.26-Tauri-mac-arm64-notarized.zip" "$RUNNER_TEMP/installed"
+          scripts/verify-macos-first-launch.sh "$RUNNER_TEMP/installed/A2ACraft.app"
