@@ -37,7 +37,7 @@ test('changed unused imports refresh in place, preserve the local title, and ded
 test('continued imports retain their conversation and receive changed source content as a separate snapshot',async t=>{
   const f=await moduleFixture(t),first=await importText(f,rollout('source','Original instruction'));
   const id=first.body.conversations[0].id;
-  assert.equal((await f.post('send',{id,text:'Continue this task',model:'fixture-model'})).status,200);
+  assert.equal((await f.post('send',{id,text:'Continue this task',model:'fixture-model',allowImportedContext:true,importedContextVersion:first.body.conversations[0].migration.sourceDigest})).status,200);
   await f.until(state=>state.conversations.find(chat=>chat.id===id)?.status==='completed');
   const before=(await f.state()).conversations.find(chat=>chat.id===id);
   const result=await importText(f,rollout('source','More complete instruction'));

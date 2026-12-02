@@ -169,7 +169,7 @@
   letter-spacing: 0;
   text-transform: none;
 }
-#connect-screen :is(#start-connect, #connect-login-link) {
+#connect-screen #open-offline {
   display: inline-flex;
   width: auto;
   min-width: 165px;
@@ -186,11 +186,11 @@
   font: 650 15px/1.4 var(--entry-font);
   text-decoration: none;
 }
-#connect-screen :is(#start-connect:enabled, #connect-login-link):hover { background: #f4dbac; }
-#connect-screen #start-connect:disabled { background: #bda779; color: #30352d; border-color: #c8b78c; opacity: 1; }
+#connect-screen #open-offline:enabled:hover { background: #f4dbac; }
+#connect-screen #open-offline:disabled { background: #bda779; color: #30352d; border-color: #c8b78c; opacity: 1; }
 #connect-screen .entry-arrow { margin-left: auto; padding-left: 12px; font-size: 20px; line-height: 1; }
 #connect-screen #connect-spinner { color: currentColor; border-color: rgb(34 41 35 / 23%); border-top-color: currentColor; }
-#connect-screen button.entry-offline,
+#connect-screen :is(#start-connect, #connect-login-link),
 #connect-screen .entry-tools button {
   display: inline-flex;
   align-items: center;
@@ -202,9 +202,17 @@
   background: transparent;
   color: var(--entry-paper);
 }
-#connect-screen button.entry-offline { border-bottom: 1px solid rgb(233 204 142 / 45%); border-radius: 0; }
-#connect-screen button.entry-offline:disabled { opacity: .65; }
-#connect-screen button.entry-offline:enabled:hover,
+#connect-screen :is(#start-connect, #connect-login-link) {
+  width: auto;
+  gap: 8px;
+  border-bottom: 1px solid rgb(233 204 142 / 45%);
+  border-radius: 0;
+  box-shadow: none;
+  font: 550 14px/1.4 var(--entry-font);
+  text-decoration: none;
+}
+#connect-screen #start-connect:disabled { opacity: .65; }
+#connect-screen :is(#start-connect:enabled, #connect-login-link):hover,
 #connect-screen .entry-tools button:hover { color: var(--entry-gold); }
 #connect-screen .entry-feedback { max-width: 30rem; }
 #connect-screen :is(#connect-status, #connect-error),
@@ -295,7 +303,7 @@ body.electron-app[data-platform="darwin"] #connect-screen .entry-bar { padding-l
   #connect-screen .entry-intro h1 { font-size: clamp(52px, 12vw, 74px); margin-bottom: 12px; }
   #connect-screen .entry-intro p { font-size: 14px; }
   #connect-screen .entry-actions { margin-top: 20px; gap: 8px 18px; }
-  #connect-screen :is(#start-connect, #connect-login-link) { min-width: 134px; }
+  #connect-screen #open-offline { min-width: 134px; }
   #connect-screen .entry-footer { flex-wrap: wrap; gap: 0 14px; }
   #connect-screen .entry-tools { gap: 0 17px; }
   #connect-screen .entry-edition { font-size: 10px; }
@@ -310,5 +318,5 @@ body.electron-app[data-platform="darwin"] #connect-screen .entry-bar { padding-l
 @media (forced-colors: active) {
   #connect-screen .entry-landscape { display: none; }
   #connect-screen .entry-language-control,
-  #connect-screen :is(#start-connect, #connect-login-link) { border: 1px solid ButtonText; }
+  #connect-screen #open-offline { border: 1px solid ButtonText; }
 }

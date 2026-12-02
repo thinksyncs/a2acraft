@@ -24,6 +24,13 @@ function element() {
     removeAttribute(key) { delete this[key]; },
     focus() { this.focused = true; },
     select() { this.selected = true; },
+    showModal() { this.open = true; },
+    close(value) {
+      assert.equal(this.open, true, 'no cloud choice is pending');
+      this.returnValue = value;
+      this.open = false;
+      listeners.get('close')?.();
+    },
     addEventListener(name, callback) { listeners.set(name, callback); },
     async click() {
       assert.equal(this.hidden, false, 'user clicked a hidden control');
@@ -42,7 +49,8 @@ function element() {
 }
 
 const authUrl = n => 'https://auth.openai.com/oauth/authorize?state=fixture-'+n;
-const loggedOut = () => ({connected:true, account:null, login:null, error:null});
+const loggedOut = () => ({executionMode:'online',connected:true, account:null, login:null, error:null});
+const localState = () => ({...loggedOut(),executionMode:'local',connected:false});
 
 function screenFixture({
   isDesktop = true, platform = 'darwin', hasSafari = true, demo = false,
@@ -62,7 +70,7 @@ function screenFixture({
   }
   get('#workspace').hidden = true;
   const apiCalls = [], opened = [], safariOpened = [], copied = [];
-  let sequence = 0, server = loggedOut(), context;
+  let sequence = 0, server = localState(), context;
   const opener = async url => {
     opened.push(url);
     if (openError) throw openError;
@@ -81,18 +89,27 @@ function screenFixture({
       if (!clipboardAvailable) throw Error('Clipboard unavailable');
       copied.push(value);
     }}},
-    loginHandoff:{}, connectionBusy:false, connectionRequested:false, connectionError:'', serverUnavailable:false,
-    demo, offlineBrowsing:false, booting:false, connectionReadiness:null, state:loggedOut(),
+    loginHandoff:{}, switchingToLocal:false, connectionBusy:false, connectionRequested:false, connectionError:'', serverUnavailable:false,
+    demo, offlineBrowsing:false, booting:false, connectionReadiness:null, state:localState(),
     $:get, chatText, chatError, t, toast(){}, subscribeEvents(){},
     setText:(selector,value)=>{get(selector).textContent=value;},
     contextSharing:{render(){}}, equipment:{invalidate(){}}, mediaView:{visible(){}}, view:'town',
     applyView(){}, updateState:render,
     chats:[], selected:null, drafts:{}, switchView(_view,onSwitch){onSwitch?.();},
     townSection(){}, village:{focus(){}},
-    async api(route) {
+    async api(route, payload) {
       apiCalls.push(route);
-      if (route === 'connect') return structuredClone(server);
+      if (route === 'local-mode') {
+        server = {...server, executionMode:'local'};
+        return structuredClone(server);
+      }
+      if (route === 'connect') {
+        if (server.executionMode === 'local' && payload?.allowCloud !== true) throw Error('Cloud consent required');
+        server = {...server, executionMode:'online', connected:true};
+        return structuredClone(server);
+      }
       if (route === 'login') {
+        assert.equal(server.executionMode,'online');
         sequence++;
         server = {...server, login:{loginId:'attempt-'+sequence,authUrl:authUrl(sequence)}};
         return structuredClone(server.login);
@@ -103,19 +120,24 @@ function screenFixture({
   // Evaluate the application's connection functions and their real click bindings.
   const actions = section("$('#start-connect').onclick", "async function refreshUsage");
   vm.runInContext(section('function loginUrl()', 'let terminal,') +
-    section('async function connect(', 'function applyMotion()') +
+    section('async function confirmCloudAction(', 'function applyMotion()') +
     section('function continueLogin(event)', '\nif (desktop) {') +
     section('function openOfflineWorkspace()', "$('#connect-settings').onclick") + actions, context);
   render();
   return {
     get, apiCalls, opened, safariOpened, copied, render,
+    async chooseCloud() {
+      const pending = get('#start-connect').click();
+      get('#cloud-choice').close('accept');
+      await pending;
+    },
     receive(value) {server = structuredClone(value); context.state = structuredClone(value); render();},
   };
 }
 
 test('desktop opens the same pending sign-in without replacing it, then restarts only on request', async () => {
   const ui = screenFixture();
-  await ui.get('#start-connect').click();
+  await ui.chooseCloud();
   assert.deepEqual(ui.apiCalls,['connect','login']);
   assert.deepEqual(ui.opened,[authUrl(1)]);
   assert.equal(ui.get('#start-connect').hidden,true);
@@ -150,7 +172,7 @@ test('desktop opens the same pending sign-in without replacing it, then restarts
 
 test('browser uses an isolated external anchor for the active attempt', async () => {
   const ui = screenFixture({isDesktop:false});
-  await ui.get('#start-connect').click();
+  await ui.chooseCloud();
   const anchor = ui.get('#connect-login-link');
   assert.equal(anchor.href,authUrl(1));
   const tag = html.match(/<a\b[^>]*\bid="connect-login-link"[^>]*>/)?.[0];
@@ -162,7 +184,7 @@ test('browser uses an isolated external anchor for the active attempt', async ()
 
 test('a rejected desktop opener leaves a visible safe retry and completion still opens the workspace', async () => {
   const ui = screenFixture({openError:'native opener rejected '+authUrl(1),clipboardAvailable:false});
-  await ui.get('#start-connect').click();
+  await ui.chooseCloud();
   assert.equal(ui.get('#connect-login-options').open,true);
   const message = ui.get('#connect-error');
   assert.equal(message.hidden,false);
@@ -195,27 +217,27 @@ test('an unapproved sign-in URL has no open or copy action', () => {
   assert.deepEqual(ui.opened,[]);
 });
 
-test('the primary action reflects signed-out, authenticated, and pending states in both languages', async () => {
+test('the optional cloud action reflects signed-out, authenticated, and pending states in both languages', async () => {
   const originalLocale = getLocale();
   try {
-    for (const [locale, signIn, workspace, resume, reopen] of [
-      ['ja','ChatGPTでログイン','街を開く','ブラウザでログイン画面を開く','ブラウザをもう一度開く'],
-      ['en','Sign in with ChatGPT','Open workspace','Open sign-in page in browser','Reopen browser'],
+    for (const [locale, signIn, useCodex, resume, reopen] of [
+      ['ja','ChatGPTでログイン','Codex を使う','ブラウザでログイン画面を開く','ブラウザをもう一度開く'],
+      ['en','Sign in with ChatGPT','Use Codex','Open sign-in page in browser','Reopen browser'],
     ]) {
       await setLocale(locale);
       const ui = screenFixture();
       assert.equal(ui.get('#start-connect-label').textContent, signIn);
       assert.equal(ui.get('#connect-login-options').hidden,true);
       ui.receive({...loggedOut(), account:{type:'chatgpt'}});
-      assert.equal(ui.get('#start-connect-label').textContent,workspace);
+      assert.equal(ui.get('#start-connect-label').textContent,useCodex);
 
       const web = screenFixture({isDesktop:false});
-      await web.get('#start-connect').click();
+      await web.chooseCloud();
       assert.equal(web.get('#connect-login-label').textContent,resume);
       assert.equal(web.get('#connect-login-options').open,false);
 
       const desktop = screenFixture();
-      await desktop.get('#start-connect').click();
+      await desktop.chooseCloud();
       assert.equal(desktop.get('#connect-login-label').textContent,reopen);
       assert.equal(desktop.get('#connect-login-options').open,false);
     }
@@ -226,7 +248,7 @@ test('the primary action reflects signed-out, authenticated, and pending states 
 
 test('after the default browser fails, Safari opens the active Mac sign-in exactly once', async () => {
   const ui = screenFixture({openError:'default browser failed'});
-  await ui.get('#start-connect').click();
+  await ui.chooseCloud();
   const fallback = ui.get('#connect-safari-login');
   assert.equal(ui.get('#connect-login-options').open,true);
   assert.equal(fallback.hidden,false);
@@ -242,7 +264,7 @@ test('after the default browser fails, Safari opens the active Mac sign-in exact
 
 test('when Safari fails the user can copy the same link without exposing native error text', async () => {
   const ui = screenFixture({openError:'default browser failed',safariError:'sensitive Safari error: '+authUrl(1)});
-  await ui.get('#start-connect').click();
+  await ui.chooseCloud();
   await ui.get('#connect-safari-login').click();
   const message = ui.get('#connect-error');
   assert.equal(message.hidden,false);
@@ -271,18 +293,53 @@ test('Safari recovery is limited to a trusted live login and a Mac bridge that s
   }
 });
 
-test('offline entry remains available before and during sign-in', async () => {
+test('the local entry is first and dismissing the optional cloud prompt contacts no service', async () => {
+  const actions = html.match(/<div class="entry-actions">([\s\S]*?)<\/div>/)?.[1];
+  assert.equal(actions?.match(/<button\b[^>]*id="([^"]+)"/)?.[1],'open-offline');
+  const ui = screenFixture();
+  ui.render();
+  const pending = ui.get('#start-connect').click();
+  assert.equal(ui.get('#cloud-choice').open,true);
+  assert.deepEqual(ui.apiCalls,[]);
+  assert.deepEqual(ui.opened,[]);
+  ui.get('#cloud-choice').close('cancel');
+  await pending;
+  assert.deepEqual(ui.apiCalls,[]);
+  assert.deepEqual(ui.opened,[]);
+  assert.equal(ui.get('#connect-screen').hidden,false);
+});
+
+test('a retained login is hidden in local mode and can be resumed after explicit cloud consent', async () => {
+  const ui = screenFixture();
+  ui.receive({...localState(),login:{loginId:'earlier',authUrl:authUrl(7)}});
+  assert.equal(ui.get('#start-connect').hidden,false);
+  assert.equal(ui.get('#connect-login-options').hidden,true);
+  assert.ok(!ui.get('#connect-login-link').href);
+  assert.deepEqual(ui.opened,[]);
+  assert.deepEqual(ui.apiCalls,[]);
+  await ui.chooseCloud();
+  assert.deepEqual(ui.apiCalls,['connect']);
+  assert.deepEqual(ui.opened,[]);
+  assert.equal(ui.get('#connect-login-link').href,authUrl(7));
+  await ui.get('#connect-login-link').click();
+  assert.deepEqual(ui.opened,[authUrl(7)]);
+  assert.deepEqual(ui.apiCalls,['connect']);
+});
+
+test('local entry sets local execution mode before and during sign-in', async () => {
   for (const waiting of [false, true]) {
     const ui = screenFixture();
-    if (waiting) await ui.get('#start-connect').click();
+    if (waiting) await ui.chooseCloud();
     const calls = [...ui.apiCalls], launches = [...ui.opened];
     const offline = ui.get('#open-offline');
     assert.equal(offline.hidden,false);
     assert.equal(offline.disabled,false);
     await offline.click();
-    assert.deepEqual(ui.apiCalls,calls);
+    assert.deepEqual(ui.apiCalls,[...calls,'local-mode']);
     assert.deepEqual(ui.opened,launches);
     assert.equal(ui.get('#workspace').hidden,false);
     assert.equal(ui.get('#connect-screen').hidden,true);
+    assert.equal(ui.get('#connect-login-options').hidden,true);
+    assert.ok(!ui.get('#connect-login-link').href);
   }
 });

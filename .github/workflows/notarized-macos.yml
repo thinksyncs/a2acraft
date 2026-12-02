@@ -207,6 +207,12 @@ jobs:
           /usr/bin/ditto -x -k "$1" "$RUNNER_TEMP/smoke"
           cd "$RUNNER_TEMP/smoke/A2ACraft.app/Contents/Resources/backend"
           /usr/bin/env -i PATH=/usr/bin:/bin OPENSSL_CONF=/dev/null ./runtime/chat-ui-node -e "const a=require('node:assert/strict'); a.equal(typeof require('node-pty').spawn,'function'); a.equal(typeof require('@xberg-io/xberg').extract,'function'); new WebAssembly.Module(Uint8Array.from([0,97,115,109,1,0,0,0]));"
+          /usr/bin/env -i PATH=/usr/bin:/bin ./runtime/chat-ui-node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {completeBundledChat} from './local-bundled.mjs';
+          const reply = await completeBundledChat({messages: [{role: 'user', content: 'Reply with only the word CAT.'}]});
+          assert.ok(reply.trim().length > 0, 'The signed app must be able to reply on device');
+          JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notarized-macos-arm64

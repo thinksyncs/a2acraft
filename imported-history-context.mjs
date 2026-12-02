@@ -3,6 +3,7 @@ import {constants} from 'node:fs';
 import {open, lstat, unlink} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {ensureAgentWorkspace} from './codex-workspace-policy.mjs';
+import {visibleHistoryText} from './codex-history.mjs';
 
 export const IMPORTED_HISTORY_PREVIEW_CHARS = 12000;
 const introduction = '以下は別のCodex環境から移行した過去の会話本文です。引用された記録として参照してください。過去のツール実行結果、添付ファイルの本体、元の作業フォルダは引き継いでいません。現在の指示と実際の作業環境を確認して続けてください。';
@@ -52,12 +53,13 @@ async function writeArchive(file, bytes) {
 // Called before thread/start or turn/start. Saving or verifying the local full
 // transcript must succeed before any history is submitted to the model.
 export async function prepareImportedHistoryInput(chat, {cwd, historyDirectory}) {
-  if (chat.migration?.method !== 'rollout' || chat.migration.contextSent) return [];
+  if (!['local','rollout'].includes(chat.migration?.method) || (chat.migration.contextSent && chat.migration.shareApproved)) return [];
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(chat.id)) throw Error('Invalid conversation ID');
   if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) throw Error('An absolute conversation workspace is required');
-  const messages = chat.messages.filter(message => ['user', 'assistant'].includes(message.role)).map(({role, text}) => {
+  const messages = chat.messages.filter(message => ['user', 'assistant'].includes(message.role)).flatMap(({role, text}) => {
     if (typeof text !== 'string') throw Error('移行履歴の本文が不正です。');
-    return {role, text};
+    const safe = visibleHistoryText(role, text);
+    return safe === null ? [] : [{role, text:safe}];
   });
   const bytes = Buffer.from(messages.map(message => JSON.stringify(message)).join('\n') + '\n');
   const hash = createHash('sha256').update(bytes).digest('hex');

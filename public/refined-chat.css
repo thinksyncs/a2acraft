@@ -505,3 +505,9 @@ body[data-view="chat"] #workspace-tabs .workspace-add-chat {
     outline-offset: -2px;
   }
 }
+
+#local-chat-controls:not([hidden]){display:block;grid-column:1/-1;width:100%;box-sizing:border-box;padding:6px 10px;border-bottom:1px solid var(--line,#546356);font-size:12px;line-height:1.5}
+.local-chat-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px}
+.local-chat-toolbar :is(label,button,select){font-size:12px}
+.local-chat-toolbar select{width:auto;max-width:100%;min-width:100px}
+#local-chat-setup p{margin:6px 0}

@@ -39,6 +39,8 @@ const sourceFiles = [
   "equipment.js",
   "history.css",
   "history.js",
+  "local-chat.js",
+  "history-files.js",
   "i18n-chat.js",
   "i18n-projects.js",
   "i18n-quests.js",

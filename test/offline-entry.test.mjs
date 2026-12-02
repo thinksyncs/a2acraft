@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
 const start=source.indexOf('function openOfflineWorkspace() {');
-const end=source.indexOf("\n$('#open-offline').onclick",start);
+const end=source.indexOf("\nasync function switchToLocal(",start);
 assert.ok(start>=0&&end>start);
 
 function fixture(values={}){
@@ -44,4 +44,22 @@ test('offline entry waits for loading or an active connection attempt to finish'
   for(const values of [{booting:true},{connectionBusy:true}]){
     const f=fixture(values);assert.equal(f.context.offlineBrowsing,false);assert.deepEqual(f.calls,[]);
   }
+});
+
+test('cloud connection requires a positive choice before making a request',async()=>{
+  const first=source.indexOf('async function connect(login = false) {');
+  const last=source.indexOf('function applyMotion()',first);
+  assert.ok(first>0&&last>first);
+  let accept=false;const calls=[];
+  const context=vm.createContext({
+    demo:false,booting:false,connectionBusy:false,connectionReadiness:null,offlineBrowsing:true,
+    connectionRequested:false,connectionError:'',serverUnavailable:false,chatText:text=>text,
+    state:{executionMode:'local'}, updateState(){},subscribeEvents(){},
+    confirmCloudAction:async()=>accept,
+    api:async(route,payload)=>{calls.push([route,payload.allowCloud]);return {executionMode:'online',account:{type:'chatgpt'}};}
+  });
+  vm.runInContext(source.slice(first,last),context);
+  await context.connect();assert.deepEqual(calls,[]);assert.equal(context.offlineBrowsing,true);
+  accept=true;await context.connect();assert.deepEqual(calls,[['connect',true]]);
+  await context.connect();assert.deepEqual(calls,[['connect',true],['connect',false]]);
 });

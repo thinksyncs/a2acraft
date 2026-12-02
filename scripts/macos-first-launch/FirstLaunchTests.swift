@@ -33,7 +33,7 @@ final class FirstLaunchTests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        let connect = control(.button, in: app, labels: ["Sign in with ChatGPT"], arrow: "→")
+        let connect = control(.button, in: app, labels: ["Sign in with ChatGPT"])
         let usable = NSPredicate(format: "exists == YES AND enabled == YES")
         let ready = XCTNSPredicateExpectation(predicate: usable, object: connect)
         guard XCTWaiter.wait(for: [ready], timeout: 45) == .completed else {
@@ -41,6 +41,9 @@ final class FirstLaunchTests: XCTestCase {
             return
         }
         connect.click()
+        let enableCloud = control(.button, in: app, labels: ["Enable Codex"])
+        XCTAssertTrue(enableCloud.waitForExistence(timeout: 10), "The fixture must explicitly opt into cloud execution.")
+        enableCloud.click()
         try checkBrowserAddress(browser, fixture: fixture, action: "Sign in with ChatGPT")
 
         // Close only the verified synthetic tab. A second activation without opening the
@@ -99,8 +102,8 @@ final class FirstLaunchTests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        let connect = control(.button, in: app, labels: signInLabels, arrow: "→")
-        let offline = control(.button, in: app, labels: ["Open offline", "接続せずに開く"])
+        let connect = control(.button, in: app, labels: signInLabels)
+        let offline = control(.button, in: app, labels: ["Open locally (no AI usage)", "ローカルで開く（AI利用料なし）"], arrow: "→")
         let usable = NSPredicate(format: "exists == YES AND enabled == YES")
         let connectReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
         let offlineReady = XCTNSPredicateExpectation(predicate: usable, object: offline)
@@ -112,14 +115,21 @@ final class FirstLaunchTests: XCTestCase {
         }
         guard XCTWaiter.wait(for: [connectReady, offlineReady], timeout: 60) == .completed else {
             diagnose("entry")
-            XCTFail("Normal startup did not expose enabled Sign in with ChatGPT and Open offline buttons.")
+            XCTFail("Normal startup did not expose the local entry and the separate ChatGPT sign-in action.")
             return
         }
+        connect.click()
+        let enableCloud = control(.button, in: app, labels: ["Enable Codex", "Codex を有効にする"])
+        XCTAssertTrue(enableCloud.waitForExistence(timeout: 10), "Cloud execution must require its own choice.")
+        let cancel = control(.button, in: app, labels: ["Cancel", "キャンセル"])
+        XCTAssertTrue(cancel.exists)
+        cancel.click()
+        XCTAssertTrue(offline.isEnabled && offline.isHittable, "Cancel must preserve the local entry point.")
         offline.click()
         let explore = control(.button, in: app, labels: ["Explore the island", "島を歩く"])
         guard explore.waitForExistence(timeout: 15), explore.isHittable, !connect.exists else {
             diagnose("offline")
-            XCTFail("Open offline did not replace sign-in with the new village’s Explore the island action.")
+            XCTFail("Opening locally did not replace sign-in with the new village’s Explore the island action.")
             return
         }
     }
@@ -139,7 +149,8 @@ final class FirstLaunchTests: XCTestCase {
                        "Could not establish a private connection", "アプリ専用の接続を確認できませんでした",
                        "The app screen did not become ready", "アプリ画面の起動を確認できませんでした",
                        "A2ACraft could not start", "A2ACraft を起動できませんでした",
-                       "Open offline", "接続せずに開く", "準備中", "Explore the island", "島を歩く",
+                       "Open locally (no AI usage)", "ローカルで開く（AI利用料なし）", "Enable Codex", "Codex を有効にする",
+                       "準備中", "Explore the island", "島を歩く",
                        "Find a resident", "村人を探す", "Village map", "村の風景",
                        "LaunchRequested", "BootstrapNavigation", "BootstrapLoaded",
                        "AppNavigation", "AppDocumentLoaded", "RendererReady"] + signInLabels
