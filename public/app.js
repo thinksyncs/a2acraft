@@ -502,7 +502,8 @@ function updateConnectionScreen() {
   const status = booting ? chatText('保存した街の状態を読み込んでいます…') : switchingToLocal ? chatText('ローカルモードに切り替えています…') : connecting ? chatText('Codexへの接続・ログイン状態を確認しています…') : url && loginHandoff.openAttempted && !loginHandoff.openError ? chatText('ブラウザでログインを完了してください。完了後にメイン画面へ進みます。') : '';
   setText('#connect-status', status); $('#connect-status').hidden = !status;
   setText('#connect-error', chatError(error)); $('#connect-error').hidden = !error;
-  const link = $('#connect-login-link'); link.hidden = !showLogin || !url;
+  const link = $('#connect-login-link'), linkWasHidden = link.hidden;
+  link.hidden = !showLogin || !url;
   if (!link.hidden) link.href = url; else link.removeAttribute('href');
   options.hidden = !showLogin;
   const needsHelp = showLogin && Boolean(error);
@@ -523,6 +524,7 @@ function updateConnectionScreen() {
       equipment.invalidate();
     }
   }
+  if (!showWorkspace && linkWasHidden && !link.hidden) link.focus();
   contextSharing.render();
   mediaView.visible(showWorkspace&&view==='image');
 }
@@ -646,7 +648,8 @@ function finishViewTransition() {
   const next = pendingView, onSwitch = pendingViewFocus;
   pendingView = null; pendingViewFocus = null;
   applyView(next);
-  onSwitch?.();
+  if (onSwitch) onSwitch();
+  else if (view === 'settings') $('#settings-connect-btn').focus();
 }
 function switchView(next, onSwitch) {
   if ($('#workspace').hidden) return;
@@ -1020,13 +1023,17 @@ async function addChat() {
 async function confirmCloudAction(title, detail, action) {
   const dialog=$('#cloud-choice');
   if(dialog.open)return false;
+  const returnFocus = document.activeElement;
   $('#cloud-choice-title').textContent=chatText(title);
   $('#cloud-choice-help').textContent=detail;
   $('#cloud-choice-accept').textContent=chatText(action);
   dialog.returnValue='';
   const result=new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'),{once:true}));
   dialog.showModal();
-  return result;
+  $('#cloud-choice-cancel').focus();
+  const accepted = await result;
+  returnFocus?.focus({preventScroll:true});
+  return accepted;
 }
 async function connect(login = false) {
   if (demo) return toast(chatText('デモ表示です。実接続モードでログインできます。'));
@@ -1115,7 +1122,14 @@ if (desktop) {
 function updateClock() { setText('#hud-clock', new Date().toLocaleTimeString('en-GB',{hour12:false})); }
 updateClock(); setInterval(updateClock,1000); applyMotion();
 const workspaceMenu=$('#workspace-menu');
-$$('button[data-view]').forEach(button => button.onclick = () => {if(workspaceMenu.open)workspaceMenu.close();switchView(button.dataset.view);});
+$$('button[data-view]').forEach(button => button.onclick = () => {
+  const navigate = () => switchView(button.dataset.view);
+  if (workspaceMenu.open) {
+    // The native dialog restores its opener on close. Transfer focus to the new view afterwards.
+    workspaceMenu.addEventListener('close', navigate, {once:true});
+    workspaceMenu.close();
+  } else navigate();
+});
 $('#settings-shortcut').onclick = () => switchView('settings');
 $('#adventure-home').onclick=()=>switchView('town',()=>{townSection('adventure');adventure.focusCurrent();});
 $('#adventure-town-nav').onclick=()=>switchView('town',()=>$('#adventure-town-access').click());
@@ -1163,7 +1177,7 @@ $('#open-offline').onclick = async () => {
 };
 $('#connect-settings').onclick = () => {
   offlineBrowsing=true;updateState();
-  switchView('settings',()=>$('#settings-connect-btn').focus());
+  switchView('settings');
 };
 connectionReadiness=initConnectionReadiness({api,getState:()=>({...state,connected:state.executionMode==='online'&&state.connected&&!serverUnavailable}),demo,onConnect:()=>connect(),
   isBlocked:()=>booting||connectionBusy||(state.executionMode!=='local' && Boolean(state.login))||Boolean(state.workQuestPlanning)||boardActive()||partyActive()||Boolean(state.projects?.activeCount)||chats.some(active),

@@ -16,7 +16,7 @@ function section(first, next) {
   return app.slice(begin, end);
 }
 
-function element() {
+function element(onFocus) {
   const listeners = new Map();
   return {
     hidden:false, textContent:'', value:'', href:'',
@@ -24,7 +24,7 @@ function element() {
     getAttribute(key) { return this[key] ?? null; },
     removeAttribute(key) { delete this[key]; },
     replaceChildren() {},
-    focus() { this.focused = true; },
+    focus() { onFocus(this); },
     select() { this.selected = true; },
     showModal() { this.open = true; },
     close(value) {
@@ -58,7 +58,9 @@ function screenFixture({
   isDesktop = true, platform = 'darwin', hasSafari = true, demo = false,
   openError = null, safariError = null, clipboardAvailable = true,
 } = {}) {
-  const controls = new Map(Array.from(html.matchAll(/\bid="([^"]+)"/g), ([, id]) => ['#'+id, element()]));
+  const document = {body:{classList:{toggle(){},add(){}},dataset:{}}, activeElement:null};
+  const controls = new Map(Array.from(html.matchAll(/\bid="([^"]+)"/g), ([, id]) =>
+    ['#'+id, element(control => { document.activeElement = control; })]));
   const get = id => { assert.ok(controls.has(id), 'Unknown screen control '+id); return controls.get(id); };
   const details = get('#connect-login-options');
   const markup = html.match(/<details\b([^>]*id="connect-login-options"[^>]*)>([\s\S]*?)<\/details>/);
@@ -86,7 +88,7 @@ function screenFixture({
   const render = () => { context.updateConnectionScreen(); context.connectionReadiness?.render(); };
   context = vm.createContext({
     URL, clearTimeout, desktop,
-    document:{body:{classList:{toggle(){},add(){}},dataset:{}}},
+    document,
     navigator:{clipboard:{async writeText(value){
       if (!clipboardAvailable) throw Error('Clipboard unavailable');
       copied.push(value);
@@ -130,7 +132,7 @@ function screenFixture({
     section('function openOfflineWorkspace()', "$('#connect-settings').onclick") + actions, context);
   render();
   return {
-    get, apiCalls, opened, safariOpened, copied, render,
+    get, apiCalls, opened, safariOpened, copied, render, document,
     async chooseCloud(selector = '#start-connect', choice = 'accept') {
       const pending = get(selector).click();
       await Promise.resolve();
@@ -315,6 +317,22 @@ test('the local entry is first and dismissing the optional cloud prompt contacts
   assert.deepEqual(ui.apiCalls,[]);
   assert.deepEqual(ui.opened,[]);
   assert.equal(ui.get('#connect-screen').hidden,false);
+});
+
+test('cloud consent focuses Cancel, restores its source on dismissal and focuses the pending browser link on acceptance', async () => {
+  const ui = screenFixture();
+  const source = ui.get('#town-chatgpt-login');
+  source.focus();
+  const dismissed = source.click();
+  assert.equal(ui.document.activeElement, ui.get('#cloud-choice-cancel'));
+  ui.get('#cloud-choice').close('cancel');
+  await dismissed;
+  assert.equal(ui.document.activeElement, source);
+  assert.deepEqual(ui.apiCalls, []);
+
+  await ui.chooseCloud('#town-chatgpt-login');
+  assert.equal(ui.document.activeElement, ui.get('#connect-login-link'));
+  assert.deepEqual(ui.opened, [authUrl(1)]);
 });
 
 test('consenting again in the village or settings opens the retained desktop sign-in exactly once', async () => {

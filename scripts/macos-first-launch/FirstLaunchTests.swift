@@ -17,7 +17,14 @@ final class FirstLaunchTests: XCTestCase {
     }
 
     @MainActor
-    private func launchFixture() throws -> XCUIApplication {
+    private func localModeIndicator(in app: XCUIApplication) -> XCUIElement {
+        app.webViews.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@ OR title IN %@ OR value IN %@", localModeLabels, localModeLabels, localModeLabels)
+        ).firstMatch
+    }
+
+    @MainActor
+    private func launchFixture(protocolLog: URL? = nil) throws -> XCUIApplication {
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let fixtureControl = directory.appendingPathComponent("fixture/control.json")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: fixtureControl.path),
@@ -25,6 +32,7 @@ final class FirstLaunchTests: XCTestCase {
         let appURL = directory.appendingPathComponent("AppUnderTest.app").resolvingSymlinksInPath()
         let app = XCUIApplication(url: appURL)
         app.launchEnvironment["A2ACRAFT_FIXTURE_CONTROL"] = fixtureControl.path
+        if let protocolLog { app.launchEnvironment["A2ACRAFT_FIXTURE_LOG"] = protocolLog.path }
         app.launch()
         return app
     }
@@ -32,7 +40,10 @@ final class FirstLaunchTests: XCTestCase {
     @MainActor
     func testSettingsOffersCloudConsent() throws {
         continueAfterFailure = false
-        let app = try launchFixture()
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: log, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: log) }
+        let app = try launchFixture(protocolLog: log)
         defer { app.terminate() }
         // Follow the visible village menu. WKWebView may expose the dialog opener as a pop-up button.
         let menu = control(.any, in: app, labels: ["All features", "Menu"])
@@ -59,11 +70,85 @@ final class FirstLaunchTests: XCTestCase {
             return
         }
         connect.click()
-        guard waitForConsent(app, stage: "settings", source: connect) != nil else { return }
+        let accept = app.buttons["Enable Codex"]
         let cancel = app.buttons["Cancel"]
-        XCTAssertTrue(cancel.exists)
-        cancel.click()
-        XCTAssertTrue(connect.isHittable, "Cancelling cloud access did not return to settings.")
+        let window = app.windows.firstMatch
+        let usedPointer: Bool
+        if accept.waitForExistence(timeout: 12) {
+            XCTAssertTrue(accept.isEnabled && accept.isHittable && cancel.exists && cancel.isEnabled && cancel.isHittable)
+            cancel.click()
+            usedPointer = false
+        } else {
+            guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26, !cancel.exists,
+                  app.state == .runningForeground, window.exists,
+                  let coordinate = try visualCancel(in: window, web: web) else {
+                reportConsentState(app, stage: "settings", source: connect)
+                XCTFail("Settings did not expose identifiable consent and cancel controls.")
+                return
+            }
+            coordinate.click()
+            usedPointer = true
+        }
+        let settingsReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
+        XCTAssertEqual(XCTWaiter.wait(for: [settingsReady], timeout: 10), .completed,
+                       "Cancelling cloud access did not restore the settings control.")
+        let localMode = localModeIndicator(in: app)
+        XCTAssertTrue(localMode.waitForExistence(timeout: 5), "Cancelling cloud access must preserve local mode.")
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertFalse(accept.exists || cancel.exists)
+        XCTAssertFalse(control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists)
+        if usedPointer {
+            let remaining = try consentText(in: window)
+            XCTAssertNil(remaining["Enable Codex?"], "The consent dialog is still visible.")
+            XCTAssertNil(remaining["Enable Codex"], "The consent action is still visible.")
+        }
+        let requests = try String(contentsOf: log, encoding: .utf8).split(whereSeparator: \.isNewline)
+        for line in requests {
+            let message = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+            XCTAssertFalse(message?["method"] as? String == "account/login/start", "Cancellation started a sign-in.")
+        }
+        print(usedPointer ? "CLOUD_CONSENT cancellation=visible-pointer axControls=absent" : "CLOUD_CONSENT cancellation=accessibility")
+    }
+
+    @MainActor
+    private func visualCancel(in window: XCUIElement, web: XCUIElement) throws -> XCUICoordinate? {
+        let frame = window.frame
+        let text = try consentText(in: window)
+        guard let titles = text["Enable Codex?"], titles.count == 1,
+              let accepts = text["Enable Codex"], accepts.count == 1,
+              let cancels = text["Cancel"], cancels.count == 1 else { return nil }
+        let cancel = cancels[0], accept = accepts[0]
+        // Vision uses bottom-left normalized coordinates. XCTest's window offset starts at the top left.
+        guard frame == window.frame, !frame.isEmpty, cancel.maxX < accept.minX,
+              titles[0].midY > max(accept.midY, cancel.midY) else { return nil }
+        let offset = CGVector(dx: cancel.midX, dy: 1 - cancel.midY)
+        let coordinate = window.coordinate(withNormalizedOffset: offset)
+        let label = CGRect(x: frame.minX + cancel.minX * frame.width, y: frame.minY + (1 - cancel.maxY) * frame.height,
+                           width: cancel.width * frame.width, height: cancel.height * frame.height)
+        guard label.contains(coordinate.screenPoint), web.frame.intersection(frame).contains(coordinate.screenPoint) else { return nil }
+        return coordinate
+    }
+
+    @MainActor
+    private func consentText(in window: XCUIElement) throws -> [String: [CGRect]] {
+        let screenshot = window.screenshot()
+        let size = screenshot.image.size, frame = window.frame
+        guard !frame.isEmpty, size.width > 0, size.height > 0,
+              abs((size.width / size.height) / (frame.width / frame.height) - 1) < 0.02 else {
+            throw NSError(domain: "FirstLaunchTests.ConsentWindow", code: 1)
+        }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en-US"]
+        try VNImageRequestHandler(data: screenshot.pngRepresentation, options: [:]).perform([request])
+        let unit = CGRect(x: 0, y: 0, width: 1, height: 1)
+        var text: [String: [CGRect]] = [:]
+        for observation in request.results ?? [] {
+            let box = observation.boundingBox
+            guard let line = observation.topCandidates(1).first?.string,
+                  ["Enable Codex?", "Enable Codex", "Cancel"].contains(line), !box.isEmpty, unit.contains(box) else { continue }
+            text[line, default: []].append(box)
+        }
+        return text
     }
 
     @MainActor
@@ -131,11 +216,8 @@ final class FirstLaunchTests: XCTestCase {
         print("CLOUD_CONSENT acceptApp=\(state(app.buttons["Enable Codex"])) acceptWeb=\(state(web.buttons["Enable Codex"])) cancel=\(state(app.buttons["Cancel"])) dialogs=\(app.dialogs.count)")
         // Compare the drawn dialog to AX only in the dedicated fixture's foreground app window.
         guard app.state == .runningForeground, window.exists, !window.frame.isEmpty else { return }
-        let recognition = VNRecognizeTextRequest()
-        recognition.recognitionLanguages = ["en-US"]
         do {
-            try VNImageRequestHandler(data: window.screenshot().pngRepresentation, options: [:]).perform([recognition])
-            let lines = Set((recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string })
+            let lines = try consentText(in: window).keys
             print("CLOUD_CONSENT visualTitle=\(lines.contains("Enable Codex?")) visualAccept=\(lines.contains("Enable Codex")) visualCancel=\(lines.contains("Cancel"))")
         } catch {
             print("CLOUD_CONSENT fixture window OCR unavailable")
@@ -178,9 +260,7 @@ final class FirstLaunchTests: XCTestCase {
 
         // Establish the local mode and a usable village before performing any UI action.
         let explore = control(.button, in: app, labels: exploreLabels)
-        let localMode = app.webViews.descendants(matching: .any).matching(
-            NSPredicate(format: "label IN %@ OR title IN %@ OR value IN %@", localModeLabels, localModeLabels, localModeLabels)
-        ).firstMatch
+        let localMode = localModeIndicator(in: app)
         let usable = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES")
         let exploreReady = XCTNSPredicateExpectation(predicate: usable, object: explore)
         let localReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == YES"), object: localMode)
