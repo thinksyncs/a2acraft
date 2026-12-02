@@ -410,16 +410,30 @@ function loginUrl() {
   } catch {}
   return null;
 }
-const browserOpenError = 'ブラウザを開けませんでした。ログインリンクをコピーしてブラウザに貼り付けてください。';
-async function openDesktopLogin(url) {
-  if (!desktop || serverUnavailable || !url || url !== loginUrl()) return;
+function canOpenLoginInSafari() {
+  return !demo && desktop?.platform === 'darwin' && typeof desktop.openLoginInSafari === 'function';
+}
+let loginOpenRequest = 0;
+async function openDesktopLogin(url, inSafari = false) {
+  if (demo || !desktop || serverUnavailable || !url || url !== loginUrl() || (inSafari && !canOpenLoginInSafari())) return;
   const loginId = state.login.loginId;
-  loginHandoff.openFailed = false;
-  try { await desktop.openExternal(url); }
-  catch {
-    if (serverUnavailable || state.login?.loginId !== loginId || url !== loginUrl()) return;
-    loginHandoff.openFailed = true;
-    if ($('#connect-screen').hidden) toast(chatText(browserOpenError));
+  const request = ++loginOpenRequest;
+  connectionRequested = true;
+  let error = '';
+  try {
+    if (inSafari) await desktop.openLoginInSafari(url);
+    else await desktop.openExternal(url);
+  } catch {
+    if (inSafari) error = 'Safariを開けませんでした。ログインリンクをコピーしてブラウザに貼り付けてください。';
+    else if (canOpenLoginInSafari()) error = '既定のブラウザを開けませんでした。Safariで開くか、ログインリンクをコピーしてください。';
+    else error = 'ブラウザを開けませんでした。ログインリンクをコピーしてブラウザに貼り付けてください。';
+  }
+  if (request !== loginOpenRequest || serverUnavailable || state.login?.loginId !== loginId || url !== loginUrl()) return;
+  loginHandoff.openAttempted = true;
+  loginHandoff.openError = error;
+  if (error) {
+    $('#connect-login-options').open = true;
+    if ($('#connect-screen').hidden) toast(chatText(error));
   }
   updateConnectionScreen();
 }
@@ -462,22 +476,32 @@ function updateConnectionScreen() {
   workspace.inert = !showWorkspace;
   screen.hidden = showWorkspace;
   const waiting = Boolean(state.login && !serverUnavailable), url = waiting ? loginUrl() : null;
-  if (loginHandoff.loginId !== state.login?.loginId || !waiting) loginHandoff = {loginId:state.login?.loginId};
+  const options = $('#connect-login-options');
+  if (loginHandoff.loginId !== state.login?.loginId || !waiting) {
+    loginHandoff = {loginId:state.login?.loginId};
+    options.open = false;
+  }
   const error = connectionError || (waiting && !url ? 'ログインリンクを確認できません。ログインを最初からやり直してください。' : '') ||
-    (waiting && loginHandoff.openFailed ? browserOpenError : '') || (!authenticated || serverUnavailable ? state.error : '') || '';
+    loginHandoff.openError || (!authenticated || serverUnavailable ? state.error : '') || '';
   const showLogin = waiting && !booting && !connectionBusy;
   $('#start-connect').hidden = showLogin;
   $('#start-connect').disabled = booting || connectionBusy;
   $('#open-offline').disabled = booting || connectionBusy;
   $('#connect-spinner').hidden = !(booting || connectionBusy);
   $('#connect-screen').setAttribute('aria-busy', String(booting || connectionBusy));
-  setText('#start-connect-label', booting ? chatText('準備中…') : connectionBusy ? chatText('接続中…') : error || connectionRequested ? chatText('再接続') : 'Connect');
-  const status = booting ? chatText('保存した街の状態を読み込んでいます…') : connectionBusy ? chatText('Codexへの接続・ログイン状態を確認しています…') : url && !loginHandoff.openFailed ? chatText('ブラウザでログインを完了してください。完了後にメイン画面へ進みます。') : '';
+  const action = authenticated && !serverUnavailable ? '街を開く' : 'ChatGPTでログイン';
+  setText('#start-connect-label', chatText(booting ? '準備中…' : connectionBusy ? '接続中…' : error ? '再接続' : action));
+  setText('#connect-login-label', chatText(desktop && loginHandoff.openAttempted ? 'ブラウザをもう一度開く' : 'ブラウザでログイン画面を開く'));
+  const status = booting ? chatText('保存した街の状態を読み込んでいます…') : connectionBusy ? chatText('Codexへの接続・ログイン状態を確認しています…') : url && loginHandoff.openAttempted && !loginHandoff.openError ? chatText('ブラウザでログインを完了してください。完了後にメイン画面へ進みます。') : '';
   setText('#connect-status', status); $('#connect-status').hidden = !status;
   setText('#connect-error', chatError(error)); $('#connect-error').hidden = !error;
   const link = $('#connect-login-link'); link.hidden = !showLogin || !url;
   if (!link.hidden) link.href = url; else link.removeAttribute('href');
-  $('#connect-login-options').hidden = !showLogin;
+  options.hidden = !showLogin;
+  const needsHelp = showLogin && Boolean(error);
+  if (needsHelp !== Boolean(loginHandoff.needsHelp)) options.open = needsHelp;
+  loginHandoff.needsHelp = needsHelp;
+  $('#connect-safari-login').hidden = !url || !canOpenLoginInSafari();
   $('#connect-copy-login').hidden = !url;
   $('#connect-copy-status').hidden = !loginHandoff.copied;
   setText('#connect-copy-status', loginHandoff.copied ? chatText('ログインリンクをコピーしました。ブラウザに貼り付けてください。') : '');
@@ -1028,9 +1052,13 @@ function continueLogin(event) {
   if (desktop) {
     event.preventDefault();
     void openDesktopLogin(url);
+  } else {
+    loginHandoff.openAttempted = true;
+    updateConnectionScreen();
   }
 }
 for (const link of [$('#login-link'),$('#connect-login-link')]) link.addEventListener('click', continueLogin);
+$('#connect-safari-login').onclick = () => openDesktopLogin(loginUrl(), true);
 $('#connect-copy-login').onclick = copyLoginLink;
 $('#connect-restart-login').onclick = () => connect(true);
 if (desktop) {

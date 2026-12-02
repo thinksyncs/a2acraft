@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
+import {chatText, chatError} from '../public/i18n-chat.js';
+import {getLocale, setLocale, t} from '../public/i18n.js';
+import '../public/i18n-shell.js';
 
 const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
@@ -25,9 +28,14 @@ function element() {
     async click() {
       assert.equal(this.hidden, false, 'user clicked a hidden control');
       assert.notEqual(this.disabled, true, 'user clicked a disabled control');
+      if (this.disclosure) {
+        assert.equal(this.disclosure.hidden,false,'user clicked a hidden disclosure');
+        assert.equal(this.disclosure.open,true,'user clicked inside a closed disclosure');
+      }
       const event = {currentTarget:this, preventDefault(){ this.defaultPrevented = true; }};
       await this.onclick?.(event);
       await listeners.get('click')?.(event);
+      if (!event.defaultPrevented) this.defaultAction?.();
       return event;
     },
   };
@@ -36,30 +44,51 @@ function element() {
 const authUrl = n => 'https://auth.openai.com/oauth/authorize?state=fixture-'+n;
 const loggedOut = () => ({connected:true, account:null, login:null, error:null});
 
-function screenFixture({isDesktop = true, openError = null, clipboardAvailable = true} = {}) {
+function screenFixture({
+  isDesktop = true, platform = 'darwin', hasSafari = true, demo = false,
+  openError = null, safariError = null, clipboardAvailable = true,
+} = {}) {
   const controls = new Map(Array.from(html.matchAll(/\bid="([^"]+)"/g), ([, id]) => ['#'+id, element()]));
   const get = id => { assert.ok(controls.has(id), 'Unknown screen control '+id); return controls.get(id); };
+  const details = get('#connect-login-options');
+  const markup = html.match(/<details\b([^>]*id="connect-login-options"[^>]*)>([\s\S]*?)<\/details>/);
+  assert.ok(markup, 'Login recovery options should use a native disclosure');
+  assert.match(markup[2], /<summary\b[^>]*id="connect-login-help"/);
+  details.open = /(?:^|\s)open(?:$|\s|=)/.test(markup[1]);
+  get('#connect-login-help').defaultAction = () => { details.open = !details.open; };
+  for (const id of ['connect-safari-login','connect-copy-login','connect-restart-login']) {
+    assert.ok(markup[2].includes('id="'+id+'"'), id+' is inside the disclosure');
+    get('#'+id).disclosure = details;
+  }
   get('#workspace').hidden = true;
-  const apiCalls = [], opened = [], copied = [];
+  const apiCalls = [], opened = [], safariOpened = [], copied = [];
   let sequence = 0, server = loggedOut(), context;
   const opener = async url => {
     opened.push(url);
     if (openError) throw openError;
   };
+  const desktop = isDesktop ? {platform,openExternal:opener} : null;
+  if (desktop && hasSafari) desktop.openLoginInSafari = async url => {
+    safariOpened.push(url);
+    if (safariError) throw safariError;
+    return true;
+  };
   const render = () => context.updateConnectionScreen();
   context = vm.createContext({
-    URL, clearTimeout, desktop:isDesktop ? {openExternal:opener} : null,
+    URL, clearTimeout, desktop,
     document:{body:{classList:{toggle(){},add(){}},dataset:{}}},
     navigator:{clipboard:{async writeText(value){
       if (!clipboardAvailable) throw Error('Clipboard unavailable');
       copied.push(value);
     }}},
     loginHandoff:{}, connectionBusy:false, connectionRequested:false, connectionError:'', serverUnavailable:false,
-    demo:false, offlineBrowsing:false, booting:false, connectionReadiness:null, state:loggedOut(),
-    $:get, chatText:value=>value, chatError:value=>value, toast(){}, subscribeEvents(){},
+    demo, offlineBrowsing:false, booting:false, connectionReadiness:null, state:loggedOut(),
+    $:get, chatText, chatError, t, toast(){}, subscribeEvents(){},
     setText:(selector,value)=>{get(selector).textContent=value;},
     contextSharing:{render(){}}, equipment:{invalidate(){}}, mediaView:{visible(){}}, view:'town',
     applyView(){}, updateState:render,
+    chats:[], selected:null, drafts:{}, switchView(_view,onSwitch){onSwitch?.();},
+    townSection(){}, village:{focus(){}},
     async api(route) {
       apiCalls.push(route);
       if (route === 'connect') return structuredClone(server);
@@ -75,10 +104,11 @@ function screenFixture({isDesktop = true, openError = null, clipboardAvailable =
   const actions = section("$('#start-connect').onclick", "async function refreshUsage");
   vm.runInContext(section('function loginUrl()', 'let terminal,') +
     section('async function connect(', 'function applyMotion()') +
-    section('function continueLogin(event)', '\nif (desktop) {') + actions, context);
+    section('function continueLogin(event)', '\nif (desktop) {') +
+    section('function openOfflineWorkspace()', "$('#connect-settings').onclick") + actions, context);
   render();
   return {
-    get, apiCalls, opened, copied, render,
+    get, apiCalls, opened, safariOpened, copied, render,
     receive(value) {server = structuredClone(value); context.state = structuredClone(value); render();},
   };
 }
@@ -98,12 +128,19 @@ test('desktop opens the same pending sign-in without replacing it, then restarts
   assert.equal((await ui.get('#connect-login-link').click()).defaultPrevented,true);
   assert.deepEqual(ui.opened,[authUrl(1),authUrl(1)]);
   assert.deepEqual(ui.apiCalls,['connect','login']);
+  const options = ui.get('#connect-login-options');
+  assert.equal(options.hidden,false);
+  assert.equal(options.open,false);
+  await ui.get('#connect-login-help').click();
+  ui.render();
+  assert.equal(options.open,true, 'an ordinary state refresh should preserve the expanded disclosure');
   await ui.get('#connect-copy-login').click();
   assert.deepEqual(ui.copied,[authUrl(1)]);
   await ui.get('#connect-restart-login').click();
   assert.equal(ui.apiCalls.filter(call => call === 'login').length,2);
   assert.equal(ui.get('#connect-login-link').href,authUrl(2));
   assert.equal(ui.opened.at(-1),authUrl(2));
+  assert.equal(options.open,false, 'replacement attempts start with recovery collapsed');
 
   ui.receive({...loggedOut(), account:{type:'chatgpt'}});
   assert.equal(ui.get('#connect-screen').hidden,true);
@@ -126,6 +163,7 @@ test('browser uses an isolated external anchor for the active attempt', async ()
 test('a rejected desktop opener leaves a visible safe retry and completion still opens the workspace', async () => {
   const ui = screenFixture({openError:'native opener rejected '+authUrl(1),clipboardAvailable:false});
   await ui.get('#start-connect').click();
+  assert.equal(ui.get('#connect-login-options').open,true);
   const message = ui.get('#connect-error');
   assert.equal(message.hidden,false);
   assert.ok(message.textContent.trim());
@@ -155,4 +193,96 @@ test('an unapproved sign-in URL has no open or copy action', () => {
   assert.equal(ui.get('#connect-error').hidden,false);
   assert.doesNotMatch(ui.get('#connect-error').textContent,/example\.org|fixture-1/);
   assert.deepEqual(ui.opened,[]);
+});
+
+test('the primary action reflects signed-out, authenticated, and pending states in both languages', async () => {
+  const originalLocale = getLocale();
+  try {
+    for (const [locale, signIn, workspace, resume, reopen] of [
+      ['ja','ChatGPTでログイン','街を開く','ブラウザでログイン画面を開く','ブラウザをもう一度開く'],
+      ['en','Sign in with ChatGPT','Open workspace','Open sign-in page in browser','Reopen browser'],
+    ]) {
+      await setLocale(locale);
+      const ui = screenFixture();
+      assert.equal(ui.get('#start-connect-label').textContent, signIn);
+      assert.equal(ui.get('#connect-login-options').hidden,true);
+      ui.receive({...loggedOut(), account:{type:'chatgpt'}});
+      assert.equal(ui.get('#start-connect-label').textContent,workspace);
+
+      const web = screenFixture({isDesktop:false});
+      await web.get('#start-connect').click();
+      assert.equal(web.get('#connect-login-label').textContent,resume);
+      assert.equal(web.get('#connect-login-options').open,false);
+
+      const desktop = screenFixture();
+      await desktop.get('#start-connect').click();
+      assert.equal(desktop.get('#connect-login-label').textContent,reopen);
+      assert.equal(desktop.get('#connect-login-options').open,false);
+    }
+  } finally {
+    await setLocale(originalLocale);
+  }
+});
+
+test('after the default browser fails, Safari opens the active Mac sign-in exactly once', async () => {
+  const ui = screenFixture({openError:'default browser failed'});
+  await ui.get('#start-connect').click();
+  const fallback = ui.get('#connect-safari-login');
+  assert.equal(ui.get('#connect-login-options').open,true);
+  assert.equal(fallback.hidden,false);
+  assert.deepEqual(ui.safariOpened,[]);
+  await fallback.click();
+  ui.render();
+  assert.deepEqual(ui.safariOpened,[authUrl(1)]);
+  assert.deepEqual(ui.opened,[authUrl(1)]);
+  assert.deepEqual(ui.apiCalls,['connect','login']);
+  assert.equal(ui.get('#connect-login-link').href,authUrl(1));
+  assert.equal(ui.get('#connect-error').hidden,true);
+});
+
+test('when Safari fails the user can copy the same link without exposing native error text', async () => {
+  const ui = screenFixture({openError:'default browser failed',safariError:'sensitive Safari error: '+authUrl(1)});
+  await ui.get('#start-connect').click();
+  await ui.get('#connect-safari-login').click();
+  const message = ui.get('#connect-error');
+  assert.equal(message.hidden,false);
+  assert.match(message.textContent,/Safari/);
+  assert.doesNotMatch(message.textContent,/sensitive|https?:|fixture-1/);
+  assert.equal(ui.get('#connect-login-options').open,true);
+  await ui.get('#connect-copy-login').click();
+  assert.deepEqual(ui.copied,[authUrl(1)]);
+  assert.deepEqual(ui.safariOpened,[authUrl(1)]);
+  assert.deepEqual(ui.opened,[authUrl(1)]);
+  assert.deepEqual(ui.apiCalls,['connect','login']);
+});
+
+test('Safari recovery is limited to a trusted live login and a Mac bridge that supports it', () => {
+  for (const [options,url] of [
+    [{isDesktop:false},authUrl(1)],
+    [{platform:'win32'},authUrl(1)],
+    [{hasSafari:false},authUrl(1)],
+    [{demo:true},authUrl(1)],
+    [{},'https://example.org/login'],
+  ]) {
+    const ui = screenFixture(options);
+    ui.receive({...loggedOut(),login:{loginId:'existing',authUrl:url}});
+    assert.equal(ui.get('#connect-safari-login').hidden,true);
+    assert.deepEqual(ui.safariOpened,[]);
+  }
+});
+
+test('offline entry remains available before and during sign-in', async () => {
+  for (const waiting of [false, true]) {
+    const ui = screenFixture();
+    if (waiting) await ui.get('#start-connect').click();
+    const calls = [...ui.apiCalls], launches = [...ui.opened];
+    const offline = ui.get('#open-offline');
+    assert.equal(offline.hidden,false);
+    assert.equal(offline.disabled,false);
+    await offline.click();
+    assert.deepEqual(ui.apiCalls,calls);
+    assert.deepEqual(ui.opened,launches);
+    assert.equal(ui.get('#workspace').hidden,false);
+    assert.equal(ui.get('#connect-screen').hidden,true);
+  }
 });

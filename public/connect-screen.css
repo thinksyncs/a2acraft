@@ -230,6 +230,15 @@
 }
 #connect-screen .entry-practice strong,
 #connect-screen .entry-practice span { display: block; }
+#connect-login-help {
+  width: fit-content;
+  margin-top: 12px;
+  padding: 4px 0;
+  color: var(--entry-paper);
+  font: 550 14px/1.45 var(--entry-font);
+  cursor: pointer;
+}
+#connect-login-help:focus-visible { outline: 2px solid var(--entry-gold); outline-offset: 3px; }
 #connect-screen #connect-login-options button {
   min-height: 0;
   margin: 10px 16px 0 0;

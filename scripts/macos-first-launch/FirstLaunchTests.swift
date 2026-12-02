@@ -3,12 +3,24 @@ import XCTest
 import Vision
 
 final class FirstLaunchTests: XCTestCase {
+    private let signInLabels = ["Sign in with ChatGPT", "ChatGPTでログイン"]
+
+    @MainActor
+    private func control(_ type: XCUIElement.ElementType, in app: XCUIApplication,
+                         labels: [String], arrow: String? = nil) -> XCUIElement {
+        // Different WebKit versions may include the trailing decorative arrow in the AX title.
+        let names = labels + (arrow.map { suffix in labels.map { "\($0) \(suffix)" } } ?? [])
+        return app.webViews.descendants(matching: type).matching(
+            NSPredicate(format: "label IN %@ OR title IN %@ OR identifier IN %@", names, names, names)
+        ).firstMatch
+    }
+
     @MainActor
     func testConnectOpensDefaultBrowser() throws {
         continueAfterFailure = false
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        let control = directory.appendingPathComponent("fixture/control.json")
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: control.path),
+        let fixtureControl = directory.appendingPathComponent("fixture/control.json")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: fixtureControl.path),
                           "The browser fixture runs only on a fresh GitHub-hosted Mac.")
         // This fixed fixture contains no OAuth state, code, account, or query string.
         let fixture = URL(string: "https://auth.openai.com/fixture-login")!
@@ -17,34 +29,40 @@ final class FirstLaunchTests: XCTestCase {
         let browser = XCUIApplication(url: handler)
         let appURL = directory.appendingPathComponent("AppUnderTest.app").resolvingSymlinksInPath()
         let app = XCUIApplication(url: appURL)
-        app.launchEnvironment["A2ACRAFT_FIXTURE_CONTROL"] = control.path
+        app.launchEnvironment["A2ACRAFT_FIXTURE_CONTROL"] = fixtureControl.path
         app.launch()
         defer { app.terminate() }
 
-        let webView = app.webViews
-        let connect = webView.descendants(matching: .button).matching(
-            NSPredicate(format: "label IN %@ OR title IN %@", ["Connect", "Connect →"], ["Connect", "Connect →"])
-        ).firstMatch
+        let connect = control(.button, in: app, labels: ["Sign in with ChatGPT"], arrow: "→")
         let usable = NSPredicate(format: "exists == YES AND enabled == YES")
         let ready = XCTNSPredicateExpectation(predicate: usable, object: connect)
         guard XCTWaiter.wait(for: [ready], timeout: 45) == .completed else {
-            XCTFail("The fixture app did not enable Connect.")
+            XCTFail("The fixture app did not enable Sign in with ChatGPT.")
             return
         }
         connect.click()
-        try checkBrowserAddress(browser, fixture: fixture, action: "Connect")
+        try checkBrowserAddress(browser, fixture: fixture, action: "Sign in with ChatGPT")
 
         // Close only the verified synthetic tab. A second activation without opening the
         // fixture URL must not pass by reusing the browser's previous visible address.
         browser.typeKey("w", modifierFlags: .command)
         app.activate()
-        let reopen = webView.descendants(matching: .link).matching(
-            NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@",
-                        "Continue sign-in in your browser", "Continue sign-in in your browser")
-        ).firstMatch
+        let reopen = control(.link, in: app, labels: ["Reopen browser"], arrow: "↗")
         XCTAssertTrue(reopen.waitForExistence(timeout: 15), "The pending sign-in link did not appear.")
         reopen.click()
-        try checkBrowserAddress(browser, fixture: fixture, action: "Continue")
+        try checkBrowserAddress(browser, fixture: fixture, action: "Reopen browser")
+
+        browser.typeKey("w", modifierFlags: .command)
+        app.activate()
+        let help = control(.any, in: app, labels: ["Browser didn’t open?"])
+        let safariButton = control(.button, in: app, labels: ["Open in Safari"])
+        XCTAssertTrue(help.waitForExistence(timeout: 15), "The browser troubleshooting disclosure did not appear.")
+        XCTAssertFalse(safariButton.exists, "Browser troubleshooting should be collapsed initially.")
+        help.click()
+        XCTAssertTrue(safariButton.waitForExistence(timeout: 10), "Expanding browser help did not expose Open in Safari.")
+        safariButton.click()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.Safari")
+        try checkBrowserAddress(safari, fixture: fixture, action: "Open in Safari")
     }
 
     @MainActor
@@ -81,13 +99,8 @@ final class FirstLaunchTests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        let buttons = app.webViews.descendants(matching: .button)
-        func button(labels: [String]) -> XCUIElement {
-            buttons.matching(NSPredicate(format: "label IN %@ OR title IN %@ OR identifier IN %@",
-                                         labels, labels, labels)).firstMatch
-        }
-        let connect = button(labels: ["Connect", "Connect →"])
-        let offline = button(labels: ["Open offline", "接続せずに開く"])
+        let connect = control(.button, in: app, labels: signInLabels, arrow: "→")
+        let offline = control(.button, in: app, labels: ["Open offline", "接続せずに開く"])
         let usable = NSPredicate(format: "exists == YES AND enabled == YES")
         let connectReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
         let offlineReady = XCTNSPredicateExpectation(predicate: usable, object: offline)
@@ -97,9 +110,13 @@ final class FirstLaunchTests: XCTestCase {
             if FileManager.default.fileExists(atPath: diagnostics.path) {
                 reportFirstLaunchFailure(app, connect: connect, offline: offline)
             }
-            XCTFail("Normal startup did not expose enabled Connect and Open offline buttons in the web view.")
+            XCTFail("Normal startup did not expose enabled Sign in with ChatGPT and Open offline buttons.")
             return
         }
+        offline.click()
+        let menu = control(.button, in: app, labels: ["All features", "すべての機能"])
+        XCTAssertTrue(menu.waitForExistence(timeout: 15), "Open offline did not display the workspace menu.")
+        XCTAssertFalse(connect.exists, "The sign-in screen was still visible after opening the workspace.")
     }
 
     @MainActor
@@ -117,9 +134,9 @@ final class FirstLaunchTests: XCTestCase {
                        "Could not establish a private connection", "アプリ専用の接続を確認できませんでした",
                        "The app screen did not become ready", "アプリ画面の起動を確認できませんでした",
                        "A2ACraft could not start", "A2ACraft を起動できませんでした",
-                       "Open offline", "接続せずに開く", "Reconnect", "再接続", "準備中",
+                       "Open offline", "接続せずに開く", "準備中",
                        "LaunchRequested", "BootstrapNavigation", "BootstrapLoaded",
-                       "AppNavigation", "AppDocumentLoaded", "RendererReady"]
+                       "AppNavigation", "AppDocumentLoaded", "RendererReady"] + signInLabels
         let matches = markers.filter { hierarchy.contains($0) }.joined(separator: " | ")
         print("FIRST_LAUNCH windows=\(app.windows.count) webViews=\(app.webViews.count) alerts=\(app.alerts.count) buttons=\(app.webViews.buttons.count) connect=\(status(connect)) offline=\(status(offline)) markers=[\(matches)]")
         let window = app.windows.firstMatch
@@ -143,7 +160,7 @@ final class FirstLaunchTests: XCTestCase {
             }
             let recognized = normalized(lines.joined())
             let visual = markers.filter { recognized.contains(normalized($0)) }.joined(separator: " | ")
-            let connectLabel = lines.contains { ["connect", "connect→"].contains(normalized($0)) }
+            let connectLabel = signInLabels.contains { recognized.contains(normalized($0)) }
             print("FIRST_LAUNCH windowOCR connectLabel=\(connectLabel) markers=[\(visual)]")
         } catch {
             print("FIRST_LAUNCH window OCR unavailable")

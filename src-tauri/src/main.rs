@@ -137,6 +137,32 @@ fn open_approved_external(app: &tauri::AppHandle, value: &str) -> Result<(), Str
     app.opener().open_url(value, None::<&str>).map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "macos")]
+async fn open_login_in_safari(value: &Value) -> Result<Value, String> {
+    use block2::{DynBlock, RcBlock};
+    use std::ffi::{c_char, CString};
+    extern "C" {
+        fn a2acraft_open_login_in_safari(address: *const c_char, finished: &DynBlock<dyn Fn(i32)>);
+    }
+    let url = value
+        .as_str()
+        .and_then(policy::trusted_login_url)
+        .ok_or("External URL rejected")?;
+    let address = CString::new(url.as_str()).map_err(|_| "BROWSER_OPEN_FAILED")?;
+    let (send, mut receive) = tauri::async_runtime::channel(1);
+    {
+        let finished = RcBlock::new(move |opened: i32| {
+            let _ = send.try_send(opened != 0);
+        });
+        // AppKit retains the callback until it has handed the URL to Safari or received an error.
+        unsafe { a2acraft_open_login_in_safari(address.as_ptr(), &finished) };
+    }
+    match receive.recv().await {
+        Some(true) => Ok(Value::Bool(true)),
+        _ => Err("BROWSER_OPEN_FAILED".into()),
+    }
+}
+
 #[tauri::command]
 async fn desktop_request(
     window: WebviewWindow,
@@ -198,6 +224,8 @@ async fn desktop_request(
             }
             open_approved_external(&app, url)?;
         }
+        #[cfg(target_os = "macos")]
+        "openLoginInSafari" => return open_login_in_safari(&value).await,
         "uiRead" | "uiSave" | "mapRead" | "mapSave" => return state.request(&action, value),
         "settingsSetLanguage" | "useLanguage" => {
             let lang = value.as_str().filter(|s| matches!(*s, "en" | "ja")).ok_or("Unsupported language")?;
