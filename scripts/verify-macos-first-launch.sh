@@ -34,7 +34,7 @@ ui_test() {
     -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 150
 }
 status=0
-ui_test test testNormalLaunchShowsConnectionChoices FirstLaunch || status=$?
+ui_test test testNormalLaunchOpensLocalVillage FirstLaunch || status=$?
 
 # Read the result metadata and export just our window attachment, without exporting automatic captures.
 result_object() {
@@ -69,6 +69,6 @@ ln -s "$app/Contents/Resources/backend/runtime/chat-ui-node" "$fixture/node"
 echo '{"loggedIn":false}' > "$fixture/control.json"
 mkdir -p "$profile"
 jq -n --arg cli "$fixture/fake-codex.mjs" '{codexPath:$cli,uiLanguage:"en"}' > "$profile/desktop-settings.json"
-# Both checks contribute to the job even if the offline experience failed.
+# Both checks contribute to the job even if the initial village failed.
 ui_test test-without-building testConnectOpensDefaultBrowser Login || status=$?
 exit "$status"

@@ -17,7 +17,7 @@ const english = {
   "shell.connect.copyLogin": "Copy sign-in link",
   "shell.connect.restartLogin": "Restart sign-in",
   "shell.connect.manualLogin": "Copy this link and paste it into your browser.",
-  "shell.connect.offline": "Open locally (no AI usage)",
+  "shell.connect.offline": "Open locally (no AI fees)",
   "shell.chat.localModel": "On-device model",
   "shell.chat.localReload": "Reload models",
   "shell.chat.localSetup": "Use additional models",

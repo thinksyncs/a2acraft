@@ -1,4 +1,4 @@
-import {chatText, chatError, messageCount} from '../public/i18n-chat.js';
+import {chatText, chatError, messageAuthorLabel, messageCount} from '../public/i18n-chat.js';
 import {getLocale, setLocale} from '../public/i18n.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,7 +41,7 @@ function fixture(){
   document.createElement=()=>new Element();
   const element=new Element(),list=element.querySelector('.messages');
   const panel={element,messages:new Map()};
-  const context=vm.createContext({chatText, getLocale, chatError, messageCount, document,panels:new Map([['imported',panel]]),
+  const context=vm.createContext({chatText, getLocale, chatError, messageAuthorLabel, messageCount, document,state:{executionMode:'online'},panels:new Map([['imported',panel]]),
     selected:'imported',demo:false,subagentSample:false,activeEncounter:null,
     active:chat=>['starting','running','stopping'].includes(chat.status),
     statusLabels:{failed:'エラー',completed:'完了'},
@@ -131,4 +131,26 @@ test('switching language updates the existing pane and preserves the title, chat
   assert.equal(f.list.attributes.get('aria-label'),'会話の会話履歴');
   assert.deepEqual(chat,original);
   assert.equal(f.list.scrollTop,1200);
+});
+
+test('mixed imported, cloud and on-device replies retain individual author labels when switching mode or language', async t => {
+  const saved=getLocale();t.after(()=>setLocale(saved));
+  const f=fixture(),chat={id:'imported',title:'Mixed chat',status:'completed',migration:{method:'rollout'},
+    model:'cloud-model',localModel:'device-model',messages:[
+      {id:'user',role:'user',text:'fixture'},
+      {id:'import',role:'assistant',text:'previous Codex reply'},
+      {id:'new',role:'assistant',text:'orchid',origin:'local-ai',provider:'bundled'},
+      {id:'legacy',role:'assistant',text:'old local reply',provider:'ollama'},
+      {id:'cloud',role:'assistant',text:'later Codex reply'}
+    ]};
+  const labels=()=>chat.messages.map(({id})=>f.panel.messages.get(id).querySelector('.msg-label b').textContent);
+  await setLocale('ja');f.context.state.executionMode='local';f.context.updatePanel(chat,0);
+  assert.deepEqual(labels(),['YOU','CODEX','端末内AI','端末内AI','CODEX']);
+  assert.equal(f.element.querySelector('.panel-model').textContent,'device-model');
+  assert.match(f.element.querySelector('.panel-count').textContent,/端末内AI/);
+  await setLocale('en');f.context.state.executionMode='online';f.context.activeEncounter={conversationId:chat.id,name:'Lina'};
+  f.context.updatePanel(chat,0);
+  assert.deepEqual(labels(),['YOU','Lina · Codex','On-device AI','On-device AI','Lina · Codex']);
+  assert.equal(f.panel.messages.get('new').querySelector('.msg-text').textContent,'orchid');
+  assert.equal(f.element.querySelector('.panel-model').textContent,'cloud-model');
 });

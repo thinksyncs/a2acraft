@@ -3,6 +3,7 @@ import {registerMessages, t} from './i18n.js';
 // Japanese message IDs are also the fallback copy. Only product-owned labels
 // and diagnostic reasons belong here. Keep saved chat text and filenames intact.
 const english = {
+  "端末内AI": "On-device AI",
   "Qwen2.5 0.5B（内蔵）": "Qwen2.5 0.5B (built-in)",
   "端末のモデルを確認しています…": "Checking this device for models…",
   "端末のモデルを読み込めません。下の設定を確認して再読み込みしてください。": "Could not load on-device models. Check the setup below, then reload models.",
@@ -14,12 +15,12 @@ const english = {
   "この会話を端末のモデルで続けますか？": "Continue this chat with the on-device model?",
   "「{title}」の履歴をこの端末の {model} が参照して返信します。": "The model {model} on this device will use the history of “{title}” to reply.",
   "端末のモデルで送信": "Send to on-device model",
-  "ローカルモードではAIモデルを実行しません。オンラインで実行するには接続設定で切り替えてください。": "Local mode keeps AI execution off. Enable Codex in connection settings to run online.",
+  "ローカルモードではクラウドAIを実行しません。オンラインで実行するには接続設定で切り替えてください。": "Cloud AI is off in local mode. Enable Codex in connection settings to run online.",
   "実行中の処理を停止または完了してからローカルに切り替えてください。": "Stop or finish the current work before switching to local mode.",
   "一覧を再読み込み": "Reload list",
   "このアプリの履歴を表示": "Show this app’s history",
   "Codex を使う": "Use Codex",
-  "ローカルモード · AI利用料なし": "Local mode · No AI usage",
+  "ローカルモード · AI利用料なし": "Local mode · No AI fees",
   "ローカルモードに切り替えています…": "Switching to local mode…",
   "Codex を有効にしますか？": "Enable Codex?",
   "送信や作業には ChatGPT / Codex の利用枠を使います。有効な予約や自動の作業も実行できるようになります。": "Messages and tasks use your ChatGPT / Codex allowance. Enabled schedules and automatic tasks can also run.",
@@ -453,6 +454,17 @@ export function chatText(source, params) {
 
 export function messageCount(count) {
   return count === 1 ? chatText('1件のメッセージ') : chatText('{count}件のメッセージ', {count});
+}
+
+export function messageAuthorLabel(message, residentName, demo) {
+  if (message.role === 'user') {
+    const label = message.steer ? 'YOU · STEER' : 'YOU';
+    return message.contextIds?.length ? label + ' · CONTEXT ' + message.contextIds.length : label;
+  }
+  if (message.role === 'assistant' && (message.origin === 'local-ai' || message.provider === 'bundled' || message.provider === 'ollama')) {
+    return chatText('端末内AI');
+  }
+  return residentName ? residentName + (demo ? chatText(' · デモ') : ' · Codex') : 'CODEX';
 }
 
 export function chatError(reason) {

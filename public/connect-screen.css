@@ -1,4 +1,7 @@
 /* The entry scene shares the landscape and diamond identity used in the town. */
+#connect-screen[data-booting] :is(.entry-actions, .entry-tools) {
+  visibility: hidden;
+}
 #connect-screen {
   --entry-paper: #f6efdf;
   --entry-subtle: #d4cebe;

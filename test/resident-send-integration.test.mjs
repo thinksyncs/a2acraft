@@ -19,9 +19,8 @@ async function fixture({running = false, executionMode = 'online'} = {}) {
     assert.ok(first >= 0 && last > first);
     return source.slice(first, last);
   };
-  const cloudGate = section('const localModeReason=', '\nconst localRpcMethods=') + '\n' +
-    section('function modelPolicy()', '\nconst clients=');
-  const send = section('function residentTurnContext(',  '\nlet partyWaiter='),
+  const executionPolicy = section('const localModeReason=', '\nconst clients='),
+    send = section('function residentTurnContext(',  '\nlet partyWaiter='),
     steer = section('async function steer(c,', '\nasync function attachContexts');
   const routes = ['/api/send', '/api/steer'].map(route => {
     const line = source.split('\n').find(line => line.startsWith("   if(p==='" + route + "')"));
@@ -51,7 +50,7 @@ async function fixture({running = false, executionMode = 'online'} = {}) {
     rpc: async (method, params) => {calls.push({method, params: plain(params)}); return {turn: {id: 'accepted-turn'}};},
     json: (_response, status, value) => ({status, value}), res: {},
   });
-  vm.runInContext(cloudGate + '\n' + send + '\n' + steer + '\nasync function dispatch(p,b){\n' + routes + '\nthrow Error("Missing fixture route");}', context);
+  vm.runInContext(executionPolicy + '\n' + send + '\n' + steer + '\nasync function dispatch(p,b){\n' + routes + '\nthrow Error("Missing fixture route");}', context);
   const visit = {source: 'village', partyKey: residentPartyKey(party)};
   const body = {id: recipient.id, text: '何から改善しますか？', model: 'model', effort: 'medium', requestId: 'resident-request', residentVisit: visit};
   return {context, calls, saves, released, recipient, companion, parties, alternate, body,
