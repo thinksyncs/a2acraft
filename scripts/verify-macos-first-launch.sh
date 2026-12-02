@@ -54,7 +54,7 @@ export_window() {
 if [ "$status" -ne 0 ] && [ -d "$scratch/harness/hosted-diagnostics" ]; then
   export_window || echo "FIRST_LAUNCH no app-window attachment could be exported" >&2
 fi
-if [ "$status" -ne 0 ] || [ ! -d "$scratch/harness/hosted-diagnostics" ]; then
+if [ ! -d "$scratch/harness/hosted-diagnostics" ]; then
   exit "$status"
 fi
 
@@ -67,5 +67,8 @@ cp "$harness/../../test/fake-codex.mjs" "$fixture/fake-codex.mjs"
 chmod 700 "$fixture/fake-codex.mjs"
 ln -s "$app/Contents/Resources/backend/runtime/chat-ui-node" "$fixture/node"
 echo '{"loggedIn":false}' > "$fixture/control.json"
+mkdir -p "$profile"
 jq -n --arg cli "$fixture/fake-codex.mjs" '{codexPath:$cli,uiLanguage:"en"}' > "$profile/desktop-settings.json"
-ui_test test-without-building testConnectOpensDefaultBrowser Login
+# Both checks contribute to the job even if the offline experience failed.
+ui_test test-without-building testConnectOpensDefaultBrowser Login || status=$?
+exit "$status"

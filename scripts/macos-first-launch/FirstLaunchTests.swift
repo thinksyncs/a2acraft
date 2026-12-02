@@ -104,25 +104,30 @@ final class FirstLaunchTests: XCTestCase {
         let usable = NSPredicate(format: "exists == YES AND enabled == YES")
         let connectReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
         let offlineReady = XCTNSPredicateExpectation(predicate: usable, object: offline)
-
-        guard XCTWaiter.wait(for: [connectReady, offlineReady], timeout: 60) == .completed else {
+        func diagnose(_ stage: String) {
             let diagnostics = testDirectory.appendingPathComponent("hosted-diagnostics")
             if FileManager.default.fileExists(atPath: diagnostics.path) {
-                reportFirstLaunchFailure(app, connect: connect, offline: offline)
+                reportFirstLaunchFailure(app, stage: stage, connect: connect, offline: offline)
             }
+        }
+        guard XCTWaiter.wait(for: [connectReady, offlineReady], timeout: 60) == .completed else {
+            diagnose("entry")
             XCTFail("Normal startup did not expose enabled Sign in with ChatGPT and Open offline buttons.")
             return
         }
         offline.click()
-        let menu = control(.button, in: app, labels: ["All features", "すべての機能"])
-        XCTAssertTrue(menu.waitForExistence(timeout: 15), "Open offline did not display the workspace menu.")
-        XCTAssertFalse(connect.exists, "The sign-in screen was still visible after opening the workspace.")
+        let explore = control(.button, in: app, labels: ["Explore the island", "島を歩く"])
+        guard explore.waitForExistence(timeout: 15), explore.isHittable, !connect.exists else {
+            diagnose("offline")
+            XCTFail("Open offline did not replace sign-in with the new village’s Explore the island action.")
+            return
+        }
     }
 
     @MainActor
-    private func reportFirstLaunchFailure(_ app: XCUIApplication, connect: XCUIElement,
+    private func reportFirstLaunchFailure(_ app: XCUIApplication, stage: String, connect: XCUIElement,
                                           offline: XCUIElement) {
-        print("FIRST_LAUNCH appState=\(app.state.rawValue)")
+        print("FIRST_LAUNCH stage=\(stage) appState=\(app.state.rawValue)")
         guard app.state == .runningForeground || app.state == .runningBackground else { return }
         func status(_ element: XCUIElement) -> String {
             guard element.exists else { return "absent" }
@@ -134,7 +139,8 @@ final class FirstLaunchTests: XCTestCase {
                        "Could not establish a private connection", "アプリ専用の接続を確認できませんでした",
                        "The app screen did not become ready", "アプリ画面の起動を確認できませんでした",
                        "A2ACraft could not start", "A2ACraft を起動できませんでした",
-                       "Open offline", "接続せずに開く", "準備中",
+                       "Open offline", "接続せずに開く", "準備中", "Explore the island", "島を歩く",
+                       "Find a resident", "村人を探す", "Village map", "村の風景",
                        "LaunchRequested", "BootstrapNavigation", "BootstrapLoaded",
                        "AppNavigation", "AppDocumentLoaded", "RendererReady"] + signInLabels
         let matches = markers.filter { hierarchy.contains($0) }.joined(separator: " | ")
