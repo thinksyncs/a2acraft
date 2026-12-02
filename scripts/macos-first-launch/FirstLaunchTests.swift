@@ -1,4 +1,5 @@
 import XCTest
+import Vision
 
 final class FirstLaunchTests: XCTestCase {
     @MainActor
@@ -24,7 +25,7 @@ final class FirstLaunchTests: XCTestCase {
         guard XCTWaiter.wait(for: [connectReady, offlineReady], timeout: 60) == .completed else {
             let diagnostics = testDirectory.appendingPathComponent("hosted-diagnostics")
             if FileManager.default.fileExists(atPath: diagnostics.path) {
-                reportFirstLaunchFailure(app, connect: connect, offline: offline, directory: diagnostics)
+                reportFirstLaunchFailure(app, connect: connect, offline: offline)
             }
             XCTFail("Normal startup did not expose enabled Connect and Open offline buttons in the web view.")
             return
@@ -33,7 +34,7 @@ final class FirstLaunchTests: XCTestCase {
 
     @MainActor
     private func reportFirstLaunchFailure(_ app: XCUIApplication, connect: XCUIElement,
-                                          offline: XCUIElement, directory: URL) {
+                                          offline: XCUIElement) {
         print("FIRST_LAUNCH appState=\(app.state.rawValue)")
         guard app.state == .runningForeground || app.state == .runningBackground else { return }
         func status(_ element: XCUIElement) -> String {
@@ -46,16 +47,36 @@ final class FirstLaunchTests: XCTestCase {
                        "Could not establish a private connection", "アプリ専用の接続を確認できませんでした",
                        "The app screen did not become ready", "アプリ画面の起動を確認できませんでした",
                        "A2ACraft could not start", "A2ACraft を起動できませんでした",
-                       "Open offline", "接続せずに開く", "Reconnect", "再接続", "準備中"]
+                       "Open offline", "接続せずに開く", "Reconnect", "再接続", "準備中",
+                       "LaunchRequested", "BootstrapNavigation", "BootstrapLoaded",
+                       "AppNavigation", "AppDocumentLoaded", "RendererReady"]
         let matches = markers.filter { hierarchy.contains($0) }.joined(separator: " | ")
         print("FIRST_LAUNCH windows=\(app.windows.count) webViews=\(app.webViews.count) alerts=\(app.alerts.count) buttons=\(app.webViews.buttons.count) connect=\(status(connect)) offline=\(status(offline)) markers=[\(matches)]")
         let window = app.windows.firstMatch
-        if window.exists, !window.frame.isEmpty {
-            do {
-                try window.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("window.png"), options: .atomic)
-            } catch {
-                print("FIRST_LAUNCH window screenshot could not be saved")
+        guard window.exists, !window.frame.isEmpty else { return }
+        let png = window.screenshot().pngRepresentation
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = "A2ACraftFirstLaunchWindow"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        // Determine whether the controls are drawn even when WKWebView exposes no AX children.
+        // Keep the accessibility assertion; visible text cannot establish that a button is enabled.
+        let recognition = VNRecognizeTextRequest()
+        recognition.recognitionLevel = .accurate
+        recognition.recognitionLanguages = ["en-US", "ja-JP"]
+        do {
+            try VNImageRequestHandler(data: png, options: [:]).perform([recognition])
+            let lines = (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+            func normalized(_ text: String) -> String {
+                text.lowercased().filter { !$0.isWhitespace }
             }
+            let recognized = normalized(lines.joined())
+            let visual = markers.filter { recognized.contains(normalized($0)) }.joined(separator: " | ")
+            let connectLabel = lines.contains { ["connect", "connect→"].contains(normalized($0)) }
+            print("FIRST_LAUNCH windowOCR connectLabel=\(connectLabel) markers=[\(visual)]")
+        } catch {
+            print("FIRST_LAUNCH window OCR unavailable")
         }
     }
 }
