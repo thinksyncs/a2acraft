@@ -78,6 +78,7 @@
         "filter": [
           "server.mjs",
           "backend-bootstrap.mjs",
+          "desktop-launch.mjs",
           "public-assets.mjs",
           "send-delivery.mjs",
           "policy.mjs",

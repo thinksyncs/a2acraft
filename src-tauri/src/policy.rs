@@ -31,6 +31,11 @@ pub fn is_session_start_url(url: &Url, origin: &str) -> bool {
         && url.fragment().is_none()
 }
 
+pub fn is_first_app_url(url: &Url, origin: &str, launch_query: &str) -> bool {
+    is_session_origin(url, origin) && url.path() == "/" && url.fragment().is_none()
+        && url.query() == launch_query.strip_prefix('?')
+}
+
 pub fn is_app_url(url: &Url, origin: &str) -> bool {
     is_session_origin(url, origin) && url.path() != SESSION_START_PATH
 }
@@ -164,6 +169,21 @@ mod tests {
             assert!(!is_session_start_url(&Url::parse(address).unwrap(), origin));
         }
     }
+    #[test]
+    fn launch_navigation_requires_the_selected_mode_at_the_expected_origin() {
+        let origin = "http://127.0.0.1:4317";
+        let query = "?desktop=1&demo=1";
+        assert!(is_first_app_url(&Url::parse(&format!("{origin}/{query}")).unwrap(), origin, query));
+        for address in [
+            "http://127.0.0.1:4317/?desktop=1",
+            "http://127.0.0.1:4317/?desktop=1&demo=1#bad",
+            "http://127.0.0.1:4317/api/state?desktop=1&demo=1",
+            "http://127.0.0.1:4318/?desktop=1&demo=1",
+        ] {
+            assert!(!is_first_app_url(&Url::parse(address).unwrap(), origin, query));
+        }
+    }
+
     #[test]
     fn urls_are_bounded_to_the_session_and_official_login() {
         assert!(is_app_url(

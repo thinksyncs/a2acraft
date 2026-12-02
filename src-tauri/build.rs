@@ -1,8 +1,10 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=src/sample_snapshot.m");
+        println!("cargo:rerun-if-changed=src/session_request.m");
         cc::Build::new()
             .file("src/sample_snapshot.m")
+            .file("src/session_request.m")
             .flag("-fobjc-arc")
             .flag("-fblocks")
             .compile("a2acraft_sample_snapshot");

@@ -92,16 +92,14 @@ jobs:
             test "$RELEASE_TAG" = "v$version-tauri"
           fi
           /usr/bin/ditto -c -k --keepParent "$app" "$RUNNER_TEMP/unsigned.zip"
-      - name: Test desktop sessions and open the packaged app on a fresh Mac
+      - name: Run desktop regression tests
         if: github.event_name == 'pull_request'
         env:
           RUSTUP_TOOLCHAIN: 1.100.0
         run: |
           npm test
           cargo test --locked --manifest-path src-tauri/Cargo.toml
-          scripts/verify-macos-first-launch.sh src-tauri/target/release/bundle/macos/A2ACraft.app
-      - if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: internal-macos-signing-input
           path: ${{ runner.temp }}/unsigned.zip
@@ -216,10 +214,17 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  signed-first-launch:
-    if: github.event_name != 'pull_request'
-    needs: notarize
-    runs-on: macos-15
+  first-launch:
+    needs: [build, notarize]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.notarize.result == 'success' ||
+       (github.event_name == 'pull_request' && needs.notarize.result == 'skipped'))
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - *runner_rules
@@ -232,19 +237,27 @@ jobs:
           tar -xzf "$RUNNER_TEMP/test-source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: notarized-macos-arm64
-          path: ${{ runner.temp }}/signed
+          name: ${{ github.event_name == 'pull_request' && 'internal-macos-signing-input' || 'notarized-macos-arm64' }}
+          path: ${{ runner.temp }}/candidate
           digest-mismatch: error
       - name: Open the distributed app and check its connection screen
         run: |
-          set -- "$RUNNER_TEMP"/signed/*-notarized.zip
+          set -- "$RUNNER_TEMP"/candidate/*.zip
           test "$#" -eq 1 && test -f "$1"
           /usr/bin/ditto -x -k "$1" "$RUNNER_TEMP/distributed"
           scripts/verify-macos-first-launch.sh "$RUNNER_TEMP/distributed/A2ACraft.app"
+      - name: Save the test window when first launch fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-launch-window-${{ matrix.os }}
+          path: ${{ runner.temp }}/a2acraft-first-launch.png
+          if-no-files-found: ignore
+          retention-days: 3
 
   publish:
     if: github.event_name == 'release'
-    needs: signed-first-launch
+    needs: first-launch
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
