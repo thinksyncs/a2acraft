@@ -10,15 +10,15 @@ from string import Template
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 REPO = "https://github.com/thinksyncs/a2acraft"
-MAC_VERSION = "0.4.27"
-MAC_DOWNLOAD = f"{REPO}/releases/download/v{MAC_VERSION}-tauri/A2ACraft-{MAC_VERSION}-Tauri-mac-arm64.zip"
+PUBLISHED_MAC_VERSION = "0.4.26"
+MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraft-{PUBLISHED_MAC_VERSION}-Tauri-mac-arm64-notarized.zip"
 COPY = {
     "ja": {
         "title": "ゲームプレイ映像",
         "summary": "村で交わす会話から、新しい出会いや発明のヒントが生まれます。依頼では、一人が調べたことを次の仲間が自動で引き継ぎます。45秒の映像で、村から王城までを巡ります。",
         "language": "日本語", "navigation": "ナビゲーション", "video_label": "A2ACraft 紹介動画（日本語、45秒）",
         "language_choice": "表示言語",
-        "download": "動画を保存（MP4）", "captions": "字幕を保存（VTT）", "download_mac": "Mac版をダウンロード（Apple Silicon）",
+        "download": "動画を保存（MP4）", "captions": "字幕を保存（VTT）", "download_mac": f"Mac版 {PUBLISHED_MAC_VERSION} をダウンロード（Apple Silicon）",
         "guide": REPO + "/blob/main/docs/mac-first-start.md", "guide_label": "初回起動ガイド",
     },
     "en": {
@@ -26,7 +26,7 @@ COPY = {
         "summary": "A village conversation can lead to a new friendship or spark an invention. On a quest, each companion’s findings pass automatically to the next. Follow the party from village to castle in this 45-second film.",
         "language": "English", "navigation": "Navigation", "video_label": "A2ACraft gameplay film in English, 45 seconds",
         "language_choice": "Display language",
-        "download": "Download film (MP4)", "captions": "Download captions (VTT)", "download_mac": "Download for Mac (Apple Silicon)",
+        "download": "Download film (MP4)", "captions": "Download captions (VTT)", "download_mac": f"Download {PUBLISHED_MAC_VERSION} for Mac (Apple Silicon)",
         "guide": REPO + "/blob/main/docs/mac-first-start.en.md", "guide_label": "First-launch guide",
     },
 }

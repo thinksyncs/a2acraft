@@ -222,6 +222,8 @@ test('the visible startup window can navigate to the product without replacing i
   assert.match(startupURL,/^data:text\/html;charset=utf-8,/);
   const html=decodeURIComponent(startupURL.slice(startupURL.indexOf(',')+1));
   assert.match(html,/default-src 'none'/);
+  assert.match(html,/src="data:image\/png;base64,iVBOR/);
+  assert.doesNotMatch(html,/src="assets\//);
   assert.doesNotMatch(html,/<script\b|<iframe\b/i);
   const navigate=beginWindowSession(window);
   assert.equal(window.visible,true);

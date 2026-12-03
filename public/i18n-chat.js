@@ -3,6 +3,36 @@ import {registerMessages, t} from './i18n.js';
 // Japanese message IDs are also the fallback copy. Only product-owned labels
 // and diagnostic reasons belong here. Keep saved chat text and filenames intact.
 const english = {
+  "端末内AI": "On-device AI",
+  "Qwen2.5 0.5B（内蔵）": "Qwen2.5 0.5B (built-in)",
+  "端末のモデルを確認しています…": "Checking this device for models…",
+  "端末のモデルを読み込めません。下の設定を確認して再読み込みしてください。": "Could not load on-device models. Check the setup below, then reload models.",
+  "端末に会話用のモデルがありません。": "No chat model is installed on this device.",
+  "この端末で返信します。": "Replies are generated on this device.",
+  "この端末で送信": "Send on this device",
+  "ローカルの会話はテキスト専用です。添付を外して送信してください。": "Remove attachments to send a text-only local message.",
+  "返信は選んだモデルがこの端末で生成します。": "The selected model generates a reply on this device.",
+  "この会話を端末のモデルで続けますか？": "Continue this chat with the on-device model?",
+  "「{title}」の履歴をこの端末の {model} が参照して返信します。": "The model {model} on this device will use the history of “{title}” to reply.",
+  "端末のモデルで送信": "Send to on-device model",
+  "ローカルモードではクラウドAIを実行しません。オンラインで実行するには接続設定で切り替えてください。": "Cloud AI is off in local mode. Enable Codex in connection settings to run online.",
+  "実行中の処理を停止または完了してからローカルに切り替えてください。": "Stop or finish the current work before switching to local mode.",
+  "一覧を再読み込み": "Reload list",
+  "このアプリの履歴を表示": "Show this app’s history",
+  "Codex を使う": "Use Codex",
+  "ローカルモード · AI利用料なし": "Local mode · No AI fees",
+  "Codex を有効にしますか？": "Enable Codex?",
+  "送信や作業には ChatGPT / Codex の利用枠を使います。有効な予約や自動の作業も実行できるようになります。": "Messages and tasks use your ChatGPT / Codex allowance. Enabled schedules and automatic tasks can also run.",
+  "Codex を有効にする": "Enable Codex",
+  "この会話の履歴を Codex に共有しますか？": "Share this chat history with Codex?",
+  "「{title}」に表示された履歴を Codex に共有します。Codex はこの会話の作業フォルダで履歴の全文を参照できます。送信には利用枠を使います。": "The visible transcript of “{title}” will be shared with Codex. Codex can read the full transcript in this chat’s workspace. Sending uses your allowance.",
+  "履歴を共有して送信": "Share history and send",
+  "全件を選択": "Select all",
+  "{count}件の会話を表示しています。": "Chats shown · {count}",
+  "履歴のページを確認できません。再読み込みしてください。": "Could not read the next page of history. Reload the list.",
+  "会話を取り込み中（{done}/{total}）": "Importing chats ({done}/{total})",
+  "取り込み済み {count}件 · {name}": "Chats processed · {count} · {name}",
+  " {count}件でエラーが発生しました。": " Errors · {count}.",
   "待機中": "Idle",
   "開始中": "Starting",
   "実行中": "Running",
@@ -213,6 +243,9 @@ const english = {
   "停止中": "Stopping",
   "停止済み": "Stopped",
   "保存済み": "Saved",
+  "該当する会話はありません。Codex アプリの履歴ファイルも取り込めます。": "No matching conversations. You can import a history file from the Codex app.",
+  "村へ戻る": "Return to village",
+  "保存した会話を見る": "View saved chats",
   "履歴を保存しています…": "Saving history…",
   "履歴の保存を再試行": "Retry saving history",
   "履歴を読み込めませんでした。": "Couldn’t load the conversation history.",
@@ -251,10 +284,10 @@ const english = {
   "ファイルを取り込んでいます（{index}/{total}）: {name}": "Importing file {index} of {total}: {name}",
   "マップとチャット": "Map and chats",
   "⌖ 街マップ": "⌖ Town map",
-  "新しい2×2チャットを追加": "Add a new 2×2 chat workspace",
+  "新しいチャットを追加": "Add a new chat",
   "{title} · {count}チャット": "{title} · {count} chats",
-  "新しい2×2チャットを追加しています…": "Adding a 2×2 chat workspace…",
-  "新しい2×2チャットを追加しました。": "Added a 2×2 chat workspace.",
+  "新しいチャットを追加しています…": "Adding a new chat…",
+  "新しいチャットを追加しました。": "Added a new chat.",
   "チャットを追加できませんでした。": "Couldn’t add the workspace. ",
   "もう一度お試しください。": "Try again.",
   "画像が大きすぎます。4,000万画素以内の画像にしてください。": "The image is too large. Choose one with no more than 40 megapixels.",
@@ -413,6 +446,20 @@ export function chatText(source, params) {
 
 export function messageCount(count) {
   return count === 1 ? chatText('1件のメッセージ') : chatText('{count}件のメッセージ', {count});
+}
+
+export function messageAuthorLabel(message, residentName, demo) {
+  if (message.role === 'user') {
+    const label = message.steer ? 'YOU · STEER' : 'YOU';
+    return message.contextIds?.length ? label + ' · CONTEXT ' + message.contextIds.length : label;
+  }
+  if (message.role === 'assistant' && message.origin === 'resident-twin' && message.residentSpeaker?.name) {
+    return message.residentSpeaker.name;
+  }
+  if (message.role === 'assistant' && (message.origin === 'local-ai' || message.provider === 'bundled' || message.provider === 'ollama')) {
+    return chatText('端末内AI');
+  }
+  return residentName ? residentName + (demo ? chatText(' · デモ') : ' · Codex') : 'CODEX';
 }
 
 export function chatError(reason) {

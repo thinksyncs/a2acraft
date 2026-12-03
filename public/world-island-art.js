@@ -18,19 +18,34 @@ export function drawIslandWater(ctx, island, {left, right, top, bottom, zoom = 1
   // A viewport-sized, bounded grid keeps a distant ocean cheap to draw.
   const step = Math.max(180, Math.ceil(48 / zoom / 180) * 180);
   ctx.save();
-  ctx.strokeStyle = '#8bc3c145';
+  ctx.strokeStyle = '#a2c7be4a';
+  ctx.lineCap = 'round';
   ctx.lineWidth = Math.max(1, 1 / zoom);
   for (let y = Math.floor(top / step) * step; y < bottom; y += step) {
     for (let x = Math.floor(left / step) * step; x < right; x += step) {
-      const offset = ((Math.imul(Math.trunc(x / step), 31) ^ Math.trunc(y / step)) >>> 0) % 37;
+      const hash = (Math.imul(x / step, 73856093) ^ Math.imul(y / step, 19349663)) >>> 0;
+      const u = x + step * (.1 + .60 * (hash % 113) / 113);
+      const v = y + step * (.15 + .66 * ((hash >>> 11) % 89) / 89);
+      const length = step * (.09 + (hash % 7) * .009);
       ctx.beginPath();
-      ctx.moveTo(x + offset, y + step * .35);
-      ctx.lineTo(x + offset + step * .15, y + step * .35);
+      ctx.moveTo(u, v);
+      ctx.lineTo(u + length * .43, v + length * .10);
+      ctx.lineTo(u + length, v);
       ctx.stroke();
     }
   }
   ctx.restore();
   if (coastPath(ctx, island)) {
+    // Shallow shelves follow the actual coast, including the offshore rocks.
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#548981';
+    ctx.lineWidth = (island.shoreWidth || 18) * 10;
+    ctx.stroke();
+    ctx.strokeStyle = '#78a79a';
+    ctx.lineWidth = (island.shoreWidth || 18) * 4;
+    ctx.stroke();
+    ctx.restore();
     ctx.fillStyle = island.landColor || '#6e8a48';
     ctx.fill();
   }

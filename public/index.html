@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#090d12">
   <title>A2ACraft · Toppy · Research Preview</title>
   <meta name="description" content="A2ACraft by Toppy — AIとの会話・作業・成果を、街として見渡すワークスペース。Research Preview（開発中）。">
+  <link rel="preload" as="image" href="/assets/arrival-landscape.png">
+  <link rel="modulepreload" href="/app.js">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/attachments.css">
@@ -40,7 +42,7 @@
 <link rel="stylesheet" href="/chat-surface.css">
 </head>
 <body data-motion="full">
-<section id="connect-screen" aria-labelledby="connect-title">
+<section id="connect-screen" aria-labelledby="connect-title" aria-busy="true">
   <div class="window-controls connect-window-controls" aria-label="ウィンドウ操作" data-i18n-aria-label="shell.window.controls"><button data-window-action="minimize" aria-label="最小化" data-i18n-aria-label="shell.window.minimize">−</button><button data-window-action="maximize" aria-label="最大化" data-i18n-aria-label="shell.window.maximize">□</button><button data-window-action="close" aria-label="閉じる" data-i18n-aria-label="shell.close">×</button></div>
   <div class="entry-shell">
     <div class="entry-landscape" aria-hidden="true"></div>
@@ -64,11 +66,11 @@
         <span><!--i18n:shell.practice.separate-->通常の街とは別のデータを使います。<br><!--i18n:shell.practice.allowance-->AIの処理には実際のChatGPT利用枠を使います。</span>
       </div>
       <div class="entry-actions">
-        <button id="start-connect" type="button" disabled><span id="connect-spinner" class="pane-spinner" aria-hidden="true" hidden></span><span id="start-connect-label">Connect</span><span class="entry-arrow" aria-hidden="true">→</span></button>
-        <button id="open-offline" type="button" class="entry-offline" disabled data-i18n="shell.connect.offline">接続せずに開く</button>
+        <button id="open-offline" type="button" disabled><span data-i18n="shell.connect.offline">ローカルで開く（AI利用料なし）</span><span class="entry-arrow" aria-hidden="true">→</span></button>
+        <button id="start-connect" type="button" class="entry-offline" disabled><span id="connect-spinner" class="pane-spinner" aria-hidden="true"></span><span id="start-connect-label" data-i18n="shell.connect.cloud">Codex を使う</span></button>
       </div>
       <div class="entry-feedback">
-        <p id="connect-status" role="status" aria-live="polite" hidden></p>
+        <p id="connect-status" role="status" aria-live="polite"><span data-i18n="shell.connect.loadingTown">保存した街の状態を読み込んでいます…</span></p>
         <p id="connect-error" role="alert" hidden></p>
         <a id="connect-login-link" class="login-link" target="_blank" rel="noopener noreferrer" hidden data-i18n="shell.connect.browserLogin">ブラウザでChatGPTにログイン →</a>
       </div>
@@ -242,6 +244,16 @@
         <div id="chat-tabs" class="chat-tabs" role="group" aria-label="会話タブ" data-i18n-aria-label="shell.chat.tabs"></div>
         <div id="grid" class="chat-grid layout-4"></div>
         <form id="composer" class="composer">
+          <div id="local-chat-controls" hidden>
+            <div class="local-chat-toolbar"><label id="local-chat-model-label" for="local-chat-model" data-i18n="shell.chat.localModel">端末のモデル</label>
+              <select id="local-chat-model"></select><button class="outline" id="local-chat-reload" type="button" data-i18n="shell.chat.localReload">モデルを再読み込み</button>
+              <span id="local-chat-status" role="status"></span>
+            </div>
+            <details id="local-chat-setup"><summary data-i18n="shell.chat.localSetup">追加のモデルを使う</summary>
+              <p data-i18n="shell.chat.installOllama">同梱モデルはそのまま選べます。別のモデルを使う場合やモデルが一覧にない場合は、Ollama をインストールして起動し、端末で下のコマンドを実行して「モデルを再読み込み」を押してください。</p>
+              <code>ollama pull qwen2.5:0.5b</code> · <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer" data-i18n="shell.chat.ollamaDownload">Ollama 公式サイト</a>
+            </details>
+          </div>
           <div id="attachment-list" class="attachment-list" aria-label="添付ファイル" data-i18n-aria-label="shell.chat.attachments" hidden></div>
           <input id="attachment-input" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.ppt,.pptx,.xls,.xlsx,.doc,.docx,.odt,.ods,.odp,.csv,.tsv,.txt,.md">
           <div class="composer-line">
@@ -307,7 +319,7 @@
         <div class="footnote"><span data-i18n="shell.terminal.hint">手動入力用のローカルシェル · 端末の通常権限で実行</span><span data-i18n="shell.terminal.chatHint">Chatの履歴・処理はそのまま保持</span></div>
       </section>
       <section id="usage-view" class="detail-page" hidden><div class="section-head"><div class="eyebrow">SHARED ALLOWANCE</div><h2 data-i18n="shell.usage.title">Codex 利用状況</h2><p data-i18n="shell.usage.shared">このGUIと、同じアカウントのCodex利用で枠を共有します。</p></div><div id="usage-detail"></div><div class="info-card"><h3 data-i18n="shell.usage.safeguards">利用枠を守る動作</h3><ul><li data-i18n="shell.usage.check">送信のたびに最新の残量を確認します。</li><li data-i18n="shell.usage.threshold">いずれかの取得済み枠が残り5%以下なら、新しい処理を開始しません。</li><li data-i18n="shell.usage.unknown">残量不明・認証切れのときは送信を停止します。</li><li data-i18n="shell.usage.reset">上限到達後は、リセットを待って手動で更新・再送信します。</li></ul><p class="muted" data-i18n="shell.usage.external">進行中の処理量や、他のCodex画面での同時利用は、このGUIだけでは制限できません。既存の追加クレジット消費を厳密にゼロにする保証はありません。</p></div></section>
-      <section id="settings-view" class="detail-page" hidden><div class="section-head"><div class="eyebrow">CONNECTION SETTINGS</div><h2 data-i18n="shell.settings.account">ChatGPT アカウント接続</h2><p data-i18n="shell.settings.noKey">Codexへの接続にはAPIキーの登録は不要です。</p></div><div class="settings-grid"><div class="info-card"><div class="setting-row"><label for="settings-language" data-i18n="shell.language">言語</label> <select id="settings-language" data-ui-language><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select><span id="settings-language-status" role="status"></span></div><div class="setting-title"><span class="plan-mark">✳</span><h3>Codex App Server</h3><span class="pill" id="auth-pill"><!--i18n:shell.connection.offline-->未接続</span></div><p id="account-label"><!--i18n:shell.settings.disconnected-->アカウント未接続</p><div class="setting-row"><span data-i18n="shell.settings.billing">課金先</span><b data-i18n="shell.settings.allowance">ChatGPT / Codex 利用枠</b></div><div class="setting-row"><span data-i18n="shell.settings.apiFallback">APIへの自動切替</span><b class="mint-text" data-i18n="shell.settings.fixedOff">無効 · 固定</b></div><div class="setting-row"><span data-i18n="shell.settings.buyCredits">クレジット追加購入</span><b class="mint-text" data-i18n="shell.settings.never">実行しない</b></div><div class="setting-row"><span data-i18n="shell.settings.stopThreshold">新規送信の停止ライン</span><b data-i18n="shell.settings.fivePercent">残り 5%</b></div><div class="setting-buttons"><button class="primary" id="settings-connect-btn" type="button"><!--i18n:shell.connect.action-->Codexに接続</button><button class="outline" id="login-btn" type="button"><!--i18n:shell.settings.loginAgain-->ログインし直す ↗</button><button class="outline" id="logout-btn" type="button"><!--i18n:shell.settings.logout-->ログアウト</button></div><a id="login-link" class="login-link" target="_blank" rel="noopener noreferrer" hidden><!--i18n:shell.settings.continueLogin-->ブラウザでログインを続ける →</a><div class="connection-readiness"><div class="setting-buttons"><button class="outline" id="codex-readiness-btn" type="button"><!--i18n:shell.settings.check-->会話・作業の接続を確認</button></div><p id="codex-readiness-status" class="module-note" role="status" aria-live="polite"></p><div id="codex-readiness-results" role="group" aria-label="接続確認の結果" data-i18n-aria-label="shell.settings.checkResults" hidden></div></div></div><div class="info-card"><div class="eyebrow">THIS BUILD</div><h3 data-i18n="shell.settings.private">自分専用の接続</h3><p data-i18n="shell.settings.localHint">このGUIは実行した端末のlocalhostで動作します。ChatGPTの認証情報はCodexが管理し、ブラウザには渡しません。</p><p data-i18n="shell.settings.scopeHint">相談は読み取り専用です。会話の「＋」から作業を選ぶと、その会話専用のフォルダ内でファイルを作成・編集できます。</p><p class="muted" data-i18n="shell.settings.servicesHint">Inbox・日報・通知予約はこのアプリ内で使えます。Teamsの返信は接続設定で有効にできます。GitHubへの接続はモデル利用の認証とは別です。</p><a href="/?demo=1&village=sample" class="plain-link" data-i18n="shell.settings.preview">画面確認モードを開く →</a></div></div><div class="info-card module-settings"><h3 data-i18n="shell.settings.plugins">プラグイン</h3><form id="backlog-settings-form" class="module-form"><label class="module-checkbox"><input id="backlog-enabled" type="checkbox"> Backlog <span id="backlog-plugin-state">OFF</span></label><label for="backlog-settings-url" data-i18n="shell.settings.url">接続先URL</label><input id="backlog-settings-url" type="url" placeholder="https://…"><button class="outline" type="submit" data-i18n="shell.settings.savePlugin">プラグイン設定を保存</button><p class="module-note" data-i18n="shell.settings.pluginOff">OFFではモジュールを停止します。設定とローカルTODOは保持します。</p></form></div><div class="info-card module-settings"><h3 data-i18n="shell.settings.teams">Teams返信プラグイン</h3><form id="teams-settings-form" class="module-form"><label class="module-checkbox"><input id="teams-enabled" type="checkbox"><!--i18n:shell.teams.replies--> Teams返信 <span id="teams-plugin-state">OFF</span></label><label for="teams-client-id" data-i18n="shell.settings.clientId">アプリケーション（クライアント）ID</label><input id="teams-client-id" maxlength="80" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off"><p class="module-note" data-i18n="shell.settings.entra">職場・学校アカウント向けのMicrosoft Entraアプリを指定します。クライアントシークレットは使いません。</p><label for="teams-tenant" data-i18n="shell.settings.tenant">テナントIDまたはドメイン</label><input id="teams-tenant" maxlength="253" value="organizations" placeholder="organizations"><label for="teams-target-kind" data-i18n="shell.settings.destination">受信先</label><select id="teams-target-kind"><option value="chat" data-i18n="shell.settings.chatList">参加しているチャットから選ぶ</option><option value="channel" data-i18n="shell.settings.teamChannel">チームのチャネル</option></select><div id="teams-channel-settings" class="module-form" hidden><label for="teams-team-id" data-i18n="shell.settings.teamId">チームID</label><input id="teams-team-id" maxlength="80" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"><label for="teams-channel-id" data-i18n="shell.settings.channelId">チャネルID</label><input id="teams-channel-id" maxlength="512" placeholder="19:…@thread.tacv2"></div><button id="teams-settings-save" class="outline" type="submit"><!--i18n:shell.settings.saveTeams-->Teamsの設定を保存</button><p class="module-note" data-i18n="shell.settings.teamsHint">ONにした後、「Teams返信」でMicrosoftに接続してください。認証トークンは今回の起動中だけ保持します。接続先の変更時は再接続が必要です。OFFでは接続を停止し、保存した下書きは残します。送信には毎回、宛先と本文の確認が必要です。</p></form></div><div id="desktop-settings" class="info-card" hidden><div id="desktop-runtime" class="eyebrow">DESKTOP RUNTIME</div><h3 data-i18n="shell.settings.binary">Codex 実行ファイル</h3><p id="codex-path" class="desktop-path"><!--i18n:shell.settings.autoDetect-->自動検出</p><div class="setting-buttons"><button id="select-codex-path" class="outline"><!--i18n:shell.settings.browseBinary-->実行ファイルを選択</button><button id="reset-codex-path" class="outline"><!--i18n:shell.settings.useBundled-->同梱版に戻す</button></div><h3 data-i18n="shell.settings.workspace">作業フォルダ</h3><p id="work-directory" class="desktop-path"><!--i18n:shell.settings.dedicatedWorkspace-->アプリ専用の作業フォルダ</p><p data-i18n="shell.settings.workspaceHint">会話ごとの成果を保存します。管理されたMacで既定の場所が許可されない場合は、利用できる専用フォルダを選んでください。既存の会話とログインは保持します。</p><label for="work-directory-input" data-i18n="shell.settings.workspacePath">専用フォルダのパス</label><input id="work-directory-input" class="desktop-path" placeholder="/absolute/path/to/workspace" autocomplete="off"><div class="setting-buttons"><button id="save-work-directory" class="outline"><!--i18n:shell.settings.saveWorkspace-->作業場所を保存</button><button id="select-work-directory" class="outline"><!--i18n:shell.settings.chooseFolder-->フォルダから選択</button></div><p id="desktop-settings-status" role="status" aria-live="polite"></p><div id="desktop-version" class="desktop-version">ELECTRON DESKTOP</div></div></section>
+      <section id="settings-view" class="detail-page" hidden><div class="section-head"><div class="eyebrow">CONNECTION SETTINGS</div><h2 data-i18n="shell.settings.account">ChatGPT アカウント接続</h2><p data-i18n="shell.settings.noKey">Codexへの接続にはAPIキーの登録は不要です。</p></div><div class="settings-grid"><div class="info-card"><div class="setting-row"><label for="settings-language" data-i18n="shell.language">言語</label> <select id="settings-language" data-ui-language><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select><span id="settings-language-status" role="status"></span></div><div class="setting-title"><span class="plan-mark">✳</span><h3>Codex App Server</h3><span class="pill" id="auth-pill"><!--i18n:shell.connection.offline-->未接続</span></div><p id="account-label"><!--i18n:shell.settings.disconnected-->アカウント未接続</p><div class="setting-row"><span data-i18n="shell.settings.billing">課金先</span><b data-i18n="shell.settings.allowance">ChatGPT / Codex 利用枠</b></div><div class="setting-row"><span data-i18n="shell.settings.apiFallback">APIへの自動切替</span><b class="mint-text" data-i18n="shell.settings.fixedOff">無効 · 固定</b></div><div class="setting-row"><span data-i18n="shell.settings.buyCredits">クレジット追加購入</span><b class="mint-text" data-i18n="shell.settings.never">実行しない</b></div><div class="setting-row"><span data-i18n="shell.settings.stopThreshold">新規送信の停止ライン</span><b data-i18n="shell.settings.fivePercent">残り 5%</b></div><div class="setting-buttons"><button class="outline" type="button" id="settings-local-mode" data-i18n="shell.settings.local" hidden>ローカルに切り替える</button><button class="primary" id="settings-connect-btn" type="button"><!--i18n:shell.connect.action-->Codexに接続</button><button class="outline" id="login-btn" type="button"><!--i18n:shell.settings.loginAgain-->ログインし直す ↗</button><button class="outline" id="logout-btn" type="button"><!--i18n:shell.settings.logout-->ログアウト</button></div><a id="login-link" class="login-link" target="_blank" rel="noopener noreferrer" hidden><!--i18n:shell.settings.continueLogin-->ブラウザでログインを続ける →</a><div class="connection-readiness"><div class="setting-buttons"><button class="outline" id="codex-readiness-btn" type="button"><!--i18n:shell.settings.check-->会話・作業の接続を確認</button></div><p id="codex-readiness-status" class="module-note" role="status" aria-live="polite"></p><div id="codex-readiness-results" role="group" aria-label="接続確認の結果" data-i18n-aria-label="shell.settings.checkResults" hidden></div></div></div><div class="info-card"><div class="eyebrow">THIS BUILD</div><h3 data-i18n="shell.settings.private">自分専用の接続</h3><p data-i18n="shell.settings.localHint">このGUIは実行した端末のlocalhostで動作します。ChatGPTの認証情報はCodexが管理し、ブラウザには渡しません。</p><p data-i18n="shell.settings.scopeHint">相談は読み取り専用です。会話の「＋」から作業を選ぶと、その会話専用のフォルダ内でファイルを作成・編集できます。</p><p class="muted" data-i18n="shell.settings.servicesHint">Inbox・日報・通知予約はこのアプリ内で使えます。Teamsの返信は接続設定で有効にできます。GitHubへの接続はモデル利用の認証とは別です。</p><a href="/?demo=1&village=sample" class="plain-link" data-i18n="shell.settings.preview">画面確認モードを開く →</a></div></div><div class="info-card module-settings"><h3 data-i18n="shell.settings.plugins">プラグイン</h3><form id="backlog-settings-form" class="module-form"><label class="module-checkbox"><input id="backlog-enabled" type="checkbox"> Backlog <span id="backlog-plugin-state">OFF</span></label><label for="backlog-settings-url" data-i18n="shell.settings.url">接続先URL</label><input id="backlog-settings-url" type="url" placeholder="https://…"><button class="outline" type="submit" data-i18n="shell.settings.savePlugin">プラグイン設定を保存</button><p class="module-note" data-i18n="shell.settings.pluginOff">OFFではモジュールを停止します。設定とローカルTODOは保持します。</p></form></div><div class="info-card module-settings"><h3 data-i18n="shell.settings.teams">Teams返信プラグイン</h3><form id="teams-settings-form" class="module-form"><label class="module-checkbox"><input id="teams-enabled" type="checkbox"><!--i18n:shell.teams.replies--> Teams返信 <span id="teams-plugin-state">OFF</span></label><label for="teams-client-id" data-i18n="shell.settings.clientId">アプリケーション（クライアント）ID</label><input id="teams-client-id" maxlength="80" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off"><p class="module-note" data-i18n="shell.settings.entra">職場・学校アカウント向けのMicrosoft Entraアプリを指定します。クライアントシークレットは使いません。</p><label for="teams-tenant" data-i18n="shell.settings.tenant">テナントIDまたはドメイン</label><input id="teams-tenant" maxlength="253" value="organizations" placeholder="organizations"><label for="teams-target-kind" data-i18n="shell.settings.destination">受信先</label><select id="teams-target-kind"><option value="chat" data-i18n="shell.settings.chatList">参加しているチャットから選ぶ</option><option value="channel" data-i18n="shell.settings.teamChannel">チームのチャネル</option></select><div id="teams-channel-settings" class="module-form" hidden><label for="teams-team-id" data-i18n="shell.settings.teamId">チームID</label><input id="teams-team-id" maxlength="80" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"><label for="teams-channel-id" data-i18n="shell.settings.channelId">チャネルID</label><input id="teams-channel-id" maxlength="512" placeholder="19:…@thread.tacv2"></div><button id="teams-settings-save" class="outline" type="submit"><!--i18n:shell.settings.saveTeams-->Teamsの設定を保存</button><p class="module-note" data-i18n="shell.settings.teamsHint">ONにした後、「Teams返信」でMicrosoftに接続してください。認証トークンは今回の起動中だけ保持します。接続先の変更時は再接続が必要です。OFFでは接続を停止し、保存した下書きは残します。送信には毎回、宛先と本文の確認が必要です。</p></form></div><div id="desktop-settings" class="info-card" hidden><div id="desktop-runtime" class="eyebrow">DESKTOP RUNTIME</div><h3 data-i18n="shell.settings.binary">Codex 実行ファイル</h3><p id="codex-path" class="desktop-path"><!--i18n:shell.settings.autoDetect-->自動検出</p><div class="setting-buttons"><button id="select-codex-path" class="outline"><!--i18n:shell.settings.browseBinary-->実行ファイルを選択</button><button id="reset-codex-path" class="outline"><!--i18n:shell.settings.useBundled-->同梱版に戻す</button></div><h3 data-i18n="shell.settings.workspace">作業フォルダ</h3><p id="work-directory" class="desktop-path"><!--i18n:shell.settings.dedicatedWorkspace-->アプリ専用の作業フォルダ</p><p data-i18n="shell.settings.workspaceHint">会話ごとの成果を保存します。管理されたMacで既定の場所が許可されない場合は、利用できる専用フォルダを選んでください。既存の会話とログインは保持します。</p><label for="work-directory-input" data-i18n="shell.settings.workspacePath">専用フォルダのパス</label><input id="work-directory-input" class="desktop-path" placeholder="/absolute/path/to/workspace" autocomplete="off"><div class="setting-buttons"><button id="save-work-directory" class="outline"><!--i18n:shell.settings.saveWorkspace-->作業場所を保存</button><button id="select-work-directory" class="outline"><!--i18n:shell.settings.chooseFolder-->フォルダから選択</button></div><p id="desktop-settings-status" role="status" aria-live="polite"></p><div id="desktop-version" class="desktop-version">ELECTRON DESKTOP</div></div></section>
     </main>
     <footer><span><span class="footer-pip" aria-hidden="true"></span> A2ACraft by Toppy</span><span>RESEARCH PREVIEW <i>·</i><!--i18n:shell.development--> 開発中</span></footer>
   </div>
@@ -323,6 +335,7 @@
     <button id="workspace-menu-open-history" type="button" data-history-open aria-haspopup="dialog" aria-controls="history-dialog"><strong data-i18n="shell.menu.history">会話の履歴</strong><span data-i18n="shell.menu.historyHint">過去の会話・Codexからの移行</span></button>
     <button type="button" data-view="equipment"><strong data-i18n="shell.nav.equipment">装備とお店</strong><span data-i18n="shell.menu.skills">仲間のスキルを整える</span></button>
     <button type="button" data-view="tavern"><strong data-i18n="shell.nav.party">酒場とパーティ</strong><span data-i18n="shell.menu.party">仲間を選び、依頼を進める</span></button>
+    <button id="workspace-menu-resident-twin" type="button" aria-haspopup="dialog" aria-controls="resident-twin-dialog"><strong data-i18n="shell.twin.title">住民の対話</strong><span data-i18n="shell.twin.hint">関連する仕事と、そこから生まれた会話を見る</span></button>
     <button id="workspace-menu-party-map" type="button"><strong data-i18n="shell.menu.square">パーティの広場</strong><span data-i18n="shell.menu.squareHint">掲示板・作業・お城への報告を見る</span></button>
     <button id="workspace-menu-village-preview" type="button"><strong data-i18n="shell.menu.demo">村のデモを見る</strong><span data-i18n="shell.menu.demoHint">169人・16棟の街を体験</span></button>
     <button type="button" data-view="castle"><strong data-i18n="shell.town.castle">お城</strong><span data-i18n="shell.menu.plan">大きな依頼を計画する</span></button>
@@ -339,37 +352,76 @@
   </nav>
   <div class="workspace-menu-footer"><p data-i18n="shell.menu.advancedHint">一覧や状態表示をまとめて使うときは</p><button id="workbench-toggle" type="button" class="outline" aria-pressed="false"><!--i18n:shell.menu.advanced-->詳細な作業デスクを表示</button></div>
 </dialog>
+<dialog id="resident-twin-dialog" class="history-dialog" aria-labelledby="resident-twin-title">
+  <div class="history-heading"><h2 id="resident-twin-title" data-i18n="shell.twin.title">住民の対話</h2><button id="resident-twin-close" type="button" class="outline" data-i18n="shell.close">閉じる</button></div>
+  <p data-i18n="shell.twin.intro" class="history-help">参加させた会話に共通の話題があると、住民がこの端末で対話します。対話は新しいチャットとして保存されます。</p>
+  <section aria-labelledby="resident-twin-recent">
+    <h3 id="resident-twin-recent" data-i18n="shell.twin.results">生まれたチャット</h3>
+    <div id="resident-twin-results"></div>
+    <button id="resident-twin-more-results" data-i18n="shell.twin.more" type="button" hidden>さらに表示</button>
+  </section>
+  <section aria-labelledby="resident-twin-members">
+    <div class="twin-source-heading"><h3 id="resident-twin-members" data-i18n="shell.twin.sources">参加させる会話</h3><button type="button" id="resident-twin-import" data-i18n="shell.history.import">会話を取り込む</button></div>
+    <label data-i18n="shell.twin.search" for="resident-twin-query">タイトル・住民名で検索</label>
+    <input id="resident-twin-query" type="search" autocomplete="off" aria-controls="resident-twin-sources">
+    <div id="resident-twin-sources"></div>
+    <button id="resident-twin-more-sources" data-i18n="shell.twin.more" type="button" hidden>さらに表示</button>
+    <p id="resident-twin-selection"></p>
+    <div class="twin-actions">
+      <button id="resident-twin-save" class="primary" type="button"></button>
+      <button id="resident-twin-pause" data-i18n="shell.twin.pause" type="button" hidden>自動対話を停止</button>
+      <button id="resident-twin-run" data-i18n="shell.twin.run" type="button" hidden>今すぐ対話する</button>
+    </div>
+    <p id="resident-twin-status" role="status"></p>
+  </section>
+</dialog>
 <div id="toast" role="alert" hidden></div>
-<dialog id="history-dialog" class="history-dialog" aria-labelledby="history-title" aria-describedby="history-help">
+<dialog id="cloud-choice" class="history-dialog" aria-labelledby="cloud-choice-title" aria-describedby="cloud-choice-help">
+  <form method="dialog">
+    <h2 id="cloud-choice-title"></h2>
+    <p id="cloud-choice-help" class="history-help"></p>
+    <div class="history-migration-actions">
+      <button class="outline" type="submit" value="cancel" autofocus data-i18n="shell.cancel">キャンセル</button>
+      <button class="primary" type="submit" value="accept" id="cloud-choice-accept"></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="history-dialog" class="history-dialog" aria-labelledby="history-title">
   <div class="history-heading"><h2 id="history-title"><!--i18n:shell.menu.history-->会話の履歴</h2><button id="history-close" type="button" class="outline"><!--i18n:shell.close-->閉じる</button></div>
-  <p id="history-help" class="history-help"><!--i18n:shell.history.intro-->このアプリに保存された会話を、新しい順に表示します。開くだけではメッセージを送信しません。</p>
-  <details id="history-migration" class="history-migration">
-    <summary data-i18n="shell.history.importCodex">Codex appから履歴を取り込む</summary>
-    <p class="history-help" data-i18n="shell.history.importHint">ユーザーとアシスタントの会話をコピーします。取り込んだ会話は下の履歴一覧から開けます。画像の原本・ツールの実行記録・設定は移行対象に含まれません。</p>
-    <fieldset id="history-migration-fields">
-      <legend data-i18n="shell.history.chooseCodex">A2ACraftのCodex履歴から選ぶ</legend>
-      <p class="history-help" data-i18n="shell.history.chooseHint">この一覧はA2ACraft専用の保存先です。普段のCodexアプリの会話は、下の履歴ファイルから取り込めます。</p>
-      <label class="history-checkbox"><input id="history-codex-archived" type="checkbox"><!--i18n:shell.history.archived--> アーカイブ済みの会話を表示</label>
-      <div class="history-migration-actions"><button id="history-codex-load" class="outline" type="button"><!--i18n:shell.history.load-->Codexの会話を読み込む</button><button id="history-codex-more" class="outline" type="button" hidden><!--i18n:shell.history.more-->さらに読み込む</button></div>
-      <div id="history-codex-list" class="history-codex-list" aria-label="取り込むCodexの会話" data-i18n-aria-label="shell.history.toImport"></div>
-      <div id="history-codex-selection" class="history-migration-actions" hidden><button id="history-codex-select" class="outline" type="button"><!--i18n:shell.history.selectFirst-->先頭20件を選択</button><button id="history-codex-import" class="primary" type="button" disabled><!--i18n:shell.history.importSelected-->選択した会話を取り込む</button></div>
-      <p class="history-help" data-i18n="shell.history.continueHint">元の会話は保持します。取り込んだ会話を開いて送信すると、履歴を引き継いで続けられます。ファイルを作るときは入力欄の「＋」から「作業」を選びます。</p>
-      <label for="history-codex-files" data-i18n="shell.history.importFiles">Codexの履歴ファイルを取り込む</label>
-      <p id="history-codex-file-help" class="history-help"><!--i18n:shell.history.filePrefix-->Codexの <code>rollout-*.jsonl</code><!--i18n:shell.history.fileSuffix--> または書き出した一括履歴のJSONLを選択します。複数選択可、1ファイル16 MiBまで。</p>
+  <div class="history-switch" role="group" aria-labelledby="history-title">
+    <button id="history-show-saved" type="button" aria-controls="history-saved" aria-pressed="true" data-i18n="shell.history.saved">保存した会話</button>
+    <button id="history-show-import" type="button" aria-controls="history-migration" aria-pressed="false" data-i18n="shell.history.import">会話を取り込む</button>
+  </div>
+  <section id="history-saved" aria-labelledby="history-show-saved">
+    <label for="history-search" data-i18n="shell.history.searchLabel">タイトル・本文・仲間の名前で検索</label>
+    <input id="history-search" type="search" placeholder="会話を検索" data-i18n-placeholder="shell.history.search" autocomplete="off" aria-controls="history-list">
+    <p id="history-status" class="history-status" role="status" aria-live="polite"></p>
+    <p id="history-error" class="history-error" role="alert" hidden></p>
+    <button id="history-reload" type="button" class="outline" hidden data-i18n="shell.history.reload">アプリを再読み込み</button>
+    <p id="history-save-error" class="history-error" role="alert" hidden></p>
+    <button id="history-retry-save" class="outline" type="button" hidden><!--i18n:shell.history.retry-->履歴の保存を再試行</button>
+    <div id="history-list" class="history-list" aria-label="保存された会話" data-i18n-aria-label="shell.history.saved"></div>
+  </section>
+  <section id="history-migration" class="history-migration" aria-labelledby="history-show-import" hidden>
+    <details id="history-file-source">
+      <summary data-i18n="shell.history.fileSource">Codex アプリの履歴ファイルを取り込む</summary>
+      <label for="history-codex-files" data-i18n="shell.history.fileTitle">Codex アプリの履歴ファイル</label>
+      <p id="history-codex-file-help" class="history-help" data-i18n="shell.history.fileHelp">JSONL ファイルを複数選択できます。会話はこの端末に保存されます。AI利用料はかかりません。1会話16 MiBまで。</p>
       <input id="history-codex-files" type="file" accept=".jsonl" multiple aria-describedby="history-codex-file-help">
-      <p class="history-help" data-i18n="shell.history.longHint">長い会話も全文を作業フォルダに保存して参照できます。元のプロジェクトのコードや添付画像は、会話本文とは別に用意してください。</p>
+    </details>
+    <fieldset id="history-migration-fields" aria-labelledby="history-show-import">
+      <legend id="history-codex-source" data-i18n="shell.history.chooseCodex">A2ACraft の Codex 履歴から選ぶ</legend>
+      <label class="history-checkbox"><input id="history-codex-archived" type="checkbox"><!--i18n:shell.history.archived--> アーカイブ済みの会話のみ表示</label>
+      <div id="history-codex-list" class="history-codex-list" aria-label="取り込むCodexの会話" data-i18n-aria-label="shell.history.toImport"></div>
+      <div id="history-codex-selection" class="history-migration-actions" hidden><button id="history-codex-select" class="outline" type="button"><!--i18n:shell.history.selectFirst-->全件を選択</button><button id="history-codex-import" class="primary" type="button" disabled><!--i18n:shell.history.importSelected-->選択した会話を取り込む</button></div>
+      <div class="history-migration-actions"><button id="history-codex-load" class="outline" type="button" hidden><!--i18n:shell.history.refresh-->一覧を再読み込み</button><button id="history-codex-more" class="outline" type="button" hidden><!--i18n:shell.history.more-->さらに読み込む</button></div>
     </fieldset>
     <p id="history-migration-status" class="history-status" role="status" aria-live="polite"></p>
     <p id="history-migration-error" class="history-error" role="alert" hidden></p>
     <ul id="history-migration-warnings" class="history-migration-warnings" hidden></ul>
-  </details>
-  <label for="history-search" data-i18n="shell.history.searchLabel">タイトル・本文・仲間の名前で検索</label>
-  <input id="history-search" type="search" placeholder="会話を検索" data-i18n-placeholder="shell.history.search" autocomplete="off" aria-controls="history-list">
-  <p id="history-status" class="history-status" role="status" aria-live="polite"></p>
-  <p id="history-error" class="history-error" role="alert" hidden></p>
-  <p id="history-save-error" class="history-error" role="alert" hidden></p>
-  <button id="history-retry-save" class="outline" type="button" hidden><!--i18n:shell.history.retry-->履歴の保存を再試行</button>
-  <div id="history-list" class="history-list" aria-label="保存された会話" data-i18n-aria-label="shell.history.saved"></div>
+
+    <button id="history-finish" type="button" class="primary" hidden></button>
+  </section>
 </dialog>
 <script type="module" src="/i18n-shell.js"></script>
 <script type="module" src="/app.js"></script>

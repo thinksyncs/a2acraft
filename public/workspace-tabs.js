@@ -73,7 +73,7 @@ export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,
   function announce(message,kind='status'){status.textContent=message;status.hidden=!message;status.dataset.kind=kind;}
   function render(){
     list.setAttribute('aria-label',chatText('マップとチャット'));map.textContent=chatText('⌖ 街マップ');
-    add.title=chatText('新しい2×2チャットを追加');add.setAttribute('aria-label',add.title);
+    add.title=chatText('新しいチャットを追加');add.setAttribute('aria-label',add.title);
     const groups=chatGroupsFor(getGroups(),getChats()),selected=getSelected(),view=getView();
     // Reuse the same tabs and handlers in the chat's single toolbar. Other
     // screens retain their original navigation position and keyboard order.
@@ -120,8 +120,8 @@ export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,
   });
   add.onclick=async()=>{
     if(busy)return;
-    busy=true;announce(chatText('新しい2×2チャットを追加しています…'));render();
-    try{await onAdd();announce(chatText('新しい2×2チャットを追加しました。'));}
+    busy=true;announce(chatText('新しいチャットを追加しています…'));render();
+    try{await onAdd();announce(chatText('新しいチャットを追加しました。'));}
     catch(error){announce(chatText('チャットを追加できませんでした。')+(error?.message||chatText('もう一度お試しください。')),'error');}
     finally{busy=false;render();}
   };

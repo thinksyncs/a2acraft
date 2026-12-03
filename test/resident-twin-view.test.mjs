@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import {setImmediate} from 'node:timers/promises';
+import {messageAuthorLabel} from '../public/i18n-chat.js';
+import {getLocale,setLocale} from '../public/i18n.js';
+import {initResidentTwin,renderTwinOrigin,twinWorkStatus} from '../public/resident-twin.js';
+
+const shell = await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+const ids = [...shell.matchAll(/id="(resident-twin-[\w-]+)"/g)].map(match => match[1]);
+
+class Control extends EventTarget {
+  constructor(tag) {
+    super(); this.tagName=tag.toUpperCase(); this.children=[]; this.attributes={};
+    this.dataset={}; this.value=''; this.textContent=''; this.open=false;
+  }
+  set innerHTML(_) { throw new Error('User-controlled data must stay text'); }
+  append(...items) { this.children.push(...items); }
+  replaceChildren(...items) { this.children=items; }
+  focus() { document.activeElement=this; }
+  showModal() {this.open=true;}
+  close() {this.open=false;}
+  setAttribute(key,value) {this.attributes[key]=value;}
+  querySelector(tag) {
+    for(const child of this.children) {
+      if (child.tagName === tag.toUpperCase()) return child;
+      const nested = child.querySelector(tag);
+      if (nested) return nested;
+    }
+  }
+}
+
+const child={
+  id:'child',title:'Rounding review',
+  residentTwin:{key:'key',createdAt:1,topic:'rounding',method:'local-excerpts',sources:[
+    {id:'a',name:'<Nova>',messageId:'first'}, {id:'b',name:'Rio',messageId:'second'},
+  ],question:'Which examples should we test?'},
+  messages:[{role:'assistant',origin:'resident-twin',residentSpeaker:{id:'a',name:'<Nova>'},text:'Round each line.'},
+    {role:'assistant',origin:'resident-twin',residentSpeaker:{id:'b',name:'Rio'},text:'Check refunds.'}],
+};
+
+async function fixture(t) {
+  const previous = globalThis.document, controls = new Map(ids.map(id => [id,new Control('div')]));
+  globalThis.document={createElement:tag=>new Control(tag),getElementById:id=>controls.get(id)};
+  const language=getLocale(); await setLocale('en');
+  const input=id=>controls.get('resident-twin-'+id), calls=[], opened=[];
+  let config={enabled:false,sourceIds:[],revision:0,running:false};
+  const chats=[{id:'a',characterName:'<Nova>',title:'Ledger',status:'completed'},
+    {id:'b',characterName:'Rio',title:'Refunds',status:'running'},
+    {id:'private',characterName:'Private',title:'Private',status:'idle'}];
+  let completeRun;
+  const ui=initResidentTwin({
+    getChats:()=>chats,getState:()=>({residentTwin:config}),onOpenChat:id=>opened.push(id),onOpenHistory:()=>opened.push('history'),
+    onState:s=>{config=s;},
+    api:async (route,body)=>{
+      calls.push([route,body]);
+      if(route==='resident-twin/run')return new Promise(resolve=>{completeRun=()=>resolve({state:config,chatId:'child'});});
+      return {...config,...body,running:false,revision:config.revision+1};
+    },
+  });
+  t.after(async()=>{input('dialog').close();await setLocale(language);globalThis.document=previous;});
+  return {ui,input,chats,calls,opened,config:()=>config,completeRun:()=>completeRun()};
+}
+
+function select(f,index,checked=true) {
+  const box=f.input('sources').children[index].querySelector('input');
+  box.checked=checked; box.dispatchEvent(new Event('change'));
+}
+function click(el) { assert.equal(Boolean(el.disabled||el.hidden),false);el.dispatchEvent(new Event('click')); }
+const asText=el=>[el.textContent,...el.children.map(asText)].join(' ');
+
+test('the map panel only saves explicitly chosen source chats and supports pausing during generation',async t=>{
+  const f=await fixture(t); f.ui.open();
+  assert.equal(f.input('save').disabled,true);assert.equal(f.input('sources').children.length,3);
+  assert.match(asText(f.input('sources')),/<Nova>/);
+  select(f,0); assert.equal(f.input('save').disabled,true);
+  f.input('query').value='ref';f.input('query').dispatchEvent(new Event('input'));
+  select(f,0);assert.equal(f.input('save').disabled,false);
+  click(f.input('save'));await setImmediate();
+  assert.deepEqual(f.calls[0],['resident-twin/configure',{enabled:true,sourceIds:['a','b'],locale:'en',revision:0}]);
+  click(f.input('run')); assert.match(f.input('status').textContent,/Looking/);
+  click(f.input('pause'));await setImmediate();f.completeRun();await setImmediate();
+  assert.equal(f.config().enabled,false);assert.equal(f.input('run').hidden,true);
+  assert.match(f.input('status').textContent,/paused/i);assert.deepEqual(f.opened,[]);
+  click(f.input('save'));await setImmediate();
+  assert.equal(f.config().enabled,true);
+  select(f,0,false);click(f.input('save'));await setImmediate();
+  assert.deepEqual(f.config().sourceIds,['a']);assert.equal(f.config().enabled,false);
+});
+
+test('saved discussions show the two participants, supporting topic and follow-up, linked to normal chat navigation',async t=>{
+  const f=await fixture(t); f.chats.push(child);f.ui.open();
+  const output=asText(f.input('results'));
+  for(const part of ['Shared topic · rounding','<Nova>','Round each line.','Rio','Check refunds.','Which examples should we test?'])assert.ok(output.includes(part));
+  assert.equal(f.input('sources').children.length,3);
+  click(f.input('results').querySelector('button'));assert.deepEqual(f.opened,['child']);assert.equal(f.input('dialog').open,false);
+  f.ui.open();click(f.input('sources').children[0].querySelector('button'));assert.deepEqual(f.opened,['child','a']);
+  f.ui.open();click(f.input('import'));assert.deepEqual(f.opened,['child','a','history']);
+  const notice=new Control('details');notice.append(new Control('summary'),new Control('p'));
+  renderTwinOrigin(notice,child,id=>f.opened.push(id));
+  const button=notice.querySelector('button');
+  assert.match(button.textContent,/<Nova>/);click(button);
+  assert.deepEqual(f.opened,['child','a','history','a']);
+  assert.deepEqual(f.calls,[]);
+});
+
+test('labels distinguish source speakers, new replies and verified work states',async t=>{
+  const language=getLocale();await setLocale('en');t.after(()=>setLocale(language));
+  assert.equal(messageAuthorLabel(child.messages[0],null,false),'<Nova>');
+  assert.equal(messageAuthorLabel({...child.messages[0],origin:'local-ai'},null,false),'On-device AI');
+  assert.equal(messageAuthorLabel({...child.messages[0],role:'user'},null,false),'YOU');
+  assert.equal(twinWorkStatus({id:'a',status:'completed'},{}),'Last run completed');
+  assert.equal(twinWorkStatus({id:'b',status:'cancelled'},{}),'Stopped');
+  assert.equal(twinWorkStatus({id:'a',status:'completed',migration:{}},{}),'Saved history');
+  assert.equal(twinWorkStatus({id:'b',status:'running'},{projects:{items:[{events:[{conversationId:'b',kind:'question',status:'open'}]}]}}),'Reply needed');
+});

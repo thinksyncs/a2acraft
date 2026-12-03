@@ -1,3 +1,4 @@
+import {residentSeed as hash, residentAppearance} from './character-appearance.js';
 import {worldText} from './i18n-world.js';
 import {mapTranscriptText} from './world-dialogue.js';
 import {villageDelegation} from './village-delegates.js';
@@ -13,16 +14,9 @@ export const VILLAGE_STAGES=Object.freeze([
 
 const stageIds=new Set(VILLAGE_STAGES.map(stage=>stage.id));
 const activities=new Set(['starting','running','stopping']);
-const appearances=['hero','mage','priest','martial-artist'];
 const string=value=>typeof value==='string'?value:'';
 const bounded=(value,length)=>Array.from(string(value).trim().replace(/\s+/gu,' ')).slice(0,length).join('');
 const normalized=value=>string(value).normalize('NFKC').toLocaleLowerCase('ja');
-
-function hash(value){
-  let seed=2166136261;
-  for(let index=0;index<value.length;index++){seed^=value.charCodeAt(index);seed=Math.imul(seed,16777619);}
-  return seed>>>0;
-}
 
 function timestamp(value){
   if(typeof value==='number')return Number.isFinite(value)&&Math.abs(value)<=8640000000000000?value:null;
@@ -265,7 +259,7 @@ export function projectVillage(chats,overrides=[]){
     const title=bounded(mapTranscriptText(chat.title),120)||worldText('会話'),name=bounded(mapTranscriptText(chat.characterName),80)||title;
     const status=string(chat.status)||'idle',activity=activities.has(status)?'working':status==='failed'?'attention':'resting';
     const times=[timestamp(chat.updatedAt),...messages.map(message=>timestamp(message.createdAt))].filter(value=>value!==null);
-    const seed=hash(chat.id),resident={id:chat.id,conversationId:chat.id,name,title,status,activity,seed,appearance:appearances[seed%appearances.length],messageCount:messages.length,updatedAt:times.reduce((latest,time)=>latest===null||time>latest?time:latest,null),projectId:null,delegation:villageDelegation(chat)};
+    const seed=hash(chat.id),resident={id:chat.id,conversationId:chat.id,name,title,status,activity,seed,appearance:residentAppearance(seed),messageCount:messages.length,updatedAt:times.reduce((latest,time)=>latest===null||time>latest?time:latest,null),projectId:null,delegation:villageDelegation(chat)};
     const inspected=inspectedMessages(messages),development=developmentEvidence(title,inspected);
     const {projectKeywords,...interest}=conversationInterest(title,inspected);Object.assign(resident,interest);
     if(override?.kind!=='resident'&&(override?.kind==='software'||manualStage||development)){

@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
 const start=source.indexOf('function openOfflineWorkspace() {');
-const end=source.indexOf("\n$('#open-offline').onclick",start);
+const end=source.indexOf("\nasync function switchToLocal(",start);
 assert.ok(start>=0&&end>start);
 
 function fixture(values={}){
@@ -15,7 +15,7 @@ function fixture(values={}){
     $:selector=>{assert.equal(selector,'#prompt');return prompt;},
     updateState(){calls.push('show-workspace');},
     select(id,view,focus){calls.push({chat:id,view});focus();},
-    switchView(view,focus){calls.push({view});focus();},
+    switchView(view,focus){calls.push({view});focus?.();},
     townSection(section){calls.push({section});},village:{focus(){calls.push('focus-map');}},
     connect(){assert.fail('Offline entry must not connect');},api(){assert.fail('Offline entry must not dispatch work');}
   });
@@ -33,15 +33,34 @@ test('offline entry restores the selected draft or conversation without connecti
   }
 });
 
-test('offline entry opens the village for first use or a missing saved conversation',()=>{
-  for(const values of [{chats:[{id:'main',messages:[]}],selected:'main'},{chats:[],selected:'removed'}]){
-    const f=fixture(values);assert.equal(f.context.offlineBrowsing,true);
-    assert.deepEqual(f.calls,['show-workspace',{view:'town'},{section:'town'},'focus-map']);
+test('offline entry opens one chat on first use and stays in chat if the saved selection is missing',()=>{
+  for (const selected of ['main','removed']) {
+    const f=fixture({chats:[{id:'main',messages:[]}],selected});
+    assert.deepEqual(f.calls,['show-workspace',{chat:'main',view:'chat'},'focus-draft']);
   }
+  assert.deepEqual(fixture({chats:[]}).calls,['show-workspace',{view:'chat'}]);
 });
 
 test('offline entry waits for loading or an active connection attempt to finish',()=>{
   for(const values of [{booting:true},{connectionBusy:true}]){
     const f=fixture(values);assert.equal(f.context.offlineBrowsing,false);assert.deepEqual(f.calls,[]);
   }
+});
+
+test('cloud connection requires a positive choice before making a request',async()=>{
+  const first=source.indexOf('async function connect(login = false) {');
+  const last=source.indexOf('function applyMotion()',first);
+  assert.ok(first>0&&last>first);
+  let accept=false;const calls=[];
+  const context=vm.createContext({
+    demo:false,booting:false,connectionBusy:false,connectionReadiness:null,offlineBrowsing:true,
+    connectionRequested:false,connectionError:'',serverUnavailable:false,chatText:text=>text,
+    state:{executionMode:'local'}, updateState(){},subscribeEvents(){},
+    confirmCloudAction:async()=>accept,
+    api:async(route,payload)=>{calls.push([route,payload.allowCloud]);return {executionMode:'online',account:{type:'chatgpt'}};}
+  });
+  vm.runInContext(source.slice(first,last),context);
+  await context.connect();assert.deepEqual(calls,[]);assert.equal(context.offlineBrowsing,true);
+  accept=true;await context.connect();assert.deepEqual(calls,[['connect',true]]);
+  await context.connect();assert.deepEqual(calls,[['connect',true],['connect',false]]);
 });

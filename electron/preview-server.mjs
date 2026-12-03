@@ -5,14 +5,15 @@ import {timingSafeEqual} from 'node:crypto';
 
 // The packaged demo serves reviewed frontend resources only. No application
 // backend, Codex process, terminal or user workspace is started by this mode.
-export async function startPreviewServer({root,assets,token}){
+export async function startPreviewServer({root,assets,token,handleDesktopLaunch}){
   if(!path.isAbsolute(root)||typeof token!=='string'||token.length<32)throw Error('Invalid preview configuration');
   const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf'};
   let origin;
   const server=http.createServer(async(req,res)=>{
     const reject=status=>{res.writeHead(status,{'Content-Type':'text/plain'});res.end('Unavailable');};
     try{
-      if(req.headers.host!==new URL(origin).host||req.headers.origin&&req.headers.origin!==origin)return reject(403);
+      if(req.headers.host!==new URL(origin).host||req.headers.origin!==undefined&&req.headers.origin!==origin)return reject(403);
+      if(handleDesktopLaunch?.(req,res))return;
       const cookie=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('chat_ui_session='))?.slice(16)||'';
       if(Buffer.byteLength(cookie)!==Buffer.byteLength(token)||!timingSafeEqual(Buffer.from(cookie),Buffer.from(token)))return reject(403);
       if(!['GET','HEAD'].includes(req.method))return reject(405);

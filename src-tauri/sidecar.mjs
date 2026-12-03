@@ -1,4 +1,5 @@
 // Invoked only by the Rust desktop host, over private stdin/stdout pipes.
+import {handleDesktopLaunch} from './desktop-launch.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {constants} from 'node:fs';
@@ -73,7 +74,7 @@ if (stateOnly) {
 } else if (demo) {
   const {startPreviewServer} = await import('./electron/preview-server.mjs');
   const {staticFiles} = await import('./public-assets.mjs');
-  const server = await startPreviewServer({root:path.join(root,'public'),assets:staticFiles,token:process.env.CHAT_UI_SESSION_TOKEN});
+  const server = await startPreviewServer({root:path.join(root,'public'),assets:staticFiles,token:process.env.CHAT_UI_SESSION_TOKEN,handleDesktopLaunch});
   if (process.stdin.readableEnded) {
     await queue;
     await server.close();

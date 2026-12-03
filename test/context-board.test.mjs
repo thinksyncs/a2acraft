@@ -29,3 +29,17 @@ test('Context board: serial transfers enforce pending and per-target limits',asy
  await board.transfer(large,target);await board.transfer(large,target);await board.transfer(large,target);
  await assert.rejects(board.transfer(large,target),/多すぎ/);
 });
+
+test('imported excerpts need destination-specific approval, including pending shares from older versions', async t=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'context-board-import-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const source={id:'archived',title:'Example archive',messages:[{role:'user',text:'Synthetic reference'}]};
+ const target={id:'target',title:'Target'};
+ const old=await new ContextBoard(dir).load(),legacy=await old.transfer(source,target);
+ const board=await new ContextBoard(dir,id=>id===source.id).load();
+ await assert.rejects(board.reserve(target.id),/共有/);
+ await board.cancel(legacy.id);
+ await assert.rejects(board.transfer(source,target),/共有先/);
+ const approved=await board.transfer(source,target,{allowImportedShare:true});
+ assert.deepEqual((await board.reserve(target.id)).map(e=>e.id),[approved.id]);
+ assert.deepEqual(await board.reserve('another-target'),[]);
+});

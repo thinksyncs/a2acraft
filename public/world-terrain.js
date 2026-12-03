@@ -18,13 +18,47 @@ export function villageRoadRects() {
   return roads;
 }
 
+// Surveyed bends above and below the occupied district. The bridge and the
+// developed banks keep their established coordinates through the village and its outskirts.
+const riverReaches = [
+  [-7200,-680],[-5780,-710],[-5010,-890],[-3950,-2130],[-2970,-1240],
+  [-2220,160],[-1510,-195],[-900,0],
+  [1150,0],[1650,560],[2140,225],[2930,1110],[3600,2050],
+  [4390,1390],[5120,1830],[5940,3010],[7300,2470],
+];
+
+function meanderOffset(y) {
+  if(y>=VILLAGE_WORLD.top&&y<=VILLAGE_WORLD.bottom)return 0;
+  const end=riverReaches.length-1;
+  if(y<=riverReaches[0][0])return riverReaches[0][1];
+  if(y>=riverReaches[end][0])return riverReaches[end][1];
+  const i=riverReaches.findIndex(point=>point[0]>y)-1;
+  const [ay,ax]=riverReaches[i],[by,bx]=riverReaches[i+1];
+  const tangent=index=>{
+    const [cy]=riverReaches[index];
+    if(index===0||index===end||cy===VILLAGE_WORLD.top||cy===VILLAGE_WORLD.bottom)return 0;
+    const a=riverReaches[index-1],b=riverReaches[index+1];
+    return (b[1]-a[1])/(b[0]-a[0]);
+  };
+  const span=by-ay,t=(y-ay)/span;
+  return ax+(bx-ax)*t*t*(3-2*t)+span*t*(1-t)*((1-t)*tangent(i)-t*tangent(i+1));
+}
+
+export function villageRiverSection(y) {
+  const distance=Math.max(0,VILLAGE_WORLD.top-y,y-VILLAGE_WORLD.bottom);
+  const floodplain=Math.min(1,distance/1600);
+  const left=840+Math.sin(y/105)*21+Math.cos(y/57)*8+meanderOffset(y);
+  const width=96+Math.sin(y/80)*8+floodplain*(26+23*Math.sin(y/530)+15*Math.cos(y/260));
+  return {left,right:left+width};
+}
+
 export function villageRiverBanks(top=0,bottom=640) {
   const left=[],right=[];
   for(let y=Math.floor((top-20)/20)*20;y<=Math.ceil((bottom+20)/20)*20;y+=20){
-    const x=840+Math.sin(y/105)*21+Math.cos(y/57)*8;
-    left.push([x,y]); right.unshift([x+96+Math.sin(y/80)*8,y]);
+    const section=villageRiverSection(y);
+    left.push([section.left,y]); right.push([section.right,y]);
   }
-  return {left,right};
+  return {left,right:right.reverse()};
 }
 
 export function villageRiverWater(top=0,bottom=640,place={x:0,y:0},step=4) {
@@ -195,8 +229,8 @@ export function villageSurroundingsScenery(bounds=VILLAGE_WORLD) {
     for(let gx=Math.floor((bounds.left-64)/46);gx<=Math.ceil((bounds.right+64)/46);gx++){
       const seed=villageCellSeed(gx,gy,59137),rng=random(seed);
       const x=gx*46+Math.floor(rng()*28),y=gy*54+Math.floor(rng()*32),chance=rng();
-      const bank=840+Math.sin(y/105)*21+Math.cos(y/57)*8;
-      if(x>bank-20&&x<bank+119)continue;
+      const channel=villageRiverSection(y);
+      if(x>channel.left-20&&x<channel.right+20)continue;
       if(x>-470&&x<1490&&y>365&&y<470)continue;
       if(x>265&&x<350&&y>-130&&y<100)continue;
       if(x>280&&x<535&&y>-125&&y<-40)continue;

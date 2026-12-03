@@ -1,7 +1,7 @@
 import {questText} from './i18n-quests.js';
 import {getLocale, onLocaleChange} from './i18n.js';
 import {adventureRegionsFor,adventureProgress} from './adventure-world.js';
-import {characterIcon} from './character-appearance.js';
+import {characterIcon,characterPortrait} from './character-appearance.js';
 
 const node=(tag,value,className)=>{const element=document.createElement(tag);if(value!==undefined)element.textContent=value;if(className)element.className=className;return element;};
 const activeStatuses=['starting','running','stopping','paused'];
@@ -121,9 +121,9 @@ export function initAdventure({api,demo=false,getState,getChats,getModel,onState
  function renderRoster(region){
   const chats=getChats().slice(0,region.roles.length),key=JSON.stringify([region.id,chats.map(chat=>[chat.id,chat.characterName,chat.title])]);if(key===rosterKey)return;rosterKey=key;
   roster.replaceChildren();preparationLabel.textContent=questText('仲間{count}人と進め方を見る',{count:region.roles.length});
-  guideAvatar.replaceChildren(characterIcon(region.roles[0],'adventure-guide-character'));guideName.textContent=chats.length?(region.roles.length===1?(chats[0].characterName||chats[0].title):region.roles.length+questText('人の仲間')):questText('仲間を追加');worldScene.dataset.region=region.id;
+  guideAvatar.replaceChildren(chats[0] ? characterPortrait(chats[0].id,'adventure-guide-character') : characterIcon(region.roles[0],'adventure-guide-character'));guideName.textContent=chats.length?(region.roles.length===1?(chats[0].characterName||chats[0].title):region.roles.length+questText('人の仲間')):questText('仲間を追加');worldScene.dataset.region=region.id;
   const members=node('ol');
-  region.roles.forEach((role,index)=>{const chat=chats[index],row=node('li');row.append(characterIcon(role,'adventure-companion'));const copy=node('span');copy.append(node('strong',chat?.characterName||chat?.title||questText('仲間を追加')),node('small',role));row.append(copy);members.append(row);});roster.append(members);
+  region.roles.forEach((role,index)=>{const chat=chats[index],row=node('li');row.append(chat ? characterPortrait(chat.id,'adventure-companion') : characterIcon(role,'adventure-companion'));const copy=node('span');copy.append(node('strong',chat?.characterName||chat?.title||questText('仲間を追加')),node('small',role));row.append(copy);members.append(row);});roster.append(members);
  }
  function renderJournal(value){
   const entries=value.journal||[],key=JSON.stringify(entries);journalHeading.textContent=questText('冒険の書 · {count}件の成果',{count:entries.length});

@@ -32,10 +32,11 @@
   z-index: -1;
   inset: 0;
   pointer-events: none;
+  image-rendering: pixelated;
   background:
     linear-gradient(0deg, rgb(10 17 16 / 80%), transparent 24%, transparent 82%, rgb(13 23 22 / 33%)),
     linear-gradient(90deg, #11211ff5 0%, #142321e8 25%, #162522a8 45%, #17251c20 68%, #16211e12 100%),
-    #263830 url("/assets/adventure-landscape.png") 64% 49% / cover no-repeat;
+    #263830 url("/assets/arrival-landscape.png") 64% 49% / cover no-repeat;
 }
 #connect-screen .entry-bar,
 #connect-screen .entry-footer {
@@ -168,7 +169,7 @@
   letter-spacing: 0;
   text-transform: none;
 }
-#connect-screen #start-connect {
+#connect-screen #open-offline {
   display: inline-flex;
   width: auto;
   min-width: 165px;
@@ -184,8 +185,8 @@
   color: #222923;
   font: 650 15px/1.4 var(--entry-font);
 }
-#connect-screen #start-connect:enabled:hover { background: #f4dbac; }
-#connect-screen #start-connect:disabled { background: #bda779; color: #30352d; border-color: #c8b78c; opacity: 1; }
+#connect-screen #open-offline:enabled:hover { background: #f4dbac; }
+#connect-screen #open-offline:disabled { background: #bda779; color: #30352d; border-color: #c8b78c; opacity: 1; }
 #connect-screen .entry-arrow { margin-left: auto; padding-left: 12px; font-size: 20px; line-height: 1; }
 #connect-screen #connect-spinner { color: currentColor; border-color: rgb(34 41 35 / 23%); border-top-color: currentColor; }
 #connect-screen button.entry-offline,
@@ -276,13 +277,13 @@ body.electron-app[data-platform="darwin"] #connect-screen .entry-bar { padding-l
   #connect-screen .entry-landscape {
     background:
       linear-gradient(0deg, #10201ffa 0%, #12221fe8 23%, #17251fb0 46%, #17251c12 73%, #11201f40 100%),
-      #263830 url("/assets/adventure-landscape.png") 59% 36% / cover no-repeat;
+      #263830 url("/assets/arrival-landscape.png") 59% 36% / cover no-repeat;
   }
   #connect-screen .entry-content { align-self: end; padding-block: 84px 26px; }
   #connect-screen .entry-intro h1 { font-size: clamp(52px, 12vw, 74px); margin-bottom: 12px; }
   #connect-screen .entry-intro p { font-size: 14px; }
   #connect-screen .entry-actions { margin-top: 20px; gap: 8px 18px; }
-  #connect-screen #start-connect { min-width: 134px; }
+  #connect-screen #open-offline { min-width: 134px; }
   #connect-screen .entry-footer { flex-wrap: wrap; gap: 0 14px; }
   #connect-screen .entry-tools { gap: 0 17px; }
   #connect-screen .entry-edition { font-size: 10px; }
@@ -297,5 +298,5 @@ body.electron-app[data-platform="darwin"] #connect-screen .entry-bar { padding-l
 @media (forced-colors: active) {
   #connect-screen .entry-landscape { display: none; }
   #connect-screen .entry-language-control,
-  #connect-screen #start-connect { border: 1px solid ButtonText; }
+  #connect-screen #open-offline { border: 1px solid ButtonText; }
 }

@@ -45,6 +45,7 @@ async function run(h, input = request) {
 test('encounter residents actually receive the previous reply and explicitly agree on the exact assigned task', async () => {
   const h = harness();
   await h.runner.load();
+  await h.runner.configure(true);
   const record = await run(h);
   assert.deepEqual(h.calls.map(c => [c.conversationId, c.phase]), [['gardener', 'opening'], ['maker', 'reply'], ['gardener', 'decision']]);
   assert.ok(h.calls.every(c => c.model === 'test-model' && c.locale === 'en' && c.encounterId === record.id));
@@ -61,7 +62,8 @@ test('encounter residents actually receive the previous reply and explicitly agr
 test('turning off encounters before the first contact persists across restart', async () => {
   const first = harness();
   await first.runner.load();
-  assert.equal(first.runner.public().enabled, true);
+  assert.equal(first.runner.public().enabled, false);
+  await first.runner.configure(true);
   await first.runner.configure(false);
   const restarted = harness({saved: first.saved()});
   await restarted.runner.load();

@@ -1,4 +1,5 @@
 #resident-conversation{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;min-height:30px;margin:0;padding:0;border-bottom:1px solid #ffffff10;color:#c4d1c9}
+.resident-speaker-portrait{width:32px;height:32px;flex:none}
 #resident-conversation[hidden]{display:none}
 #resident-conversation h2{font:600 14px/1.4 var(--font-ui);margin:0 0 4px}
 #resident-conversation p{font:12px/1.5 var(--font-ui);margin:4px 0}

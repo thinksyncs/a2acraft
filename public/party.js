@@ -3,7 +3,7 @@ import {getLocale, onLocaleChange} from './i18n.js';
 import {PartyRunner,partyStatusLabels,partyStepLabels} from './party-runner.js';
 import {equipmentIcon} from './equipment.js';
 import {equipmentSlots} from './equipment-catalog.js';
-import {characterAppearance,characterIcon} from './character-appearance.js';
+import {characterAppearance,characterPortrait} from './character-appearance.js';
 const active=quest=>['running','stopping'].includes(quest?.status);
 const text=(tag,value,className)=>{const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;return node;};
 export function initParty({api,demo,storeKey,getChats,getState,getModel,canConnect,onState,onChat,onSelect,onDemoTurn,onPersistQuest=async()=>{}}){
@@ -48,7 +48,7 @@ export function initParty({api,demo,storeKey,getChats,getState,getModel,canConne
       const actor=text('button','','party-scene-actor');actor.type='button';actor.dataset.partyActor=chat.id;actor.dataset.appearance=characterAppearance(member.role).id;actor.dataset.status=step?.status||'ready';actor.classList.toggle('is-leader',leader);
       actor.setAttribute('aria-label',name+' · '+role+' · '+(showingProgress?questText('会話を開く'):questText('役割を変更')));actor.title=chat.title;
       actor.onclick=()=>showingProgress?onSelect(chat.id):openEditor(chat.id);
-      const portrait=text('span','','party-scene-portrait');portrait.setAttribute('aria-hidden','true');
+      const portrait=characterPortrait(chat.id,'party-scene-portrait');
       const position=text('span',leader?'★':String(index+1),'party-scene-position');position.setAttribute('aria-hidden','true');
       actor.append(portrait,position,text('strong',name,'party-scene-person'),text('span',role,'party-scene-role'));
       if(step&&step.status!=='pending')actor.append(text('span',partyStepLabels[step.status]||step.status,'party-scene-state'));
@@ -64,7 +64,7 @@ export function initParty({api,demo,storeKey,getChats,getState,getModel,canConne
     }
     const row=text('div','','party-member');row.dataset.memberId=chat.id;
     const top=text('div','','party-member-top'),avatar=text('span','','party-avatar'),title=text('strong',chat.title,'party-member-title'),open=text('button',questText('会話を見る'),'text-btn');open.type='button';open.onclick=()=>{$('#party-edit-dialog')?.close();onSelect(chat.id);};
-    avatar.append(characterIcon(''));top.append(avatar,title,open);
+    top.append(avatar,title,open);
     const gear=text('div','','party-member-gear'),controls=text('div','','party-member-controls');
     const chosenLabel=document.createElement('label'),chosen=document.createElement('input');chosen.type='checkbox';chosen.dataset.partyMember=chat.id;chosenLabel.append(chosen,document.createTextNode(questText('仲間にする')));
     const leaderLabel=document.createElement('label'),leader=document.createElement('input');leader.type='radio';leader.name='party-leader';leader.value=chat.id;leader.dataset.partyLeader=chat.id;leaderLabel.append(leader,document.createTextNode(questText('リーダー')));
@@ -89,7 +89,7 @@ export function initParty({api,demo,storeKey,getChats,getState,getModel,canConne
     for(const slot of equipmentSlots)if(chat.equipment?.[slot])ui.gear.append(equipmentIcon(chat.equipment[slot]));
     if(!ui.gear.children.length)ui.gear.append(document.createTextNode(questText('装備なし')));
     ui.avatar.dataset.appearance=appearance.id;ui.avatar.setAttribute('role','img');ui.avatar.setAttribute('aria-label',questText(appearance.label));
-    ui.avatar.replaceChildren(characterIcon(member?.role));if(chat.equipment?.weapon)ui.avatar.append(equipmentIcon(chat.equipment.weapon,'equipment-icon party-held'));
+    ui.avatar.replaceChildren(characterPortrait(chat.id,'equipment-icon'));if(chat.equipment?.weapon)ui.avatar.append(equipmentIcon(chat.equipment.weapon,'equipment-icon party-held'));
   }
   function render(){
     syncDraft();const value=current(),quest=value.quest,unfinished=active(quest)||quest?.status==='paused';

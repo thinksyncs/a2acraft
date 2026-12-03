@@ -2,17 +2,15 @@
 
 [English](mac-first-start.en.md)
 
-[A2ACraft の公式リリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.27-tauri)で配布している Mac 用 ZIP は **Tauri 版 0.4.27** です。地図と会話の操作は Electron 版と共通です。保存先は版ごとに異なり、過去の会話や下書きを引き継ぐため、保存フォルダの名前には旧名の `chatui` や `chat-ui` が残っています。
+[A2ACraft の公式リリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.26-tauri)で配布している Mac 用 ZIP は **Tauri 版 0.4.26** です。地図と会話の操作は Electron 版と共通です。保存先は版ごとに異なり、過去の会話や下書きを引き継ぐため、保存フォルダの名前には旧名の `chatui` や `chat-ui` が残っています。
 
 0.4.25以降は、初回のConnect画面か「設定 → 言語」で **English** と **日本語** を選べます。選択は次回の起動にも引き継がれます。会話や下書き、取り込んだ履歴は元の言語で表示します。
 
 ## アプリを入れる
 
-1. Appleメニューの「このMacについて」で、お使いのMacを確認します。このMac版はApple Mシリーズの `arm64` が対象です。Intel Macは文書取り込み用部品が未対応のため、配布対象に含めません。
-2. リリースに添付されている `A2ACraft-0.4.27-Tauri-mac-arm64.zip` をダウンロードします。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
+1. Appleメニューの「このMacについて」で、お使いのMacを確認します。今回の確認版はApple Mシリーズの `arm64` が対象です。Intel Macは文書取り込み用部品が未対応のため、配布対象に含めません。
+2. [公証済みのTauri版0.4.26（ZIP）](https://github.com/thinksyncs/a2acraft/releases/download/v0.4.26-tauri/A2ACraft-0.4.26-Tauri-mac-arm64-notarized.zip)をダウンロードします。ZIPのSHA-256と対応するmacOSのバージョンは[READMEの「Macで試す」](../README.ja.md#macで試す)で確認できます。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
 3. コピーしたアプリを開きます。利用する側でNode.jsやHomebrewを用意する必要はありません。
-
-Mac版の通常配布にはDeveloper ID署名とAppleの公証が必要です。macOSが検証エラーを表示した場合は、ZIPのSHA-256をリリース情報の値と照合し、[Appleの案内](https://support.apple.com/ja-jp/102445)を確認してください。
 
 ## 画面の読み取りを支援する
 
@@ -38,7 +36,7 @@ Mac上部の「表示 → 画面の読み取りに対応」で読み上げやキ
 
 ### サンプルの歩行と会話を録画する
 
-公開ZIPには「村の散策と会話を録画.command」も入っています。録画する場合はFinderでこのファイルを開きます。アプリがサンプル専用の新しい村を開き、村人まで歩いて地図上で質問を送り、仲間の立ち話を待ちます。撮影中は村のウィンドウを表示しておいてください。
+公証済みアプリを「アプリケーション」に入れた状態で、[0.4.26の元のZIP](https://github.com/thinksyncs/a2acraft/releases/download/v0.4.26-tauri/A2ACraft-0.4.26-Tauri-mac-arm64.zip)を展開します。`村の散策と会話を録画.command` だけを新しい空のフォルダにコピーし、Finderでそのコピーを開きます。録画には「アプリケーション」にある公証済みアプリが使われます。アプリがサンプル専用の新しい村を開き、村人まで歩いて地図上で質問を送り、仲間の立ち話を待ちます。撮影中は村のウィンドウを表示しておいてください。
 
 完了するとターミナルに再生用ファイルの場所が表示されます。「村の散策と会話.html」を開くと、歩行・チャット・立ち話の各場面を選べます。起動時にエラーが出た場合は、同じ録画先の `startup.txt` でMacが起動を受け付けたか確認できます。アプリ内の撮影結果は `sample/recording/result.json` に残ります。
 

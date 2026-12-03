@@ -1,6 +1,6 @@
 import {worldText, worldBinding, setWorldLabel, getLocale} from './i18n-world.js';
 import {equipmentIcon,equipmentPresentation} from './equipment.js';
-import {characterAppearance,characterIcon} from './character-appearance.js';
+import {characterAppearance,characterIcon,characterPortrait} from './character-appearance.js';
 import {createPartyTrail} from './town-walk.js';
 import {boardRoleState,townQuestActivity,townQuestStopReason} from './board-gathering.js';
 import {createTownActivity,activityFormation,roleWorkplace,TOWN_WORKSITES} from './town-activity.js';
@@ -234,7 +234,7 @@ export function initTown({api,demo=false,getModel=()=>({}),getState,getChats,get
   function updateDialog(){
     const party=displayedParty(),chat=character(),member=party?.members?.find(member=>member.conversationId===selectedCharacter);
     if(!chat||!member){if(dialog.open)dialog.close();return;}
-    dialogName.textContent=characterAppearance(member.role).label+(chat.id===party?.leaderId?worldText(' · リーダー'):'');dialogChat.textContent=chat.title;
+    dialogName.replaceChildren(characterPortrait(chat.id,'town-dialog-portrait'),document.createTextNode(chat.characterName||chat.title));dialogChat.textContent=chat.title;
     dialogRole.textContent=(member.role||worldText('役割未設定'))+' · '+characterAppearance(member.role).label+(chat.id===party?.leaderId?worldText(' · リーダー'):'');
     const scene=activity.scene,quest=getState().party?.quest,step=(scene?.steps||quest?.steps||[]).find(item=>item.conversationId===selectedCharacter);
     let status=step?({pending:worldText('順番待ち'),running:step.kind==='summary'?worldText('仲間の成果をまとめています'):worldText('担当の作業を進めています'),completed:worldText('担当の作業が完了しました'),blocked:worldText('開始できません'),failed:worldText('処理に失敗しました'),interrupted:worldText('結果の確認が必要です')})[step.status]||worldText('待機中'):worldText('待機中');
@@ -270,7 +270,7 @@ export function initTown({api,demo=false,getModel=()=>({}),getState,getChats,get
     wagonMembers.replaceChildren(...reserve.map(member=>{
       const chat=chats.find(chat=>chat.id===member.conversationId),button=text('button','','town-wagon-member');button.type='button';button.dataset.conversationId=member.conversationId;button.disabled=!chat;
       const copy=text('span','','town-wagon-member-copy');copy.append(text('strong',chat?.title||worldText('会話不明')),text('small',(member.role||worldText('役割未設定'))+' · '+characterAppearance(member.role).label));
-      button.append(characterIcon(member.role,'town-wagon-member-icon'),copy);button.onclick=()=>openCharacter(member.conversationId);return button;
+      button.append(characterPortrait(member.conversationId,'town-wagon-member-icon'),copy);button.onclick=()=>openCharacter(member.conversationId);return button;
     }));
     if(!reserve.length&&wagonDialog.open)wagonDialog.close();
     else if(focused)([...wagonMembers.children].find(button=>button.dataset.conversationId===focused&&!button.disabled)||wagonMembers.querySelector('button:not(:disabled)')||wagonClose).focus({preventScroll:true});
@@ -433,7 +433,7 @@ export function initTown({api,demo=false,getModel=()=>({}),getState,getChats,get
       const actor=text('button','','town-actor');actor.type='button';actor.dataset.conversationId=member.conversationId;
       actor.setAttribute('aria-label',worldText("{title} · {role}のチャットと装備", {title:chat?.title||worldText('冒険者'),role:member.role||appearance.label}));actor.setAttribute('aria-haspopup','dialog');actor.disabled=!chat;
       actor.addEventListener('pointerdown',event=>event.stopPropagation());actor.onclick=event=>{event.stopPropagation();openCharacter(member.conversationId);};
-      const stage=text('span','','town-member-stage');stage.append(characterIcon(member.role,'town-character'));
+      const stage=text('span','','town-member-stage');stage.append(characterIcon(member.role,'town-character',member.conversationId));
       const prop=workIcon('scroll','town-work-prop');prop.style.display='none';stage.append(prop);
       if(leader)stage.append(equipmentIcon('crown','town-member-crown'));
       if(chat?.equipment?.weapon)stage.append(equipmentIcon(chat.equipment.weapon,'town-held-weapon'));

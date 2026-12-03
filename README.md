@@ -16,14 +16,16 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 Starting with 0.4.25, choose **English** or **日本語** on the Connect screen or under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.
 
-[Download the Tauri 0.4.27 ZIP for Apple Silicon](https://github.com/thinksyncs/a2acraft/releases/download/v0.4.27-tauri/A2ACraft-0.4.27-Tauri-mac-arm64.zip) · [Release notes and SHA-256](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.27-tauri)
+[Download Tauri 0.4.26 for Apple Silicon (notarized ZIP)](https://github.com/thinksyncs/a2acraft/releases/download/v0.4.26-tauri/A2ACraft-0.4.26-Tauri-mac-arm64-notarized.zip) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.26-tauri)
 
 The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled document and voice components require macOS 14 or later. Codex and the Node runtime are included.
 
-1. Double-click the ZIP in Finder. From the extracted folder, drag `A2ACraft.app` to **Applications**.
-2. Open **A2ACraft** from Applications. Compare the ZIP’s SHA-256 with the release notes. If macOS reports a verification problem, see [Apple’s guidance on opening apps](https://support.apple.com/en-us/102445).
+1. Double-click the ZIP in Finder, then drag `A2ACraft.app` to **Applications**.
+2. Open **A2ACraft** from Applications. The app in this ZIP is signed with Developer ID and notarized by Apple.
 3. Choose **Connect**, sign in to ChatGPT when prompted, then return to A2ACraft. Open a chat and send a message to see the Codex reply.
 4. To try file creation, start a new chat, open **＋**, and choose **Work scope → Work (dedicated folder)**. Ask Codex to create `hello.txt` containing `Hello from A2ACraft` and give you its path. Open that file in Finder and check the text.
+
+SHA-256 of the notarized ZIP: `fb4efd380d9454180bfae95383a986451d54a55c1daa03c0245741a109887858`
 
 ## The idea
 
@@ -43,13 +45,13 @@ A2ACraft is an MVP in development. The prototype lets you explore a town, talk t
 
 This screenshot shows the frontend with fictional sample data. The repository also contains the A2ACraft Mac application source.
 
-### Mac app
+### Mac preview
 
-The Apple Silicon app bundles Codex 0.169.0 and provides an independent ChatGPT sign-in. You can open saved conversations without connecting, retain drafts and map position across restarts, and choose read-only conversation or work in a dedicated chat folder. External tools and inherited shell startup are disabled in the dedicated Codex configuration.
+The Apple Silicon preview bundles Codex 0.169.0 and provides an independent ChatGPT sign-in. You can open saved conversations without connecting, retain drafts and map position across restarts, and choose read-only conversation or work in a dedicated chat folder. External tools and inherited shell startup are disabled in the dedicated Codex configuration.
 
 Imported Codex conversations can be opened and prepared for continuation. Connection settings include a separate readiness check that starts no model turn and verifies the effective conversation and file-work permissions.
 
-On Apple Silicon, a tester launched the packaged Tauri 0.4.23 app, sent a message, and saw a live Codex reply in the chat window. File work was outside that test. For the Electron edition, native history import and ChatGPT reconnection were verified. See the [Electron verification status](docs/preview-status.md).
+This preview is for testers. On Apple Silicon, a tester launched the packaged Tauri 0.4.23 app, sent a message, and saw a live Codex reply in the chat window. File work was outside that test. For the Electron edition, native history import and ChatGPT reconnection were verified. See the [Electron verification status](docs/preview-status.md).
 
 In Tauri 0.4.24, ⌘R saves drafts before reloading. The Window menu can recover or diagnose a window, and the app offers to restart when its backend stops unexpectedly.
 
@@ -70,7 +72,7 @@ On an Apple Silicon Mac with Node.js 22 or later, run `npm run tauri:build` for 
 
 - [Build the Rust/Tauri app](docs/tauri.md)
 - [Build the Electron app](docs/electron.md)
-- [First start and verification](docs/mac-first-start.en.md)
+- [First start and verification](docs/mac-first-start.md)
 - [Third-party notices](NOTICE.md)
 
 ## Help shape the first quest

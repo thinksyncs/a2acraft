@@ -5,6 +5,7 @@ import {mkdtemp,writeFile,readFile,copyFile,chmod,rename,rm,realpath} from 'node
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {EncounterRunner} from '../encounter-runner.mjs';
 import {ContextBoard} from '../context-board.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -38,7 +39,7 @@ test('Village contact carries one resident’s words to the other and completes 
   REPLY:JSON.stringify({message:'I can draft a chart using that observation.', task:proposal}),
   DECISION:JSON.stringify({message:'Yes, please draft the chart.', accept:true}),
  }});
- assert.equal((await f.post('connect')).status, 200);
+ assert.equal((await f.post('connect',{allowCloud:true})).status, 200);
  const makeResident = async (title, observation) => {
   const response = await f.post('conversations', {title});
   assert.equal(response.status, 200);
@@ -53,7 +54,10 @@ test('Village contact carries one resident’s words to the other and completes 
  const planner = await makeResident('Watering plans', planNote);
  const baseline = (await f.log()).filter(call => call.method === 'turn/start').length;
  const contact = {conversationIds:[gardener,planner], model:'fixture-model', locale:'en'};
- assert.equal((await f.post('encounters/state')).body.enabled, true);
+ assert.equal((await f.post('encounters/state')).body.enabled, false);
+ assert.deepEqual((await f.post('encounters/contact',contact)).body.encounters, []);
+ assert.equal((await f.log()).filter(call=>call.method==='turn/start').length, baseline);
+ assert.equal((await f.post('encounters/settings',{enabled:true})).body.enabled, true);
  const started = await f.post('encounters/contact', contact);
  assert.ok(started.status < 300, JSON.stringify(started.body));
  const finished = await f.until(state => state.todos.items.some(item => item.status === 'done' && item.title === taskTitle));
@@ -101,7 +105,7 @@ test('Village contact carries one resident’s words to the other and completes 
 
 test('Selected workspace is shared by CLI and conversation scopes while history stays in app data',async t=>{
  const f=await fixture(t,{localWork:true},false,true),workspace=path.join(await realpath(f.dir),'selected','workspace');
- assert.equal((await f.post('connect')).status,200);
+ assert.equal((await f.post('connect',{allowCloud:true})).status,200);
  const c=(await f.post('conversations',{title:'Selected task folder'})).body;
  assert.equal((await f.post('conversation-mode',{id:c.id,mode:'work'})).status,200);
  assert.equal((await f.post('send',{id:c.id,text:'Fixture only',model:'fixture-model'})).status,200);
@@ -117,19 +121,19 @@ test('Selected workspace is shared by CLI and conversation scopes while history 
 
 test('Connect: missing executable and initialize failure retain reasons and allow retry',async t=>{
  const f=await fixture(t,{},true);
- const missing=await f.post('connect');assert.equal(missing.status,400);assert.match(missing.body.error,/CLIが見つかりません/);
+ const missing=await f.post('connect',{allowCloud:true});assert.equal(missing.status,400);assert.match(missing.body.error,/CLIが見つかりません/);
  await new Promise(r=>setTimeout(r,50));assert.equal((await f.state()).error,missing.body.error);
  await copyFile(path.join(root,'test/fake-codex.mjs'),f.cli);await chmod(f.cli,0o755);
  await f.update({initializeError:'Fixture initialization failed'});
- const failed=await f.post('connect');assert.equal(failed.status,400);assert.equal(failed.body.error,'Fixture initialization failed');
+ const failed=await f.post('connect',{allowCloud:true});assert.equal(failed.status,400);assert.equal(failed.body.error,'Fixture initialization failed');
  assert.equal((await f.state()).connected,false);
  await f.update({initializeError:null});
- const retried=await f.post('connect');assert.equal(retried.status,200);assert.equal(retried.body.account.type,'chatgpt');assert.equal(retried.body.error,null);
+ const retried=await f.post('connect',{allowCloud:true});assert.equal(retried.status,200);assert.equal(retried.body.account.type,'chatgpt');assert.equal(retried.body.error,null);
 });
 
 test('Connect: login failure, cancellation, completion, disconnect and read-only resume',async t=>{
  const f=await fixture(t,{loggedIn:false});
- assert.equal((await f.post('connect')).body.account,null);
+ assert.equal((await f.post('connect',{allowCloud:true})).body.account,null);
  const first=(await f.post('login')).body;
  await f.update({completion:{loginId:first.loginId,success:false,error:'Fixture consent denied'}});
  const failed=await f.until(s=>s.error==='Fixture consent denied');assert.equal(failed.login,null);assert.equal(failed.policy.ok,false);
@@ -142,28 +146,28 @@ test('Connect: login failure, cancellation, completion, disconnect and read-only
  assert.equal((await f.post('send',{id:c.id,text:'Fixture only',model:'fixture-model'})).status,200);
  await f.post('stop',{id:c.id});await f.until(s=>s.conversations[0].status==='cancelled');
  await f.update({disconnect:true});await f.until(s=>!s.connected);
- await f.update({disconnect:false,loggedIn:true});assert.equal((await f.post('connect')).status,200);
+ await f.update({disconnect:false,loggedIn:true});assert.equal((await f.post('connect',{allowCloud:true})).status,200);
  assert.equal((await f.state()).conversations[0].id,c.id);
  assert.equal((await f.post('send',{id:c.id,text:'Resume fixture',model:'fixture-model'})).status,200);
  const calls=await f.log();assert(calls.some(m=>m.method==='thread/resume'));assert.equal(calls.filter(m=>m.args).length,2);
 });
 
 test('Connect: account read failure clears stale authentication; quota failure blocks sending',async t=>{
- const f=await fixture(t);assert.equal((await f.post('connect')).body.account.type,'chatgpt');
- await f.update({accountError:'Fixture auth read failed'});assert.equal((await f.post('connect')).status,400);
+ const f=await fixture(t);assert.equal((await f.post('connect',{allowCloud:true})).body.account.type,'chatgpt');
+ await f.update({accountError:'Fixture auth read failed'});assert.equal((await f.post('connect',{allowCloud:true})).status,400);
  const failed=await f.state();assert.equal(failed.account,null);assert.equal(failed.error,'Fixture auth read failed');assert.equal(failed.policy.ok,false);
  await f.update({accountError:null,quotaError:'Fixture quota unavailable'});
- const retried=await f.post('connect');assert.equal(retried.status,200);assert.equal(retried.body.account.type,'chatgpt');assert.equal(retried.body.policy.ok,false);assert.equal(retried.body.error,'Fixture quota unavailable');
+ const retried=await f.post('connect',{allowCloud:true});assert.equal(retried.status,200);assert.equal(retried.body.account.type,'chatgpt');assert.equal(retried.body.policy.ok,false);assert.equal(retried.body.error,'Fixture quota unavailable');
 });
 
 test('Connect: an initial account update cannot return a stale logged-out response',async t=>{
- const f=await fixture(t,{accountUpdateOnRead:true});const connected=await f.post('connect');
+ const f=await fixture(t,{accountUpdateOnRead:true});const connected=await f.post('connect',{allowCloud:true});
  assert.equal(connected.status,200);assert.equal(connected.body.account?.type,'chatgpt');assert.equal(connected.body.policy.ok,true);assert.equal(connected.body.models.length,1);
  assert.equal((await f.log()).filter(call=>call.method==='account/login/start').length,0);
 });
 
 test('Local work: explicit scope persists and is bounded, then resuming downgrades to read-only',async t=>{
- const f=await fixture(t,{localWork:true});await f.post('connect');
+ const f=await fixture(t,{localWork:true});await f.post('connect',{allowCloud:true});
  const c=(await f.post('conversations',{title:'Local task'})).body;
  const postSend=text=>f.post('send',{id:c.id,text,model:'fixture-model'});
  const stop=async()=>{await f.post('stop',{id:c.id});await f.until(s=>s.conversations.find(chat=>chat.id===c.id)?.status==='cancelled');};
@@ -192,7 +196,7 @@ test('Local work: explicit scope persists and is bounded, then resuming downgrad
 test('Equipment: available skills, isolated loadouts, validated IDs and read-only invocation',async t=>{
  const f=await fixture(t);
  assert.equal((await f.post('skills')).status,400);
- await f.post('connect');
+ await f.post('connect',{allowCloud:true});
  const stock=await f.post('skills');assert.equal(stock.status,200);assert.equal(stock.body.skills.length,4);
  assert(stock.body.skills.every(skill=>!('path' in skill)));assert(!stock.body.skills.some(skill=>skill.name==='disabled-skill'));
  const skill=name=>stock.body.skills.find(skill=>skill.name===name);
@@ -222,7 +226,7 @@ test('Equipment: available skills, isolated loadouts, validated IDs and read-onl
 });
 
 test('Equipment: projectile is armed explicitly, survives failure, and is spent once',async t=>{
- const f=await fixture(t);await f.post('connect');const stock=(await f.post('skills')).body.skills,mail=stock.find(s=>s.name==='shared-gmail-workflow');
+ const f=await fixture(t);await f.post('connect',{allowCloud:true});const stock=(await f.post('skills')).body.skills,mail=stock.find(s=>s.name==='shared-gmail-workflow');
  assert.equal(mail.icon,'bow');assert.equal(mail.singleUse,true);
  const c=(await f.post('conversations')).body;
  await f.post('equipment',{id:c.id,slot:'weapon',skillId:mail.id});
@@ -241,7 +245,7 @@ test('Equipment: projectile is armed explicitly, survives failure, and is spent 
 });
 
 test('Equipment: missing or disabled skills block a turn without dropping the loadout',async t=>{
- const f=await fixture(t);await f.post('connect');const skill=(await f.post('skills')).body.skills[0],c=(await f.post('conversations')).body;
+ const f=await fixture(t);await f.post('connect',{allowCloud:true});const skill=(await f.post('skills')).body.skills[0],c=(await f.post('conversations')).body;
  await f.post('equipment',{id:c.id,slot:skill.slot,skillId:skill.id});
  await f.update({skills:[]});const rejected=await f.post('send',{id:c.id,text:'Unavailable skill',model:'fixture-model'});
  assert.equal(rejected.status,400);assert.match(rejected.body.error,/無効/);assert.equal((await f.state()).conversations[0].equipment.weapon.id,skill.id);
@@ -251,7 +255,7 @@ test('Equipment: missing or disabled skills block a turn without dropping the lo
 });
 
 test('Context transfer: persistent board, failed send retry, next turn and steer attachment',async t=>{
- const f=await fixture(t);await f.post('connect');
+ const f=await fixture(t);await f.post('connect',{allowCloud:true});
  const source=(await f.post('conversations',{title:'Source'})).body,target=(await f.post('conversations',{title:'Target'})).body;
  assert.equal((await f.post('context/transfer',{sourceId:source.id,targetId:target.id})).status,400);
  await f.post('send',{id:source.id,text:'Source context: preserve read-only mode',model:'fixture-model'});
@@ -283,7 +287,7 @@ test('Context transfer: persistent board, failed send retry, next turn and steer
 
 test('managed policy mismatches stop ordinary chat before a model turn or binding is saved',async t=>{
  for(const effectiveSandbox of [null,{type:'workspaceWrite',writableRoots:[]},{type:'dangerFullAccess'},{type:'externalSandbox'}])await t.test(effectiveSandbox?.type||'missing',async t=>{
-  const f=await fixture(t,{effectiveSandbox});await f.post('connect');
+  const f=await fixture(t,{effectiveSandbox});await f.post('connect',{allowCloud:true});
   const c=(await f.post('conversations',{title:'Permission mismatch'})).body;
   const response=await f.post('send',{id:c.id,text:'Must not reach model',model:'fixture-model'});
   assert.equal(response.status,400);assert.match(response.body.error,/読み取り専用/);
@@ -294,7 +298,7 @@ test('managed policy mismatches stop ordinary chat before a model turn or bindin
 
 test('work mode rejects effective read-only and broader managed write roots before a turn',async t=>{
  for(const effectiveSandbox of [{type:'readOnly',networkAccess:false},{type:'workspaceWrite',writableRoots:['/task/outside']}])await t.test(effectiveSandbox.type,async t=>{
-  const f=await fixture(t,{localWork:true,effectiveSandbox});await f.post('connect');
+  const f=await fixture(t,{localWork:true,effectiveSandbox});await f.post('connect',{allowCloud:true});
   const c=(await f.post('conversations',{title:'Bounded work'})).body;
   await f.post('conversation-mode',{id:c.id,mode:'work'});
   const response=await f.post('send',{id:c.id,text:'Must not reach model',model:'fixture-model'});
@@ -304,7 +308,7 @@ test('work mode rejects effective read-only and broader managed write roots befo
 });
 
 test('failed scope negotiation cannot reuse an earlier read-only cache',async t=>{
- const f=await fixture(t,{localWork:true});await f.post('connect');
+ const f=await fixture(t,{localWork:true});await f.post('connect',{allowCloud:true});
  const c=(await f.post('conversations',{title:'Scope cache'})).body;
  const send=()=>f.post('send',{id:c.id,text:'Fixture scope check',model:'fixture-model'});
  assert.equal((await send()).status,200);await f.post('stop',{id:c.id});
@@ -319,7 +323,7 @@ test('failed scope negotiation cannot reuse an earlier read-only cache',async t=
 });
 
 test('planning inherits a verified read-only policy and rejects managed write access',async t=>{
- const f=await fixture(t,{autoComplete:true});await f.post('connect');
+ const f=await fixture(t,{autoComplete:true});await f.post('connect',{allowCloud:true});
  assert.equal((await f.post('work-quests/generate',{request:'Prepare a fixture plan',model:'fixture-model'})).status,200);
  let calls=await f.log();assert.equal(calls.filter(call=>call.method==='turn/start').length,1);
  assert.equal(calls.find(call=>call.method==='turn/start').params.sandboxPolicy,undefined);
@@ -328,6 +332,17 @@ test('planning inherits a verified read-only policy and rejects managed write ac
  const denied=await f.post('work-quests/generate',{request:'Must not generate',model:'fixture-model'});
  assert.equal(denied.status,400);assert.match(denied.body.error,/読み取り専用/);
  calls=await f.log();assert.equal(calls.filter(call=>call.method==='turn/start').length,1);
+});
+
+test('fresh windows share one initial chat; the tab add control creates one independent chat',async t=>{
+ const f=await fixture(t);
+ const [first,second]=await Promise.all([f.post('conversations',{initial:true}),f.post('conversations',{initial:true})]);
+ assert.equal(first.status,200);assert.equal(second.status,200);
+ assert.equal(first.body.id,second.body.id);
+ const next=await f.post('chat-groups',{single:true});
+ assert.equal(next.status,200);assert.equal(next.body.conversations.length,1);
+ assert.notEqual(next.body.group.id,first.body.chatGroup.id);
+ assert.equal((await f.state()).conversations.length,2);
 });
 
 test('new English workspaces use English default titles, and chosen titles survive exactly',async t=>{
@@ -357,4 +372,15 @@ test('new English workspaces use English default titles, and chosen titles survi
  assert.equal(updated.status,200);const second=updated.body.conversations[0];
  assert.equal(second.id,first.id);assert.equal(second.characterName,first.characterName);
  assert.equal(second.chatGroup.title,first.chatGroup.title);assert.equal(second.messages[0].text,'原文の続き');
+});
+
+test('old default-on encounters wait for explicit consent after upgrade and keep the new choice', async () => {
+ const savedRow={id:'row',participants:['a','b'],locale:'en',model:'fixture',status:'completed',turns:[],createdAt:1,updatedAt:2};
+ let saved={version:1,enabled:true,encounters:[savedRow]};
+ const open=()=>new EncounterRunner({read:async()=>saved,write:async value=>{saved=value;}}).load();
+ const migrated=await open();
+ assert.equal(migrated.public().enabled,false);
+ assert.deepEqual(saved.encounters,[savedRow]);
+ await migrated.configure(true);
+ assert.equal((await open()).public().enabled,true);
 });

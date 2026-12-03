@@ -32,4 +32,12 @@ execFileSync(node, ['-e', runtimeCheck], {
   env: { PATH: '/usr/bin:/bin' },
   stdio: 'inherit'
 });
-console.log('Verified the macOS app seal, packaged Node runtime, terminal and document addons.');
+// Run the shipped engine and weights with the packaged Node. Only synthetic
+// dialogue reaches this child; discovery of other local providers is unnecessary.
+execFileSync(node, ['--input-type=module','-e', `
+  import assert from 'node:assert/strict';
+  import {completeBundledChat} from './local-bundled.mjs';
+  const reply = await completeBundledChat({messages:[{role:'user',content:'Reply with only the word CAT.'}]});
+  assert.ok(reply.trim().length > 0);
+`], {cwd:backend,env:{PATH:'/usr/bin:/bin'},stdio:'inherit',timeout:190000});
+console.log('Verified the app seal, packaged native addons and offline model generation.');
