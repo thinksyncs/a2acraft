@@ -40,29 +40,36 @@ pub fn is_app_url(url: &Url, origin: &str) -> bool {
     is_session_origin(url, origin) && url.path() != SESSION_START_PATH
 }
 
-pub fn trusted_external(value: &str) -> bool {
+fn secure_external_url(value: &str) -> Option<Url> {
     if value.len() > 8192 {
-        return false;
+        return None;
     }
-    Url::parse(value).is_ok_and(|url| {
+    Url::parse(value).ok().filter(|url| {
         url.scheme() == "https"
             && url.username().is_empty()
             && url.password().is_none()
             && url.port_or_known_default() == Some(443)
-            && match url.host_str() {
-                Some(
-                    "auth.openai.com" | "login.openai.com" | "chatgpt.com" | "auth.chatgpt.com",
-                ) => true,
-                Some("microsoft.com") => {
-                    url.path() == "/devicelogin"
-                        && url.query().is_none()
-                        && url.fragment().is_none()
-                }
-                Some("teams.microsoft.com") => {
-                    url.path().starts_with("/l/") && url.path().len() > 3
-                }
-                _ => false,
+    })
+}
+
+fn is_login_host(url: &Url) -> bool {
+    matches!(url.host_str(), Some("auth.openai.com" | "login.openai.com" | "chatgpt.com" | "auth.chatgpt.com"))
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub fn trusted_login_url(value: &str) -> Option<Url> {
+    secure_external_url(value).filter(is_login_host)
+}
+
+pub fn trusted_external(value: &str) -> bool {
+    secure_external_url(value).is_some_and(|url| {
+        is_login_host(&url) || match url.host_str() {
+            Some("microsoft.com") => {
+                url.path() == "/devicelogin" && url.query().is_none() && url.fragment().is_none()
             }
+            Some("teams.microsoft.com") => url.path().starts_with("/l/") && url.path().len() > 3,
+            _ => false,
+        }
     })
 }
 
@@ -243,6 +250,24 @@ mod tests {
             "https://teams.microsoft.com:444/l/message/123",
         ] {
             assert!(!trusted_external(url), "{url}");
+        }
+    }
+    #[test]
+    fn native_login_opener_only_receives_allowed_https_urls() {
+        let address = "https://auth.openai.com/authorize?state=fixture%2Fvalue&example=a%2Bb";
+        assert_eq!(trusted_login_url(address).unwrap().as_str(), address);
+        for host in ["login.openai.com", "chatgpt.com", "auth.chatgpt.com"] {
+            assert!(trusted_login_url(&format!("https://{host}/")).is_some());
+        }
+        for url in [
+            "https://microsoft.com/devicelogin",
+            "https://teams.microsoft.com/l/message/example",
+            "https://auth.openai.com:444/",
+            "https://user@auth.openai.com/",
+            "https://auth.openai.com.invalid/",
+            "http://chatgpt.com/",
+        ] {
+            assert!(trusted_login_url(url).is_none());
         }
     }
 }

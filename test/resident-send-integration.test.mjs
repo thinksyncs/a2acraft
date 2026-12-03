@@ -12,7 +12,7 @@ import {teamChatRecipient} from '../public/village-team-chat.js';
 const plain = value => JSON.parse(JSON.stringify(value));
 // Execute the actual routes and send/steer functions with in-memory storage
 // and a captured RPC boundary. No server, process, model or network is started.
-async function fixture({running = false} = {}) {
+async function fixture({running = false, executionMode = 'online'} = {}) {
   const source = await readFile(new URL('../server.mjs', import.meta.url), 'utf8');
   const section = (start, end) => {
     const first = source.indexOf(start), last = source.indexOf(end, first);
@@ -39,7 +39,7 @@ async function fixture({running = false} = {}) {
     historyImportIds: new Set(), conversationWorkspaces: {snapshot: () => ({turn: {sandboxPolicy: {type: 'readOnly'}}})},
     projects: {active: new Map()}, assertBoardAvailable() {}, hasScheduledRun: () => false,
     scheduledStarting: null, generationWaiter: null, teamsWaiter: null, startingTodo: false,
-    state: {executionMode: 'online', account: {}, limits: {}, connected: true, login: null, models: [{model: 'model'}]},
+    state: {executionMode, account: {}, limits: {}, connected: true, login: null, models: [{model: 'model'}]},
     changed: async chat => {saves.push(plain(chat));}, emit() {}, refresh: async () => {},
     checkPlan: () => ({ok: true}), rememberScheduledQuotaStop() {}, prepareImportedHistoryInput: async () => [],
     attachments: {reserve: async () => [], input: () => [], public: value => value, release: rows => released.push(rows)},
@@ -56,6 +56,15 @@ async function fixture({running = false} = {}) {
   return {context, calls, saves, released, recipient, companion, parties, alternate, body,
     dispatch: (route, input = body) => context.dispatch(route, input)};
 }
+
+test('a resident cannot send or steer a cloud turn in local mode, even with a connected account', async () => {
+  for (const [route, running] of [['/api/send', false], ['/api/steer', true]]) {
+    const f = await fixture({running, executionMode:'local'});
+    await assert.rejects(f.dispatch(route, {...f.body, expectedTurnId:'turn-current'}), /ローカルモード/);
+    assert.deepEqual(f.calls, []);
+    assert.deepEqual(f.recipient.messages, []);
+  }
+});
 
 test('actual send route forwards companion context to turn/start and stores only bounded provenance', async () => {
   const f = await fixture();

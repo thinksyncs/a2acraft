@@ -1,4 +1,7 @@
 /* The entry scene shares the landscape and diamond identity used in the town. */
+#connect-screen[data-booting] :is(.entry-actions, .entry-tools) {
+  visibility: hidden;
+}
 #connect-screen {
   --entry-paper: #f6efdf;
   --entry-subtle: #d4cebe;
@@ -184,12 +187,13 @@
   box-shadow: 0 3px 10px rgb(4 11 10 / 20%);
   color: #222923;
   font: 650 15px/1.4 var(--entry-font);
+  text-decoration: none;
 }
 #connect-screen #open-offline:enabled:hover { background: #f4dbac; }
 #connect-screen #open-offline:disabled { background: #bda779; color: #30352d; border-color: #c8b78c; opacity: 1; }
 #connect-screen .entry-arrow { margin-left: auto; padding-left: 12px; font-size: 20px; line-height: 1; }
 #connect-screen #connect-spinner { color: currentColor; border-color: rgb(34 41 35 / 23%); border-top-color: currentColor; }
-#connect-screen button.entry-offline,
+#connect-screen :is(#start-connect, #connect-login-link),
 #connect-screen .entry-tools button {
   display: inline-flex;
   align-items: center;
@@ -201,9 +205,17 @@
   background: transparent;
   color: var(--entry-paper);
 }
-#connect-screen button.entry-offline { border-bottom: 1px solid rgb(233 204 142 / 45%); border-radius: 0; }
-#connect-screen button.entry-offline:disabled { opacity: .65; }
-#connect-screen button.entry-offline:enabled:hover,
+#connect-screen :is(#start-connect, #connect-login-link) {
+  width: auto;
+  gap: 8px;
+  border-bottom: 1px solid rgb(233 204 142 / 45%);
+  border-radius: 0;
+  box-shadow: none;
+  font: 550 14px/1.4 var(--entry-font);
+  text-decoration: none;
+}
+#connect-screen #start-connect:disabled { opacity: .65; }
+#connect-screen :is(#start-connect:enabled, #connect-login-link):hover,
 #connect-screen .entry-tools button:hover { color: var(--entry-gold); }
 #connect-screen .entry-feedback { max-width: 30rem; }
 #connect-screen :is(#connect-status, #connect-error),
@@ -229,18 +241,29 @@
 }
 #connect-screen .entry-practice strong,
 #connect-screen .entry-practice span { display: block; }
-#connect-screen #connect-login-link {
-  display: inline-block;
+#connect-login-help {
+  width: fit-content;
+  margin-top: 12px;
+  padding: 4px 0;
+  color: var(--entry-paper);
+  font: 550 14px/1.45 var(--entry-font);
+  cursor: pointer;
+}
+#connect-login-help:focus-visible { outline: 2px solid var(--entry-gold); outline-offset: 3px; }
+#connect-screen #connect-login-options button {
   min-height: 0;
-  margin-top: 10px;
+  margin: 10px 16px 0 0;
   padding: 3px 1px;
   border: 0;
   border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--entry-gold);
   font: 550 14px/1.45 var(--entry-font);
   text-decoration: underline;
   text-underline-offset: .22em;
 }
+#connect-manual-label, #connect-manual-login { display: block; width: 100%; margin-top: 8px; }
 #connect-screen .entry-footer {
   padding-block: 10px max(16px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--entry-line);

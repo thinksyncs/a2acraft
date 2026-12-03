@@ -37,9 +37,11 @@ test('offline users can reconnect without forcing sign-in; diagnostics require a
   let reconnects=0,calls=0;
   const f=fixture({onConnect:()=>{reconnects++;},api:async()=>{calls++;}});
   assert.equal(f.elements.get('settings-connect-btn').textContent,'接続状態を更新');
+  assert.equal(f.elements.get('settings-connect-btn').ariaLabel,'接続状態を更新');
   f.state.connected=false;f.state.account=null;f.controls.render();
   assert.equal(f.elements.get('settings-connect-btn').disabled,false);
   assert.equal(f.elements.get('settings-connect-btn').textContent,'Codexに接続');
+  assert.equal(f.elements.get('settings-connect-btn').ariaLabel,'Codexに接続');
   f.elements.get('settings-connect-btn').listeners.click();assert.equal(reconnects,1);
   assert.equal(f.elements.get('codex-readiness-btn').disabled,true);
   await f.controls.run();assert.equal(calls,0);

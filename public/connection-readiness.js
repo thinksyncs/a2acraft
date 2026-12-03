@@ -51,7 +51,9 @@ export function initConnectionReadiness({root = document, api, getState, isBlock
     const state = getState(), authenticated = state.connected && state.account?.type === 'chatgpt';
     const blocked = isBlocked();
     connect.disabled = demo || busy || blocked;
-    connect.textContent = authenticated ? chatText('接続状態を更新') : chatText('Codexに接続');
+    const connectLabel = authenticated ? chatText('接続状態を更新') : chatText('Codexに接続');
+    if (connect.textContent !== connectLabel) connect.textContent = connectLabel;
+    if (connect.ariaLabel !== connectLabel) connect.ariaLabel = connectLabel;
     check.disabled = demo || busy || blocked || !authenticated;
     check.textContent = busy ? chatText('接続を確認中…') : chatText('会話・作業の接続を確認');
     status.setAttribute('aria-busy', String(busy));

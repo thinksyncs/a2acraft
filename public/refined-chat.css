@@ -335,7 +335,8 @@ body[data-view="chat"] #workspace-tabs .workspace-add-chat{width:28px;height:28p
 #chat-view #chat-topic,#chat-view #chat-status{display:none}
 #chat-view:not(.multi-chat) #chat-topic:not([hidden]){display:block;flex:0 1 180px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 13px/1.4 var(--font-ui)}
 #chat-view:not(.multi-chat) #chat-heading:has(+ #chat-topic:not([hidden])){display:none}
-#chat-view #chat-connect{flex:none;min-height:28px;padding:3px 7px;border:1px solid #a58c58;border-radius:5px;background:#342e20;color:#efd396;font:500 12px/1.4 var(--font-ui);white-space:nowrap}
+body[data-view="chat"] #town-chatgpt-login{display:none}
+#chat-view :is(#chat-connect,#chat-chatgpt-login){flex:none;min-height:28px;padding:3px 7px;border:1px solid #a58c58;border-radius:5px;background:#342e20;color:#efd396;font:500 12px/1.4 var(--font-ui);white-space:nowrap}
 #chat-view #chat-layout button{min-height:28px;min-width:34px;padding:3px 5px}
 #chat-view .chat-grid{gap:5px}
 #chat-view.multi-chat .panel-head{min-height:30px;padding:2px 6px}
@@ -346,7 +347,7 @@ body[data-view="chat"] #workspace-tabs .workspace-add-chat{width:28px;height:28p
  #chat-view .workspace-toolbar,#chat-view.resident-chat-active>.workspace-toolbar{min-height:40px;gap:3px;padding-block:2px}
  body[data-view="chat"] #workspace-tabs .workspace-tab{min-height:36px;max-width:135px;padding-inline:7px}
  body[data-view="chat"] #workspace-tabs .workspace-add-chat{width:32px;height:36px}
- #chat-view #chat-connect{min-height:36px;padding-inline:5px}
+ #chat-view :is(#chat-connect,#chat-chatgpt-login){min-height:36px;padding-inline:5px}
  #chat-view #chat-layout button{min-width:30px;min-height:36px;padding-inline:3px}
  #chat-view #chat-navigation,#chat-actions>summary{min-width:32px;min-height:36px}
  #chat-view:not(.multi-chat) #chat-heading{max-width:90px}
@@ -356,7 +357,8 @@ body[data-view="chat"] #workspace-tabs .workspace-add-chat{width:28px;height:28p
  body[data-view="chat"] #chat-view #workspace-tabs{flex:1 0 calc(100% - 48px)}
  body[data-view="chat"] #workspace-tabs .workspace-tab{min-height:40px}
  body[data-view="chat"] #workspace-tabs .workspace-add-chat{width:40px;height:40px}
- #chat-view #chat-navigation,#chat-actions>summary,#chat-view #chat-connect,#chat-view #chat-layout button{min-height:40px;min-width:40px}
+ #chat-view #chat-navigation,#chat-actions>summary,#chat-view :is(#chat-connect,#chat-chatgpt-login),#chat-view #chat-layout button{min-height:40px;min-width:40px}
+ #chat-view:not(.multi-chat):has(#chat-chatgpt-login:not([hidden])) #chat-topic:not([hidden]){flex:1 1 40px;min-width:0}
  #chat-view #chat-layout{margin-left:auto}
 }
 
@@ -472,11 +474,12 @@ body[data-view="chat"] #workspace-tabs .workspace-add-chat {
                 linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat;
   }
 }
-#chat-view #chat-connect {
+#chat-view :is(#chat-connect,#chat-chatgpt-login) {
   border: 0;
   background: transparent;
   color: var(--toolbar-accent);
   font-family: inherit;
+  text-transform: none;
 }
 #chat-view #chat-connect:not([hidden])::before {
   content: "";
@@ -511,3 +514,17 @@ body[data-view="chat"] #workspace-tabs .workspace-add-chat {
 .local-chat-toolbar :is(label,button,select){font-size:12px}
 .local-chat-toolbar select{width:auto;max-width:100%;min-width:100px}
 #local-chat-setup p{margin:6px 0}
+#inline-cloud-choice {
+  flex: none;
+  margin: 8px 0;
+  padding: 12px 16px;
+  border: 1px solid #71867e;
+  border-radius: 8px;
+  background: #202d31;
+  color: #f0eee7;
+}
+#inline-cloud-choice h2 { margin: 0; font: 600 16px/1.4 var(--font-ui); }
+#inline-cloud-choice p { margin: 6px 0 10px; font: 400 14px/1.5 var(--font-ui); }
+#inline-cloud-choice .setting-buttons { display:flex; flex-wrap:wrap; gap:8px; margin:0; }
+#inline-cloud-choice button { min-height:40px; padding:6px 14px; font:600 14px/1.4 var(--font-ui); }
+#inline-cloud-choice button:focus-visible { outline: 3px solid #f1d497; outline-offset: 2px; }

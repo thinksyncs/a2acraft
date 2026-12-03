@@ -119,6 +119,41 @@ impl Desktop {
     }
 }
 
+// Both callers authorize the external navigation before passing it here.
+async fn open_approved_external(app: &tauri::AppHandle, value: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if let Some(url) = policy::trusted_login_url(value) {
+        return open_browser_login(url, false).await;
+    }
+    app.opener().open_url(value, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+async fn open_browser_login(url: Url, use_safari: bool) -> Result<(), String> {
+    use block2::{DynBlock, RcBlock};
+    use std::ffi::{c_char, CString};
+    extern "C" {
+        fn a2acraft_open_browser_login(
+            address: *const c_char,
+            use_safari: bool,
+            finished: &DynBlock<dyn Fn(i32)>,
+        );
+    }
+    let address = CString::new(url.as_str()).map_err(|_| "BROWSER_OPEN_FAILED")?;
+    let (send, mut receive) = tauri::async_runtime::channel(1);
+    {
+        let finished = RcBlock::new(move |opened: i32| {
+            let _ = send.try_send(opened != 0);
+        });
+        // AppKit retains the callback until LaunchServices completes the opening request.
+        unsafe { a2acraft_open_browser_login(address.as_ptr(), use_safari, &finished) };
+    }
+    match receive.recv().await {
+        Some(true) => Ok(()),
+        _ => Err("BROWSER_OPEN_FAILED".into()),
+    }
+}
+
 #[tauri::command]
 async fn desktop_request(
     window: WebviewWindow,
@@ -178,9 +213,16 @@ async fn desktop_request(
                     return Err("External URL rejected".into());
                 }
             }
-            app.opener()
-                .open_url(url, None::<&str>)
-                .map_err(|e| e.to_string())?;
+            open_approved_external(&app, url).await?;
+        }
+        #[cfg(target_os = "macos")]
+        "openLoginInSafari" => {
+            let url = value
+                .as_str()
+                .and_then(policy::trusted_login_url)
+                .ok_or("External URL rejected")?;
+            open_browser_login(url, true).await?;
+            return Ok(Value::Bool(true));
         }
         "uiRead" | "uiSave" | "mapRead" | "mapSave" => return state.request(&action, value),
         "settingsSetLanguage" | "useLanguage" => {
@@ -488,7 +530,11 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
             })
             .on_new_window(move |url, _| {
                 if !recording && policy::trusted_external(url.as_str()) {
-                    let _ = handle.opener().open_url(url.as_str(), None::<&str>);
+                    // WebKit needs its decision immediately; the approved URL opens outside the webview.
+                    let app = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = open_approved_external(&app, url.as_str()).await;
+                    });
                 }
                 tauri::webview::NewWindowResponse::Deny
             })
