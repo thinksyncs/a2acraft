@@ -1,4 +1,4 @@
-"""Build the bilingual gameplay film page from the repository's release media."""
+"""Build the bilingual Mac download pages with the project's films and captions."""
 import argparse
 import re
 import shutil
@@ -10,24 +10,41 @@ from string import Template
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 REPO = "https://github.com/thinksyncs/a2acraft"
-PUBLISHED_MAC_VERSION = "0.4.26"
+PUBLISHED_MAC_VERSION = "0.4.28"
+RELEASE_URL = f"{REPO}/releases/tag/v{PUBLISHED_MAC_VERSION}-tauri"
 MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraft-{PUBLISHED_MAC_VERSION}-Tauri-mac-arm64-notarized.zip"
 COPY = {
     "ja": {
-        "title": "ゲームプレイ映像",
-        "summary": "村で交わす会話から、新しい出会いや発明のヒントが生まれます。依頼では、一人が調べたことを次の仲間が自動で引き継ぎます。45秒の映像で、村から王城までを巡ります。",
-        "language": "日本語", "navigation": "ナビゲーション", "video_label": "A2ACraft 紹介動画（日本語、45秒）",
+        "title": "A2ACraft Mac版",
+        "summary": "Codexの会話や作業の進み具合を、住人が暮らす街で見渡せるMacアプリです。",
+        "language": "日本語", "navigation": "ナビゲーション", "video_label": "A2ACraftの紹介動画（日本語、45秒）",
         "language_choice": "表示言語",
-        "download": "動画を保存（MP4）", "captions": "字幕を保存（VTT）", "download_mac": f"Mac版 {PUBLISHED_MAC_VERSION} をダウンロード（Apple Silicon）",
-        "guide": REPO + "/blob/main/docs/mac-first-start.md", "guide_label": "初回起動ガイド",
+        "download": "動画を保存（MP4）", "captions": "字幕を保存（VTT）",
+        "download_mac": "Mac版をダウンロード", "release_notes": "リリース詳細",
+        "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
+        "film_title": "街の様子を見る", "film_duration": "45秒",
+        "install_title": "インストール方法",
+        "unzip": "ダウンロードしたZIPファイルをダブルクリックして展開します。",
+        "move": "A2ACraft.app を「アプリケーション」フォルダにドラッグします。",
+        "launch": "「アプリケーション」から A2ACraft を開きます。",
+        "compatibility": "一部の文書読み取り・音声機能にはmacOS 14以降が必要です。",
+        "verified": "Apple公証済み。macOS 15・26で初回起動を確認しています。",
     },
     "en": {
-        "title": "Gameplay film",
-        "summary": "A village conversation can lead to a new friendship or spark an invention. On a quest, each companion’s findings pass automatically to the next. Follow the party from village to castle in this 45-second film.",
-        "language": "English", "navigation": "Navigation", "video_label": "A2ACraft gameplay film in English, 45 seconds",
+        "title": "A2ACraft for Mac",
+        "summary": "See your Codex conversations and work progress in a town where each resident brings a conversation to life.",
+        "language": "English", "navigation": "Navigation", "video_label": "A2ACraft introduction in English (45 seconds)",
         "language_choice": "Display language",
-        "download": "Download film (MP4)", "captions": "Download captions (VTT)", "download_mac": f"Download {PUBLISHED_MAC_VERSION} for Mac (Apple Silicon)",
-        "guide": REPO + "/blob/main/docs/mac-first-start.en.md", "guide_label": "First-launch guide",
+        "download": "Save film (MP4)", "captions": "Save captions (VTT)",
+        "download_mac": "Download for Mac", "release_notes": "Release details",
+        "requirements": "Apple Silicon Mac · macOS 13.5 or later",
+        "film_title": "Explore the town", "film_duration": "45 seconds",
+        "install_title": "How to install",
+        "unzip": "Double-click the downloaded ZIP file to extract the app.",
+        "move": "Drag A2ACraft.app into your Applications folder.",
+        "launch": "Open A2ACraft from Applications.",
+        "compatibility": "Some document-reading and audio features require macOS 14 or later.",
+        "verified": "Notarized by Apple. First launch tested on macOS 15 and 26.",
     },
 }
 
@@ -41,7 +58,8 @@ def build(output):
     for lang, strings in COPY.items():
         page = output if lang == "ja" else output / lang
         page.mkdir(exist_ok=True)
-        html = template.substitute(lang=lang, mac_download=MAC_DOWNLOAD, prefix="./" if lang == "ja" else "../",
+        html = template.substitute(lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL,
+                                   mac_download=MAC_DOWNLOAD, prefix="./" if lang == "ja" else "../",
                                    en_current=' aria-current="page"' if lang == "en" else "",
                                    ja_current=' aria-current="page"' if lang == "ja" else "",
                                    **{key: escape(value) for key, value in strings.items()})

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="$summary">
-  <meta property="og:title" content="$title · A2ACraft">
+  <meta property="og:title" content="$title">
   <meta property="og:description" content="$summary">
   <meta property="og:image" content="https://thinksyncs.github.io/a2acraft/media/poster-$lang.jpg">
-  <title>$title · A2ACraft</title>
+  <title>$title</title>
   <link rel="icon" href="${prefix}media/icon.png">
   <link rel="stylesheet" href="${prefix}film.css">
   <link rel="alternate" hreflang="ja" href="https://thinksyncs.github.io/a2acraft/">
@@ -16,32 +16,49 @@
 <body>
   <header>
     <nav class="wrap" aria-label="$navigation">
-      <a class="brand" href="https://github.com/thinksyncs/a2acraft"><img src="${prefix}media/icon.png" width="32" height="32" alt="">A2ACraft</a>
+      <a class="brand" href="./"><img src="${prefix}media/icon.png" width="32" height="32" alt="">A2ACraft</a>
       <div class="languages" role="group" aria-label="$language_choice">
-        <a href="${prefix}en/" lang="en" hreflang="en"$en_current>English</a>
         <a href="$prefix" lang="ja" hreflang="ja"$ja_current>日本語</a>
+        <a href="${prefix}en/" lang="en" hreflang="en"$en_current>English</a>
       </div>
     </nav>
   </header>
   <main class="wrap">
-    <h1>$title</h1>
-    <p>$summary</p>
-    <video controls playsinline preload="metadata" width="1280" height="720"
-           poster="${prefix}media/poster-$lang.jpg" aria-label="$video_label">
-      <source src="${prefix}media/a2acraft-$lang-45s.mp4" type="video/mp4">
-      <track kind="captions" src="${prefix}media/$lang.vtt" srclang="$lang" label="$language">
-      <a href="${prefix}media/a2acraft-$lang-45s.mp4">$download</a>
-    </video>
-    <footer>
-      <div class="actions">
-        <a href="${prefix}media/a2acraft-$lang-45s.mp4" download>$download</a>
-        <a href="${prefix}media/$lang.vtt" download>$captions</a>
-      </div>
-      <div class="actions">
-        <a href="$guide">$guide_label</a>
+    <div class="intro">
+      <section aria-labelledby="title">
+        <h1 id="title">$title</h1>
+        <p class="summary">$summary</p>
         <a class="cta" href="$mac_download">$download_mac</a>
-      </div>
-    </footer>
+        <p class="requirements">v$version · ZIP<br>$requirements</p>
+        <div class="links">
+          <a href="#install">$install_title</a>
+          <a href="$release_url">$release_notes</a>
+        </div>
+      </section>
+      <section class="film" aria-labelledby="film">
+        <div class="film-heading"><h2 id="film">$film_title</h2><span>$film_duration</span></div>
+        <video controls playsinline preload="none" width="1280" height="720"
+               poster="${prefix}media/poster-$lang.jpg" aria-label="$video_label">
+          <source src="${prefix}media/a2acraft-$lang-45s.mp4" type="video/mp4">
+          <track kind="captions" src="${prefix}media/$lang.vtt" srclang="$lang" label="$language">
+          <a href="${prefix}media/a2acraft-$lang-45s.mp4">$download</a>
+        </video>
+        <div class="links film-links">
+          <a href="${prefix}media/a2acraft-$lang-45s.mp4" download>$download</a>
+          <a href="${prefix}media/$lang.vtt" download>$captions</a>
+        </div>
+      </section>
+    </div>
+    <section class="install" aria-labelledby="install">
+      <h2 id="install">$install_title</h2>
+      <ol>
+        <li>$unzip</li>
+        <li>$move</li>
+        <li>$launch</li>
+      </ol>
+      <p>$compatibility</p>
+      <p>$verified</p>
+    </section>
   </main>
 </body>
 </html>
