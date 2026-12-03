@@ -491,7 +491,7 @@ function updateConnectionScreen() {
   const workspace = $('#workspace'), screen = $('#connect-screen'), changed = workspace.hidden === showWorkspace;
   if (!showWorkspace && workspaceMenuOpener) closeWorkspaceMenu(false);
   workspace.hidden = !showWorkspace;
-  workspace.inert = !showWorkspace || Boolean(workspaceMenuOpener);
+  workspace.inert = !showWorkspace;
   screen.hidden = showWorkspace;
   const waiting = state.executionMode === 'online' && Boolean(state.login && !serverUnavailable), url = waiting ? loginUrl() : null;
   const options = $('#connect-login-options');
@@ -666,7 +666,10 @@ function finishViewTransition() {
 }
 function switchView(next, onSwitch) {
   if ($('#workspace').hidden) return;
-  if (next !== view) finishInlineConsent?.(false, false);
+  if (next !== view) {
+    finishInlineConsent?.(false, false);
+    closeWorkspaceMenu(false);
+  }
   if(!townToolsOpen){
     const changed=next!==view;
     pendingView=next;pendingViewFocus=onSwitch;finishViewTransition();
@@ -1182,15 +1185,21 @@ if (desktop) {
 function updateClock() { setText('#hud-clock', new Date().toLocaleTimeString('en-GB',{hour12:false})); }
 updateClock(); setInterval(updateClock,1000); applyMotion();
 const workspaceMenu = $('#workspace-menu');
-const workspaceMenuOverlay = $('#workspace-menu-overlay');
-
 function openWorkspaceMenu(opener) {
-  if (workspaceMenuOpener || $('#workspace').hidden) return;
+  if (workspaceMenuOpener === opener) {
+    closeWorkspaceMenu();
+    return;
+  }
+  if ($('#workspace').hidden) return;
+  const toolbar = opener.closest('.workspace-toolbar, #town-navigation');
+  if (!toolbar) return;
+  closeWorkspaceMenu(false);
+  toolbar.after(workspaceMenu);
   workspaceMenuOpener = opener;
   opener.setAttribute('aria-expanded', 'true');
-  workspaceMenuOverlay.hidden = false;
-  $('#workspace-menu-close').focus();
-  $('#workspace').inert = true;
+  workspaceMenu.hidden = false;
+  workspaceMenu.scrollTop = 0;
+  $('#workspace-menu-settings').focus();
 }
 
 function closeWorkspaceMenu(restoreFocus = true) {
@@ -1198,32 +1207,23 @@ function closeWorkspaceMenu(restoreFocus = true) {
   const opener = workspaceMenuOpener;
   workspaceMenuOpener = null;
   opener.setAttribute('aria-expanded', 'false');
-  const workspace = $('#workspace');
-  workspace.inert = workspace.hidden;
-  workspaceMenuOverlay.hidden = true;
-  if (restoreFocus && !workspace.hidden) opener.focus();
+  workspaceMenu.hidden = true;
+  if (restoreFocus && !$('#workspace').hidden) opener.focus();
 }
 
-workspaceMenu.addEventListener('keydown', event => {
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    event.stopPropagation();
-    closeWorkspaceMenu();
-    return;
-  }
-  if (event.key !== 'Tab') return;
-  const buttons = [...workspaceMenu.querySelectorAll('button:not(:disabled)')]
-    .filter(button => button.getClientRects().length > 0);
-  const first = buttons[0], last = buttons[buttons.length - 1];
-  const wrapTo = event.shiftKey ? last : first;
-  if (wrapTo && document.activeElement === (event.shiftKey ? first : last)) {
-    event.preventDefault();
-    wrapTo.focus();
-  }
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !workspaceMenuOpener) return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeWorkspaceMenu();
 });
-workspaceMenuOverlay.addEventListener('click', event => {
-  if (event.target === workspaceMenuOverlay) closeWorkspaceMenu();
-});
+function dismissWorkspaceMenuOutside(target) {
+  if (workspaceMenuOpener && !workspaceMenuOpener.contains(target) && !workspaceMenu.contains(target)) {
+    closeWorkspaceMenu(false);
+  }
+}
+document.addEventListener('pointerdown', event => dismissWorkspaceMenuOutside(event.target));
+document.addEventListener('focusin', event => dismissWorkspaceMenuOutside(event.target));
 
 $$('button[data-view]').forEach(button => button.onclick = () => {
   closeWorkspaceMenu();

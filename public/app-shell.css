@@ -50,7 +50,6 @@ body[data-town-tools="open"] #town-navigation button svg{width:18px;height:18px}
  body[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions button[aria-expanded="true"]{background:transparent}
  body[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions button[aria-current="page"]::before{left:calc(50% - 14px);top:0;bottom:auto;width:28px;height:3px;border-radius:0 0 3px 3px}
  body[data-view]:not([data-town-tools="open"]) #toast{bottom:calc(var(--app-bottom) + 12px)}
- body[data-view]:not([data-town-tools="open"]) #workspace-menu{align-self:end;margin:0;width:100%;max-height:calc(100dvh - 48px);border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
  body[data-view]:not([data-town-tools="open"]) .workspace-menu-heading{border-radius:20px 20px 0 0}
  body.desktop-app[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions{top:auto}
 }

@@ -26,7 +26,6 @@ function element(onFocus) {
     replaceChildren() {},
     focus() { onFocus(this); },
     scrollIntoView(options) { this.lastScroll = {...options}; },
-    getClientRects() { return this.hidden ? [] : [{}]; },
     select() { this.selected = true; },
     showModal() { this.open = true; },
     close(value) {
@@ -36,7 +35,6 @@ function element(onFocus) {
       listeners.get('close')?.();
     },
     addEventListener(name, callback) { listeners.set(name, callback); },
-    emit(name, event) { listeners.get(name)?.(event); },
     async click() {
       assert.equal(this.hidden, false, 'user clicked a hidden control');
       assert.notEqual(this.disabled, true, 'user clicked a disabled control');
@@ -61,27 +59,34 @@ function screenFixture({
   isDesktop = true, platform = 'darwin', hasSafari = true, demo = false,
   openExternal = async () => {}, safariError = null, clipboardAvailable = true,
 } = {}) {
-  const document = {body:{classList:{toggle(){},add(){}},dataset:{motion:'reduced'}}, activeElement:null};
+  const listeners = new Map();
+  const document = {
+    body:{classList:{toggle(){},add(){}},dataset:{motion:'reduced'}}, activeElement:null,
+    addEventListener(name, callback) { listeners.set(name, callback); },
+    emit(name, event) { listeners.get(name)?.(event); },
+  };
   const controls = new Map(Array.from(html.matchAll(/\bid="([^"]+)"/g), ([, id]) =>
     ['#'+id, element(control => { document.activeElement = control; })]));
   const get = id => { assert.ok(controls.has(id), 'Unknown screen control '+id); return controls.get(id); };
-  const overlay = get('#workspace-menu-overlay');
-  const menu = html.match(/<div id="workspace-menu-overlay" hidden>\s*<section id="workspace-menu" ([^>]*)>([\s\S]*?)<\/section>/);
-  assert.ok(menu, 'The menu must be in the ordinary document, behind an initially hidden overlay');
-  assert.match(menu[1], /role="dialog"/);
-  assert.match(menu[1], /aria-modal="true"/);
+  const menu = html.match(/<section\b([^>]*\bid="workspace-menu"[^>]*)>([\s\S]*?)<\/section>/);
+  assert.ok(menu, 'Navigation should use an ordinary disclosed region');
+  assert.match(menu[1], /\bhidden\b/);
+  assert.doesNotMatch(menu[1], /aria-modal|role="dialog"/);
   assert.match(menu[1], /aria-labelledby="workspace-menu-title"/);
-  overlay.hidden = true;
+  const region = get('#workspace-menu');
+  region.hidden = true;
   const menuButtons = Array.from(menu[2].matchAll(/<button\b([^>]*)>/g), ([, attrs]) => {
     const id = attrs.match(/\bid="([^"]+)"/)?.[1], view = attrs.match(/\bdata-view="([^"]+)"/)?.[1];
     const button = id ? get('#'+id) : element(control => { document.activeElement = control; });
     button.dataset = {view};
     return button;
   });
-  get('#workspace-menu').querySelectorAll = selector => {
-    assert.equal(selector, 'button:not(:disabled)');
-    return menuButtons.filter(button => !button.disabled);
-  };
+  region.contains = node => node === region || menuButtons.includes(node);
+  for (const id of ['#chat-navigation','#town-tools-toggle']) {
+    const launcher = get(id), row = {after(node){ node.afterRow = row; }};
+    launcher.closest = selector => {assert.equal(selector, '.workspace-toolbar, #town-navigation');return row;};
+    launcher.contains = node => node === launcher;
+  }
   const viewButtons = menuButtons.filter(button=>button.dataset.view);
   const details = get('#connect-login-options');
   const markup = html.match(/<details\b([^>]*id="connect-login-options"[^>]*)>([\s\S]*?)<\/details>/);
@@ -97,9 +102,9 @@ function screenFixture({
   const apiCalls = [], opened = [], safariOpened = [], copied = [];
   let sequence = 0, server = localState(), context;
   const panel = get('#inline-cloud-choice');
-  const region = html.match(/<section\b([^>]*\bid="inline-cloud-choice"[^>]*)>/)?.[1];
-  assert.match(region, /\bhidden\b/);
-  assert.match(region, /aria-labelledby="inline-cloud-choice-title"/);
+  const consentMarkup = html.match(/<section\b([^>]*\bid="inline-cloud-choice"[^>]*)>/)?.[1];
+  assert.match(consentMarkup, /\bhidden\b/);
+  assert.match(consentMarkup, /aria-labelledby="inline-cloud-choice-title"/);
   panel.hidden = true;
   for (const [view, selectors] of [
     ['chat', ['#chat-chatgpt-login']],
@@ -433,14 +438,16 @@ test('cloud consent focuses Cancel, restores its source on dismissal and focuses
   assert.deepEqual(ui.opened, [authUrl(1)]);
 });
 
-test('the chat and village menus keep keyboard focus until dismissed and return it to the opener', async () => {
+test('chat and village navigation discloses Settings beside its launcher and lets focus leave', async () => {
   const ui = screenFixture();
   await ui.get('#open-offline').click();
-  const menu = ui.get('#workspace-menu'), overlay = ui.get('#workspace-menu-overlay');
-  const close = ui.get('#workspace-menu-close'), last = ui.get('#workbench-toggle');
+  const menu = ui.get('#workspace-menu'), close = ui.get('#workspace-menu-close');
   function key(key, shiftKey = false) {
-    const event = {key, shiftKey, preventDefault(){ this.prevented = true; }, stopPropagation(){}};
-    menu.emit('keydown', event);
+    const event = {
+      key, shiftKey, target:ui.document.activeElement,
+      preventDefault(){ this.prevented = true; }, stopPropagation(){ this.stopped = true; },
+    };
+    ui.document.emit('keydown', event);
     return event.prevented;
   }
   for (const [view, selector] of [['chat','#chat-navigation'],['town','#town-tools-toggle']]) {
@@ -448,22 +455,38 @@ test('the chat and village menus keep keyboard focus until dismissed and return 
     const opener = ui.get(selector);
     await opener.click();
     ui.render();
-    assert.equal(ui.get('#workspace').inert, true, 'a state refresh must keep background controls inert');
-    assert.equal(overlay.hidden, false);
-    assert.equal(opener.getAttribute('aria-expanded'), 'true');
-    assert.equal(ui.document.activeElement, close);
-    assert.ok(key('Tab', true));
-    assert.equal(ui.document.activeElement, last);
-    assert.ok(key('Tab'));
-    assert.equal(ui.document.activeElement, close);
-    assert.ok(key('Escape'));
-    assert.equal(overlay.hidden, true);
     assert.equal(ui.get('#workspace').inert, false);
+    assert.equal(menu.afterRow, opener.closest('.workspace-toolbar, #town-navigation'));
+    assert.equal(menu.hidden, false);
+    assert.equal(opener.getAttribute('aria-expanded'), 'true');
+    assert.equal(ui.document.activeElement, ui.menuView('settings'));
+    assert.ok(!key('Tab', true));
+    assert.ok(!key('Tab'));
+    assert.ok(key('Escape'));
+    assert.equal(menu.hidden, true);
     assert.equal(opener.getAttribute('aria-expanded'), 'false');
     assert.equal(ui.document.activeElement, opener);
     await opener.click();
     await close.click();
     assert.equal(ui.document.activeElement, opener);
+    await opener.click();
+    await opener.click();
+    assert.equal(menu.hidden, true);
+    await opener.click();
+    const outside = ui.get(view === 'chat' ? '#prompt' : '#town-nav-chat');
+    ui.document.emit('pointerdown', {target:ui.menuView('settings')});
+    assert.equal(menu.hidden, false);
+    outside.focus();
+    ui.document.emit('focusin', {target:outside});
+    assert.equal(menu.hidden, true);
+    assert.equal(ui.document.activeElement, outside);
+    await opener.click();
+    ui.document.emit('pointerdown', {target:outside});
+    assert.equal(menu.hidden, true);
+    await opener.click();
+    ui.switchView('settings');
+    assert.equal(menu.hidden, true);
+    assert.equal(ui.document.activeElement, ui.get('#settings-connect-btn'));
   }
   assert.deepEqual(ui.apiCalls, ['local-mode']);
   assert.deepEqual(ui.opened, []);
@@ -472,14 +495,14 @@ test('the chat and village menus keep keyboard focus until dismissed and return 
 test('the menu closes before history opens and Settings can show and cancel the inline cloud choice', async () => {
   const ui = screenFixture();
   await ui.get('#open-offline').click();
-  const opener = ui.get('#chat-navigation'), overlay = ui.get('#workspace-menu-overlay');
+  const opener = ui.get('#chat-navigation'), menu = ui.get('#workspace-menu');
   await opener.click();
   await ui.get('#workspace-menu-open-history').click();
-  assert.equal(overlay.hidden, true);
+  assert.equal(menu.hidden, true);
   assert.equal(ui.document.activeElement, opener, 'history can now restore a visible launcher');
   await opener.click();
   await ui.menuView('settings').click();
-  assert.equal(overlay.hidden, true);
+  assert.equal(menu.hidden, true);
   assert.equal(ui.get('#workspace').inert, false);
   const connect = ui.get('#settings-connect-btn');
   assert.equal(ui.document.activeElement, connect);

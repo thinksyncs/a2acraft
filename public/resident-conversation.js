@@ -69,7 +69,7 @@ export function createResidentConversation({host, onReturn, onParty, onExpand}) 
   function closeView() { details.open=false;renderer?.setVisible(false); }
   function closeOutside(event) { if (!root.contains(event.target)) {closeView();companions.open=false;} }
   function closeOnEscape(event) {
-    if (event.key !== 'Escape' || (!details.open&&!companions.open) || root.closest('[inert]')) return;
+    if (event.key !== 'Escape' || (!details.open&&!companions.open) || root.closest('[inert]') || !document.getElementById('workspace-menu').hidden) return;
     if(companions.open){event.preventDefault();event.stopPropagation();companions.open=false;companionsLabel.focus({preventScroll:true});return;}
     event.preventDefault();event.stopPropagation();closeView();summary.focus({preventScroll:true});
   }

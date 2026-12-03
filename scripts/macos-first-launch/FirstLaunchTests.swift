@@ -47,11 +47,7 @@ final class FirstLaunchTests: XCTestCase {
         defer { app.terminate() }
         let menu = control(.any, in: app, labels: ["Open all features"])
         XCTAssertTrue(menu.waitForExistence(timeout: 45) && menu.isHittable, "The chat did not expose its features menu.")
-        menu.click()
-        let settings = app.webViews.descendants(matching: .button).matching(
-            NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", "Connection settings", "Connection settings")
-        ).firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 10), "The menu did not expose Connection settings.")
+        guard let settings = openMenuSettingsButton(in: app, opener: menu) else { return }
         settings.click()
         let connect = control(.button, in: app, labels: ["Connect to Codex"])
         XCTAssertTrue(connect.waitForExistence(timeout: 10), "Settings did not expose the optional Codex connection.")
@@ -134,6 +130,57 @@ final class FirstLaunchTests: XCTestCase {
         safariButton.click()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.Safari")
         try checkBrowserAddress(safari, fixture: fixture, action: "Open in Safari")
+    }
+
+    @MainActor
+    private func openMenuSettingsButton(in app: XCUIApplication, opener: XCUIElement) -> XCUIElement? {
+        let settings = NSPredicate(format: "identifier == %@ OR label == %@ OR title == %@ OR identifier == %@",
+                                   "workspace-menu-settings", "Connection settings", "Connection settings", "Connection settings")
+        let close = NSPredicate(format: "identifier == %@ OR label == %@ OR title == %@", "workspace-menu-close", "Close", "Close")
+        let title = NSPredicate(format: "identifier == %@ OR label == %@ OR title == %@ OR value == %@",
+                                "workspace-menu-title", "What would you like to do?", "What would you like to do?", "What would you like to do?")
+        let appClose = app.buttons.matching(close)
+        let appButtons = app.buttons.matching(settings)
+        let settingsAlreadyVisible = appButtons.allElementsBoundByIndex.contains { $0.isEnabled && $0.isHittable }
+        opener.click()
+        let deadline = Date(timeIntervalSinceNow: 12)
+        repeat {
+            let visible = appButtons.allElementsBoundByIndex.filter { $0.isEnabled && $0.isHittable }
+            let identified = visible.filter { $0.identifier == "workspace-menu-settings" }
+            if identified.count == 1 { return identified[0] }
+            // Without a DOM identifier, require a single newly exposed actionable Settings button.
+            if !settingsAlreadyVisible && visible.count == 1 { return visible[0] }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        } while Date() < deadline
+
+        let web = app.webViews.firstMatch
+        let window = app.windows.firstMatch
+        func states(_ query: XCUIElementQuery) -> String {
+            let matches = query.allElementsBoundByIndex.prefix(3)
+            return matches.map { "type=\($0.elementType.rawValue),enabled=\($0.isEnabled),hittable=\($0.isHittable),frame=\($0.frame)" }.joined(separator: " | ")
+        }
+        let appAny = app.descendants(matching: .any)
+        let webAny = web.descendants(matching: .any)
+        print("SETTINGS_MENU sourceExists=\(opener.exists) sourceHittable=\(opener.exists && opener.isHittable) window=\(window.frame) web=\(web.frame)")
+        if opener.exists { print("SETTINGS_MENU sourceFrame=\(opener.frame) sourceType=\(opener.elementType.rawValue)") }
+        print("SETTINGS_MENU app title=[\(states(appAny.matching(title)))] closeButtons=[\(states(appClose))] closeAny=[\(states(appAny.matching(close)))]")
+        print("SETTINGS_MENU app settingsButtons=[\(states(appButtons))] settingsAny=[\(states(appAny.matching(settings)))]")
+        print("SETTINGS_MENU web title=[\(states(webAny.matching(title)))] closeButtons=[\(states(web.buttons.matching(close)))] closeAny=[\(states(webAny.matching(close)))]")
+        print("SETTINGS_MENU web settingsButtons=[\(states(web.buttons.matching(settings)))] settingsAny=[\(states(webAny.matching(settings)))]")
+        if app.state == .runningForeground, window.exists, !window.frame.isEmpty {
+            // Read back only fixed fixture labels. OCR never selects or activates an element.
+            let recognition = VNRecognizeTextRequest()
+            recognition.recognitionLanguages = ["en-US"]
+            do {
+                try VNImageRequestHandler(data: window.screenshot().pngRepresentation, options: [:]).perform([recognition])
+                let lines = Set((recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string })
+                print("SETTINGS_MENU visualTitle=\(lines.contains("What would you like to do?")) visualClose=\(lines.contains("Close")) visualSettings=\(lines.contains("Connection settings"))")
+            } catch {
+                print("SETTINGS_MENU window OCR unavailable")
+            }
+        }
+        XCTFail("The open features menu did not expose a unique actionable Connection settings button.")
+        return nil
     }
 
     @MainActor
