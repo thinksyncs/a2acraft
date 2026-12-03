@@ -634,7 +634,17 @@ function applyView(next) {
   $('#town-navigation').hidden=false;
   townSection(currentTownSection);
   if(next==='chat')$('#town-nav-chat').setAttribute('aria-current','page');else $('#town-nav-chat').removeAttribute('aria-current');
-  for (const name of ['chat','terminal','usage','settings','equipment','tavern','castle','todos','image','backlog','teams','town','inbox','reports','schedules']) $('#' + name + '-view').hidden = name !== next;
+  for (const name of ['chat','terminal','usage','settings','equipment','tavern','castle','todos','image','backlog','teams','town','inbox','reports','schedules']) {
+    const panel = $('#' + name + '-view');
+    if (name === 'settings' && next === name && panel.hidden) {
+      // Reattach the visible region so WebKit receives a child insertion on navigation.
+      // Reuse the controls and their listeners and unsaved form values.
+      const parent = panel.parentNode, following = panel.nextSibling;
+      panel.remove();
+      panel.hidden = false;
+      parent.insertBefore(panel, following);
+    } else panel.hidden = name !== next;
+  }
   $$('button[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === next));
   const subtitles = {chat:'A2ACRAFT · TOPPY', terminal:'LOCAL TERMINAL', usage:'CODEX PLAN · ACCOUNT QUOTA', settings:'CHATGPT AUTH · LOCAL APP SERVER',equipment:'SKILL EQUIPMENT · ADVENTURER’S SHOP',tavern:'TAVERN · PARTY QUEST',castle:'CASTLE · QUEST REQUEST',todos:'TODO · PARTY QUEST',image:'IMAGE · ORIGINAL MEDIA',backlog:'EXTERNAL SERVICE · PLUGIN',teams:'TEAMS · REVIEWED REPLY',town:'ADVENTURER’S TOWN',inbox:'INBOX · LOCAL ACTIVITY',reports:'DAILY REPORT · SAVED RECORDS',schedules:'SCHEDULED TASKS · LOCAL REMINDERS'};
   setText('#page-subtitle', subtitles[next]);
@@ -677,7 +687,7 @@ function switchView(next, onSwitch) {
   if(!townToolsOpen){
     const changed=next!==view;
     pendingView=next;pendingViewFocus=onSwitch;finishViewTransition();
-    if(changed&&document.body.dataset.motion!=='reduced'&&!reducedMotion.matches){
+    if(changed&&view!=='settings'&&document.body.dataset.motion!=='reduced'&&!reducedMotion.matches){
       $('#'+view+'-view').animate([{opacity:.65,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160,easing:'ease-out'});
     }
     return;
