@@ -5,16 +5,8 @@ const boundsOf = points => ({
   top:Math.min(...points.map(p=>p.y)), bottom:Math.max(...points.map(p=>p.y)),
 });
 
-export function smoothCoast(gridVertices, cell, frame) {
-  // A softly displaced control point per grid edge retains narrow necks. A cubic
-  // B-spline turns the old staircase into one continuous line through each bay.
-  const controls=gridVertices.map(([col,row],i)=>{
-    const previous=gridVertices[(i+gridVertices.length-1)%gridVertices.length];
-    const next=gridVertices[(i+1)%gridVertices.length];
-    const dx=next[0]-previous[0], dy=next[1]-previous[1], length=Math.hypot(dx,dy);
-    const shift=cell*(.15*Math.sin(col*.59+row*.37)+.12*Math.sin(col*.23-row*.71));
-    return {x:frame.left+col*cell+dy/length*shift,y:frame.top+row*cell-dx/length*shift};
-  });
+export function smoothCoast(controls) {
+  // A closed cubic spline rounds headland tips without severing narrow necks.
   const coast=[];
   for(let i=0;i<controls.length;i++){
     const n=controls.length, points=[controls[(i+n-1)%n],controls[i],controls[(i+1)%n],controls[(i+2)%n]];
@@ -36,14 +28,19 @@ function distanceToEdge(p,a,b) {
 
 export function offshoreIslets(coast,cell,frame) {
   const rings=[];
-  for(const [tx,ty] of [[.23,.48],[.82,.48]]){
+  const archipelago=[
+    [.12,.34,2.35,1.10,-.43],[.17,.31,1.25,.65,-.30],[.09,.39,.85,.62,.25],
+    [.78,.49,2.10,1.45,.33],[.83,.51,1.40,.80,-.15],[.89,.47,.92,.72,.64],
+    [.56,.15,1.65,.93,-.8],[.35,.90,1.40,.84,-1.02],
+  ];
+  for(const [tx,ty,rx,ry,angle] of archipelago){
     const aim={x:lerp(frame.left,frame.right,tx),y:lerp(frame.top,frame.bottom,ty)};
     let best=null,bestScore=Infinity;
     for(let row=-5;row<=5;row++)for(let col=-5;col<=5;col++){
       const p={x:aim.x+col*cell,y:aim.y+row*cell};
       const score=col*col+row*row;
       if(score>=bestScore||insideLoop(p,coast))continue;
-      const clearance=cell*2.8;
+      const clearance=cell*(Math.max(rx,ry)*1.24+.7);
       if(p.x<frame.left+clearance||p.x>frame.right-clearance||p.y<frame.top+clearance||p.y>frame.bottom-clearance)continue;
       if(coast.some((a,i)=>distanceToEdge(p,a,coast[(i+1)%coast.length])<clearance))continue;
       if(rings.some(ring=>ring.some(a=>Math.hypot(a.x-p.x,a.y-p.y)<clearance)))continue;
@@ -53,7 +50,8 @@ export function offshoreIslets(coast,cell,frame) {
     const phase=rings.length*.8;
     rings.push(Array.from({length:40},(_,i)=>{
       const a=i*Math.PI/20,r=cell*(1+.15*Math.cos(3*a+phase)+.09*Math.sin(5*a-phase));
-      return {x:best.x+r*(1.75*Math.cos(a)+.24*Math.sin(a)),y:best.y+r*(.94*Math.sin(a)-.38*Math.cos(a))};
+      const u=r*rx*Math.cos(a),v=r*ry*Math.sin(a);
+      return {x:best.x+u*Math.cos(angle)-v*Math.sin(angle),y:best.y+u*Math.sin(angle)+v*Math.cos(angle)};
     }));
   }
   return rings;
@@ -94,9 +92,16 @@ function coastIndex(island){
   }));
   edges.forEach((edge,id)=>{edge.id=id+1;});
   const levels=[...new Set(edges.flatMap(edge=>[edge.top,edge.bottom]))].sort((a,b)=>a-b);
+  // Sweep the shoreline once. A more intricate coast adds many elevations,
+  // but a horizontal row intersects only a handful of active shoreline edges.
+  const starts=edges.filter(edge=>edge.bottom>edge.top).sort((a,b)=>a.top-b.top);
+  let cursor=0;
+  const active=new Set();
   const bands=levels.slice(1).map((bottom,i)=>{
     const top=levels[i],middle=(top+bottom)/2;
-    const crossings=edges.filter(e=>e.top<middle&&e.bottom>middle).sort((a,b)=>edgeX(a,middle)-edgeX(b,middle));
+    for(const edge of active)if(edge.bottom<=top)active.delete(edge);
+    while(cursor<starts.length&&starts[cursor].top<=top)active.add(starts[cursor++]);
+    const crossings=[...active].sort((a,b)=>edgeX(a,middle)-edgeX(b,middle));
     return {top,bottom,crossings};
   });
   const buckets=new Map(),cell=island.gridSize||256;
@@ -201,8 +206,12 @@ export function coastalFaces(island,rect,material,emit){
     }
   }
   for(const {left,right,top,bottom} of strips){
-    const polygon=[{x:left?edgeX(left,top):rect.left,y:top},{x:right?edgeX(right,top):rect.right,y:top},
-      {x:right?edgeX(right,bottom):rect.right,y:bottom},{x:left?edgeX(left,bottom):rect.left,y:bottom}];
+    // A sloped opposite shore can enter the rectangle partway through a band.
+    // Keep its unclipped trapezoid ordered even where the dry span is still outside.
+    const minX=Math.min(rect.left,right?.left??rect.left);
+    const maxX=Math.max(rect.right,left?.right??rect.right);
+    const polygon=[{x:left?edgeX(left,top):minX,y:top},{x:right?edgeX(right,top):maxX,y:top},
+      {x:right?edgeX(right,bottom):maxX,y:bottom},{x:left?edgeX(left,bottom):minX,y:bottom}];
     const clipped=clipX(clipX(polygon,rect.left,1),rect.right,-1);
     if(clipped.length>=3)emit(clipped);
   }

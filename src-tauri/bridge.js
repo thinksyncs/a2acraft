@@ -1,12 +1,13 @@
 // The native command also checks the window label and the exact loopback origin.
 // Before the authenticated origin is known, the native host permits only its
 // packaged loading page. Later it permits only the sidecar origin it verified.
-if (window.top === window && location.protocol === "http:" && location.hostname === "127.0.0.1") {
+if (window.top === window && location.protocol === "http:" && location.hostname === "127.0.0.1" &&
+    location.pathname !== "/desktop-session-start") {
   const invoke = async (action, value = null) => {
     try {
       return await window.__TAURI__.core.invoke('desktop_request', {action, value});
     } catch (error) {
-      // Rust returns Err(String). The shared desktop UI reads Error.message.
+      // Tauri serializes native Err(String) values. UI callers read Error.message.
       if (typeof error === 'string') throw new Error(error);
       throw error;
     }
@@ -15,6 +16,7 @@ if (window.top === window && location.protocol === "http:" && location.hostname 
     isTauri: true, practice: __CHAT_UI_PRACTICE__, platform: __CHAT_UI_PLATFORM__, version: __CHAT_UI_VERSION__,
     minimize: () => invoke('minimize'), toggleMaximize: () => invoke('toggleMaximize'), close: () => invoke('close'),
     openExternal: url => invoke('openExternal', url), getSettings: () => invoke('settingsRead'),
+    ...(__CHAT_UI_PLATFORM__ === 'darwin' ? {openLoginInSafari: url => invoke('openLoginInSafari', url)} : {}),
     setLocale: lang => invoke('settingsSetLanguage', lang), useLocale: lang => invoke('useLanguage', lang),
     getUiState: () => invoke('uiRead'), saveUiState: state => invoke('uiSave', state),
     getMapState: mode => invoke('mapRead', mode), saveMapState: state => invoke('mapSave', state),

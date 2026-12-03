@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const sourceDirectories = new Set(["frontend", "public", "desktop", "test", "scripts", "src-tauri"]);
+const sourceDirectories = new Set(["frontend", "public", "electron", "test", "scripts", "src-tauri"]);
 const excludedDirectories = new Set([
   "node_modules", "vendor", "generated", "artifacts", "dist", "build",
   "coverage", "target", ".git", ".cache",

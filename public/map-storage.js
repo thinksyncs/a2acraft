@@ -11,7 +11,8 @@ export const MAP_STORAGE_KEYS = Object.freeze([
 ]);
 const isDemoKey = (key) => key.includes("-demo");
 
-// Browser sessions persist map state in localStorage. The desktop bridge saves it to disk.
+// Browser sessions keep localStorage. Electron's port and storage partition
+// change on each launch, so desktop maps use a small, explicit IPC snapshot.
 export function createMapStorage({ storage = () => globalThis.localStorage } = {}) {
   let writer = null, keys = new Set(), values = {}, readError = null, frozen = false;
   function localRead(key) { try { return storage()?.getItem(key) ?? null; } catch { return null; } }

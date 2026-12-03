@@ -19,8 +19,10 @@ export function historyEntries(chats,{query=''}={}){
     const messages=(Array.isArray(chat.messages)?chat.messages:[]).filter(message=>['user','assistant'].includes(message?.role));
     if(!messages.length)continue;
     const title=text(chat.title).trim()||'会話',characterName=text(chat.characterName).trim();
-    const searchable=normalized([title,characterName,...messages.map(message=>text(message.text))].join('\n'));
-    if(!terms.every(term=>searchable.includes(term)))continue;
+    if(terms.length){
+      const searchable=normalized([title,characterName,...messages.map(message=>text(message.text))].join('\n'));
+      if(!terms.every(term=>searchable.includes(term)))continue;
+    }
     const times=[timestamp(chat.updatedAt),...messages.map(message=>timestamp(message.createdAt))].filter(value=>value!==null);
     const latestText=messages.findLast(message=>text(message.text).trim());
     const previewCharacters=Array.from(text(latestText?.text).trim().replace(/\s+/gu,' '));

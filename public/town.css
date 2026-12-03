@@ -107,6 +107,7 @@
 .town-wagon-members{display:flex;flex-direction:column;gap:8px;margin:14px 0}
 .town-wagon-member{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:8px 12px;border:1px solid #789b89;border-radius:0;background:#1a2c2c;text-align:left}
 .town-wagon-member:hover,.town-wagon-member:focus-visible{border-color:#d0c49a;background:#253d38}
+.town-dialog-portrait{display:inline-block;width:44px;height:44px;vertical-align:middle;margin-inline-end:10px}
 .town-wagon-member-icon{width:34px;height:43px;flex-shrink:0;shape-rendering:crispEdges;image-rendering:pixelated}
 .town-wagon-member-copy{display:flex;flex-direction:column;gap:4px;min-width:0;line-height:1.5;overflow-wrap:anywhere}
 .town-wagon-member-copy strong{font-size:12px;color:#e1fff1}

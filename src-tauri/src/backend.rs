@@ -150,12 +150,19 @@ impl Backend {
     }
 }
 
+fn session_secret() -> Result<String, String> {
+    let mut random = [0u8; 32];
+    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
+    Ok(random.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 pub fn start(
     app: &tauri::AppHandle,
     data_dir: &Path,
     settings: &Value,
     practice: bool,
     demo: bool,
+    launch_mode: &str,
 ) -> Result<(Backend, String, String, mpsc::Receiver<()>), Box<dyn std::error::Error>> {
     let root = if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/backend")
@@ -166,12 +173,7 @@ pub fn start(
     let node = root
         .join("runtime")
         .join(format!("chat-ui-node{}", std::env::consts::EXE_SUFFIX));
-    let mut random = [0u8; 32];
-    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
-    let token = random
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
+    let token = session_secret()?;
     let mut command = Command::new(&node);
     command
         .arg(root.join("tauri-sidecar.mjs"))
@@ -194,6 +196,15 @@ pub fn start(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
+    let launch_credential = if cfg!(target_os = "macos") {
+        // The request proof is single use. The persistent cookie value stays in the sidecar.
+        let proof = session_secret()?;
+        command.env("CHAT_UI_LAUNCH_PROOF", &proof).env("CHAT_UI_LAUNCH_MODE", launch_mode);
+        proof
+    } else {
+        command.env_remove("CHAT_UI_LAUNCH_PROOF").env_remove("CHAT_UI_LAUNCH_MODE");
+        token
+    };
     if demo {
         command.arg("--demo").env_remove("CODEX_BIN");
     } else {
@@ -242,7 +253,7 @@ pub fn start(
         demo,
         state_only: Mutex::new(None),
     };
-    Ok((backend, origin, token, exit))
+    Ok((backend, origin, launch_credential, exit))
 }
 
 type Ready = mpsc::Receiver<Result<Value, String>>;

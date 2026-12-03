@@ -22,7 +22,7 @@ export function contextInput(records,text){
  ];
 }
 export class ContextBoard{
- constructor(directory){this.file=path.join(directory,'context-board.json');this.entries=[];this.writing=Promise.resolve();this.inFlight=new Set();}
+ constructor(directory,isImportedSource=()=>false){this.isImportedSource=isImportedSource;this.file=path.join(directory,'context-board.json');this.entries=[];this.writing=Promise.resolve();this.inFlight=new Set();}
  async load(){
   try{const entries=JSON.parse(await readFile(this.file,'utf8'));
    if(!Array.isArray(entries)||entries.length>maxEntries||entries.some(e=>!e||typeof e.id!=='string'||typeof e.sourceId!=='string'||typeof e.targetId!=='string'||typeof e.sourceTitle!=='string'||typeof e.text!=='string'||e.text.length>maxText||!['pending','attached'].includes(e.status)))throw Error('コンテキストボードの保存内容を確認できません。');
@@ -32,7 +32,8 @@ export class ContextBoard{
  }
  public(){return this.entries.map(({text,...entry})=>({...entry,characters:text.length,preview:text.slice(-300)}));}
  pending(targetId){return this.entries.filter(e=>e.targetId===targetId&&e.status==='pending');}
- async reserve(targetId){await this.writing.catch(()=>{});const entries=this.pending(targetId).filter(e=>!this.inFlight.has(e.id));for(const entry of entries)this.inFlight.add(entry.id);return entries;}
+ async reserve(targetId){await this.writing.catch(()=>{});const entries=this.pending(targetId).filter(e=>!this.inFlight.has(e.id));if(entries.some(entry=>this.isImportedSource(entry.sourceId)&&entry.importedShareApproved!==true))throw Error('以前の取り込み履歴の共有が保留されています。共有を取り消し、送信する抜粋を選び直してください。');
+  for(const entry of entries)this.inFlight.add(entry.id);return entries;}
  release(entries){for(const entry of entries)this.inFlight.delete(entry.id);}
  mutate(change){
   this.writing=this.writing.catch(()=>{}).then(async()=>{
@@ -42,10 +43,12 @@ export class ContextBoard{
   });
   return this.writing;
  }
- async transfer(source,target){
+ async transfer(source,target,{allowImportedShare=false}={}){
+  const imported=Boolean(source.migration)||this.isImportedSource(source.id);
+  if(imported&&allowImportedShare!==true)throw Error('取り込み履歴の抜粋を別の会話で使うには、共有先を確認してください。');
   if(source.id===target.id)throw Error('別の会話を共有先に選択してください。');
   const snapshot=snapshotContext(source);
-  const entry={id:randomUUID(),sourceId:source.id,sourceTitle:source.title,targetId:target.id,targetTitle:target.title,createdAt:Date.now(),status:'pending',...snapshot};
+  const entry={id:randomUUID(),sourceId:source.id,...(imported?{importedShareApproved:true}:{}),sourceTitle:source.title,targetId:target.id,targetTitle:target.title,createdAt:Date.now(),status:'pending',...snapshot};
   return this.mutate(entries=>{
    const pending=entries.filter(e=>e.status==='pending');
    if(pending.length>=maxPending)throw Error('共有待ちが32件あります。送信または取消してから共有してください。');

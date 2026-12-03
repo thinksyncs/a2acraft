@@ -8,7 +8,7 @@ import { ownedSourceFiles, checkModuleSizes } from "../scripts/check-module-size
 test("Module checks inspect owned source only and never follow restoration or external symlinks",async t=>{
   const temporary=await mkdtemp(path.join(os.tmpdir(),"chat-ui-module-size-")),root=path.join(temporary,"repo");
   t.after(()=>rm(temporary,{recursive:true,force:true}));
-  const files=["server.mjs","frontend/app.js","frontend/plugins/owned.js","desktop/map-state.mjs","test/check.test.mjs",
+  const files=["server.mjs","frontend/app.js","frontend/plugins/owned.js","electron/main.mjs","test/check.test.mjs",
     "frontend/vendor/library.js","frontend/generated/large.js","frontend/node_modules/package/index.js",
     "frontend/artifacts/large.js","frontend/dist/large.js","frontend/.cache/large.js","docs/example.js","preview/record.js"];
   for(const file of files){await mkdir(path.dirname(path.join(root,file)),{recursive:true});await writeFile(path.join(root,file),"// fixture\n");}
@@ -17,7 +17,7 @@ test("Module checks inspect owned source only and never follow restoration or ex
   await symlink(path.join(temporary,"outside"),path.join(root,"frontend","linked"));
   await symlink(path.join(temporary,"outside","large.js"),path.join(root,"frontend","linked.js"));
   assert.deepEqual(await ownedSourceFiles(root),[
-    "desktop/map-state.mjs","frontend/app.js","frontend/plugins/owned.js","server.mjs","test/check.test.mjs"]);
+    "electron/main.mjs","frontend/app.js","frontend/plugins/owned.js","server.mjs","test/check.test.mjs"]);
   assert.deepEqual(await checkModuleSizes(root),{count:5,oversized:[]});
 });
 

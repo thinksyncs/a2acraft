@@ -5,10 +5,10 @@ apply to those components. This notice does not grant a blanket license to the
 A2ACraft application source, original artwork, or concept films.
 
 The Mac application carries the collected notices in
-`A2ACraft.app/Contents/Resources/backend/licenses/`. `NOTICE-INDEX.json` records reviewed
+`A2ACraft.app/Contents/Resources/licenses/`. `NOTICE-INDEX.json` records reviewed
 versions, notice hashes, upstream sources, and the scope of the collection.
-Runtime npm and font license texts are included there. The bundled Node.js
-license is at `Contents/Resources/backend/NODE-LICENSE`.
+Electron's supplied `LICENSES.chromium.html` is included unchanged. Runtime npm
+and font license texts are preserved alongside it.
 
 The included official Codex CLI is version 0.169.0, published by OpenAI under
 Apache-2.0. Its source tag is `rust-v0.169.0`, commit

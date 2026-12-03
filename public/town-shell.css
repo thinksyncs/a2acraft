@@ -103,7 +103,7 @@ body[data-view="town"]:not([data-town-tools="open"]) #notice{
   background:linear-gradient(135deg,#fff0bc,#bd9654);
   clip-path:polygon(50% 0,61% 36%,85% 15%,64% 39%,100% 50%,64% 61%,85% 85%,61% 64%,50% 100%,39% 64%,15% 85%,36% 61%,0 50%,36% 39%,15% 15%,39% 36%);
 }
-#town-navigation .town-navigation-brand strong{display:block;font:inherit}
+#town-navigation-title{display:block;margin:0;font:inherit}
 #town-navigation .town-navigation-actions{
   display:flex;
   align-items:center;

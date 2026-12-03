@@ -12,14 +12,15 @@ import {teamChatRecipient} from '../public/village-team-chat.js';
 const plain = value => JSON.parse(JSON.stringify(value));
 // Execute the actual routes and send/steer functions with in-memory storage
 // and a captured RPC boundary. No server, process, model or network is started.
-async function fixture({running = false} = {}) {
+async function fixture({running = false, executionMode = 'online'} = {}) {
   const source = await readFile(new URL('../server.mjs', import.meta.url), 'utf8');
   const section = (start, end) => {
     const first = source.indexOf(start), last = source.indexOf(end, first);
     assert.ok(first >= 0 && last > first);
     return source.slice(first, last);
   };
-  const send = section('function residentTurnContext(',  '\nlet partyWaiter='),
+  const executionPolicy = section('const localModeReason=', '\nconst clients='),
+    send = section('function residentTurnContext(',  '\nlet partyWaiter='),
     steer = section('async function steer(c,', '\nasync function attachContexts');
   const routes = ['/api/send', '/api/steer'].map(route => {
     const line = source.split('\n').find(line => line.startsWith("   if(p==='" + route + "')"));
@@ -38,7 +39,7 @@ async function fixture({running = false} = {}) {
     historyImportIds: new Set(), conversationWorkspaces: {snapshot: () => ({turn: {sandboxPolicy: {type: 'readOnly'}}})},
     projects: {active: new Map()}, assertBoardAvailable() {}, hasScheduledRun: () => false,
     scheduledStarting: null, generationWaiter: null, teamsWaiter: null, startingTodo: false,
-    state: {account: {}, limits: {}, connected: true, login: null, models: [{model: 'model'}]},
+    state: {executionMode, account: {}, limits: {}, connected: true, login: null, models: [{model: 'model'}]},
     changed: async chat => {saves.push(plain(chat));}, emit() {}, refresh: async () => {},
     checkPlan: () => ({ok: true}), rememberScheduledQuotaStop() {}, prepareImportedHistoryInput: async () => [],
     attachments: {reserve: async () => [], input: () => [], public: value => value, release: rows => released.push(rows)},
@@ -49,12 +50,21 @@ async function fixture({running = false} = {}) {
     rpc: async (method, params) => {calls.push({method, params: plain(params)}); return {turn: {id: 'accepted-turn'}};},
     json: (_response, status, value) => ({status, value}), res: {},
   });
-  vm.runInContext(send + '\n' + steer + '\nasync function dispatch(p,b){\n' + routes + '\nthrow Error("Missing fixture route");}', context);
+  vm.runInContext(executionPolicy + '\n' + send + '\n' + steer + '\nasync function dispatch(p,b){\n' + routes + '\nthrow Error("Missing fixture route");}', context);
   const visit = {source: 'village', partyKey: residentPartyKey(party)};
   const body = {id: recipient.id, text: '何から改善しますか？', model: 'model', effort: 'medium', requestId: 'resident-request', residentVisit: visit};
   return {context, calls, saves, released, recipient, companion, parties, alternate, body,
     dispatch: (route, input = body) => context.dispatch(route, input)};
 }
+
+test('a resident cannot send or steer a cloud turn in local mode, even with a connected account', async () => {
+  for (const [route, running] of [['/api/send', false], ['/api/steer', true]]) {
+    const f = await fixture({running, executionMode:'local'});
+    await assert.rejects(f.dispatch(route, {...f.body, expectedTurnId:'turn-current'}), /ローカルモード/);
+    assert.deepEqual(f.calls, []);
+    assert.deepEqual(f.recipient.messages, []);
+  }
+});
 
 test('actual send route forwards companion context to turn/start and stores only bounded provenance', async () => {
   const f = await fixture();

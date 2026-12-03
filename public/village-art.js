@@ -6,7 +6,7 @@ import {biomeLandmarks} from './world-biomes.js';
 import {biomeColorField} from './world-biome-blend.js';
 import {mainAgentLabel} from './village-delegates.js';
 import {drawVillageRoadNetwork, drawRoadNetwork, villageRoadRects} from './world-road-art.js';
-import {districtScenery, villageRiverBanks, villageBridge, villageOutskirtsGeometry, villageSurroundingsScenery} from './world-terrain.js';
+import {districtScenery, villageRiverBanks, villageRiverSection, villageBridge, villageOutskirtsGeometry, villageSurroundingsScenery} from './world-terrain.js';
 export {drawWorldHydrology,drawWorldHydrologyOutlets,drawWorldBridges} from './world-hydrology-art.js';
 
 // Original canvas artwork. The settlement occupies a 1000 × 640 clearing in a
@@ -182,7 +182,7 @@ function drawTerrain(ctx,homes){
  polygon(ctx,'#4d8781',left.map(([x,y])=>[x-4,y]).concat(right.map(([x,y])=>[x+4,y])));
  polygon(ctx,'#477d87',left.concat(right));
  polygon(ctx,'#599ba0',left.map(([x,y])=>[x+9,y]).concat(right.map(([x,y])=>[x-20,y])));
- for(let i=0;i<70;i++){const y=8+i*9,x=865+Math.sin(y/110)*20+(i%3)*14;rect(ctx,i%3?'#79b5b0':'#a1ccc0',x,y,8+(i%4)*4,2);}
+ for(let i=0;i<70;i++){const y=8+i*9,x=villageRiverSection(y).left+20+(i%3)*14;rect(ctx,i%3?'#79b5b0':'#a1ccc0',x,y,8+(i%4)*4,2);}
  // Roads connect every software plot to three broad walking streets.
  drawVillageRoadNetwork(ctx,villageRoadRects());
  // A sheltered public square and a modest timber bridge.
@@ -220,7 +220,7 @@ function drawSurroundingRiver(ctx,top,bottom){
  polygon(ctx,'#477d87',riverLeft.concat(riverRight));
  polygon(ctx,'#599ba0',riverLeft.map(([x,y])=>[x+9,y]).concat(riverRight.map(([x,y])=>[x-20,y])));
  for(let row=Math.floor(top/9)-1;row<=Math.ceil(bottom/9)+1;row++){
-  const y=8+row*9,x=865+Math.sin(y/110)*20+((row%3+3)%3)*14;
+  const y=8+row*9,x=villageRiverSection(y).left+20+((row%3+3)%3)*14;
   rect(ctx,row%3?'#79b5b0':'#a1ccc0',x,y,8+((row%4+4)%4)*4,2);
  }
 }
@@ -533,7 +533,7 @@ export function drawVillageWorld(ctx,{time=0,residents=[],projects=[],population
  }
  drawWorldDelegates(ctx,delegates);
  if(motion&&terrainVisible){
-  for(let i=0;i<9;i++){const y=54+i*67,x=864+Math.sin(y/105)*19+((clock/250+i*13)%42);rect(ctx,'#add7c66b',x,y,9,1);}
+  for(let i=0;i<9;i++){const y=54+i*67,x=villageRiverSection(y).left+18+((clock/250+i*13)%42);rect(ctx,'#add7c66b',x,y,9,1);}
  }
  ctx.restore();
 }

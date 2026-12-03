@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-import {createUiStateStore} from '../desktop/ui-state-store.mjs';
+import {createUiStateStore} from '../electron/ui-state-store.mjs';
 import {createDraftPersistence,mergeRecoveredDrafts} from '../public/draft-persistence.js';
 import {recoverSendDrafts} from '../public/send-delivery.js';
 

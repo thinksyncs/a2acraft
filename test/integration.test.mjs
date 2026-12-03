@@ -12,9 +12,10 @@ test('App Server bridge: login gate, send, stable-turn steer, stop, origin isola
  t.after(async()=>{if(child?.exitCode===null&&child.signalCode===null){const exited=new Promise(r=>child.once('exit',r));child.kill('SIGTERM');await exited;}await rm(temp,{recursive:true,force:true});});
  // Follow the reviewed desktop package allowlist so new backend imports cannot
  // silently diverge from this isolated fixture. No build or CLI is executed.
- const modules=JSON.parse(await readFile(path.join(root,'src-tauri','backend-files.json'),'utf8'));
- assert(modules.includes('server.mjs'));
- for(const file of modules.filter(file=>/^[a-z0-9-]+\.mjs$/.test(file)))await copyFile(path.join(root,file),path.join(temp,file));
+ const config=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
+ const backend=config.build.extraResources.find(resource=>resource.to==='backend');
+ assert(backend?.filter.includes('server.mjs'));
+ for(const file of backend.filter.filter(file=>/^[a-z0-9-]+\.mjs$/.test(file)))await copyFile(path.join(root,file),path.join(temp,file));
  await copyFile(path.join(root,'package.json'),path.join(temp,'package.json'));
  await mkdir(path.join(temp,'public'));
  for(const entry of await readdir(path.join(root,'public'),{withFileTypes:true}))if(entry.isFile()&&entry.name.endsWith('.js'))await copyFile(path.join(root,'public',entry.name),path.join(temp,'public',entry.name));
@@ -25,9 +26,11 @@ test('App Server bridge: login gate, send, stable-turn steer, stop, origin isola
   child.on('message',message=>{if(message.type==='ready'){clearTimeout(timer);resolve(message);}if(message.type==='startup-error'){clearTimeout(timer);reject(Error(message.message));}});
   child.once('error',error=>{clearTimeout(timer);reject(error);});child.once('exit',code=>{clearTimeout(timer);reject(Error('Server exited '+code+': '+stderr));});
  });
+  assert.equal((await fetch(base+'/desktop-session-start')).status,404);
+  assert.equal((await fetch(base+'/desktop-session-start',{method:'POST'})).status,404);
   const post=async(route,data={})=>{const r=await fetch(base+'/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Chat-UI':'1'},body:JSON.stringify(data)});return {status:r.status,body:await r.json()};};
   const initial=await (await fetch(base+'/api/state')).json();assert.equal(initial.policy.ok,false);
-  const connected=await post('connect');assert.equal(connected.status,200);assert.equal(connected.body.policy.ok,true);
+  const connected=await post('connect',{allowCloud:true});assert.equal(connected.status,200);assert.equal(connected.body.policy.ok,true);
   const c=(await post('conversations',{title:'Test'})).body;
   assert.equal((await post('send',{id:c.id,text:'Hello',model:'fixture-model'})).status,200);
   assert.equal((await post('steer',{id:c.id,text:'Wrong turn',expectedTurnId:'old-turn'})).status,400);

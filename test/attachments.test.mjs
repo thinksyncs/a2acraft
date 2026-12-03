@@ -143,7 +143,7 @@ async function serverFixture(t){
 
 test('Attachment HTTP bridge: image-only send, retry, document steer, shared context, session isolation and restart', {timeout:30000},async t=>{
  const f=await serverFixture(t);
- assert.equal((await f.post('connect')).status,200);
+ assert.equal((await f.post('connect',{allowCloud:true})).status,200);
  const source=(await f.post('conversations',{title:'Image source'})).body;
  const target=(await f.post('conversations',{title:'Context target'})).body;
  const uploaded=await f.upload(source.id,'clipboard.png',png);

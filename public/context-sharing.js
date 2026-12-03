@@ -44,6 +44,10 @@ export function initContextSharing({getChats,getBoard,onBoard,api,demo,available
     if (!available() || sourceId === targetId) return;
     const source = getChats().find(chat => chat.id === sourceId), target = getChats().find(chat => chat.id === targetId);
     if (!source || !target) return;
+    const allowImportedShare = Boolean(source.migration);
+    if (allowImportedShare && !window.confirm(getLocale()==='en'
+      ? `Share an excerpt from “${source.title}” with “${target.title}”? The next AI request in that chat can send the excerpt to the model.`
+      : `「${source.title}」の抜粋を「${target.title}」へ共有しますか？ 共有先で次にAIを実行すると、この抜粋もモデルに送信されます。`)) return;
     const id = crypto.randomUUID(), arrow = addArrow(id,sourceId,targetId);
     arrow.node.classList.add('is-sending'); arrow.label.textContent = chatText('送信中');
     $('#context-transfer-status').hidden = false; $('#context-transfer-status').textContent = source.title + ' → ' + target.title + chatText(' · 共有中');
@@ -54,7 +58,7 @@ export function initContextSharing({getChats,getBoard,onBoard,api,demo,available
         if (!messages.length) throw Error(chatText('共有できる会話内容がありません。'));
         const text = messages.map(message => message.role.toUpperCase() + ':\n' + message.text).join('\n\n');
         entry = {id,sourceId,targetId,sourceTitle:source.title,targetTitle:target.title,status:'pending',createdAt:Date.now(),characters:Math.min(text.length,16000),preview:text.slice(-300),truncated:text.length > 16000};
-      } else entry = await api('context/transfer',{sourceId,targetId});
+      } else entry = await api('context/transfer',{sourceId,targetId,allowImportedShare});
       if (!getBoard().some(record => record.id === entry.id)) onBoard([...getBoard(),entry]);
       arrow.label.textContent = chatText('共有済み');
       $('#context-transfer-status').textContent = source.title + ' → ' + target.title + chatText(' · 次の指示に添付します');

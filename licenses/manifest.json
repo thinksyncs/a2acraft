@@ -2,6 +2,11 @@
   "schema": 1,
   "packages": [
     {
+      "path": "node_modules/electron/package.json",
+      "name": "electron",
+      "version": "44.9.1"
+    },
+    {
       "path": "node_modules/@xberg-io/xberg/package.json",
       "name": "@xberg-io/xberg",
       "version": "1.3.7"
@@ -9,8 +14,7 @@
     {
       "path": "node_modules/@xberg-io/xberg-darwin-arm64/package.json",
       "name": "@xberg-io/xberg-darwin-arm64",
-      "version": "1.3.7",
-      "target": "darwin-arm64"
+      "version": "1.3.7"
     },
     {
       "path": "node_modules/@xterm/xterm/package.json",
@@ -40,8 +44,7 @@
     {
       "path": "node_modules/@openai/codex-darwin-arm64/package.json",
       "name": "@openai/codex",
-      "version": "0.169.0-darwin-arm64",
-      "target": "darwin-arm64"
+      "version": "0.169.0-darwin-arm64"
     }
   ],
   "nativeComponents": [
@@ -88,7 +91,6 @@
     {
       "name": "Codex voice runtime",
       "version": "0.169.0 package",
-      "target": "darwin-arm64",
       "source": "codex-voice-sources.json and codex-voice-manifest.json retain individual upstream versions and hashes"
     }
   ],
@@ -237,6 +239,18 @@
       "source": "https://github.com/xberg-io/xberg/blob/cf114034593096670ffc3975dcc062eea57df9cb/THIRD_PARTY_LICENSES.md"
     },
     {
+      "input": "node_modules/electron/dist/LICENSE",
+      "output": "electron-LICENSE.txt",
+      "sha256": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
+      "source": "https://github.com/electron/electron/blob/v44.9.1/LICENSE"
+    },
+    {
+      "input": "node_modules/electron/dist/LICENSES.chromium.html",
+      "output": "electron-LICENSES.chromium.html",
+      "sha256": "3375e2a9bd7bc631738fde10be6548a76efe8cf5e4b8826b8140ba8b0c4d6353",
+      "source": "https://github.com/electron/electron/releases/tag/v44.9.1"
+    },
+    {
       "input": "node_modules/@xberg-io/xberg/LICENSE",
       "output": "xberg-LICENSE.txt",
       "sha256": "081ff9e2978a771dc90f475aa5130871d85debdf120683cbb860b41662641272",
@@ -275,7 +289,7 @@
     {
       "input": "NOTICE.md",
       "output": "A2ACraft-NOTICE.md",
-      "sha256": "7432ceb4fd2df9bc15387c15dc65c24820ac25e966d76bcbd6e921cf6859de3c",
+      "sha256": "e10be0549975b1a87692e67796e79bb306e84ddb2aecf104b1d8fdc38a9daa71",
       "source": "https://github.com/thinksyncs/a2acraft"
     },
     {
@@ -306,72 +320,62 @@
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/NOTICE.md",
       "output": "codex-voice-NOTICE.md",
       "sha256": "40097a1799441051aa0b6645cdc819cceb19be73cdd265eb602aa2b15e0b1f48",
-      "source": "Official @openai/codex@0.169.0-darwin-arm64 distribution; source commit d32063f96c2dff1dc96af839b3952abb6acfeda4",
-      "target": "darwin-arm64"
+      "source": "Official @openai/codex@0.169.0-darwin-arm64 distribution; source commit d32063f96c2dff1dc96af839b3952abb6acfeda4"
     },
     {
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/sources.json",
       "output": "codex-voice-sources.json",
       "sha256": "5613f37012effc3e28cdad52a7c88b9098aaaf7aae43f3cb7199f55ffbb15908",
-      "source": "Official @openai/codex@0.169.0-darwin-arm64 distribution; source commit d32063f96c2dff1dc96af839b3952abb6acfeda4",
-      "target": "darwin-arm64"
+      "source": "Official @openai/codex@0.169.0-darwin-arm64 distribution; source commit d32063f96c2dff1dc96af839b3952abb6acfeda4"
     },
     {
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/manifest.json",
       "output": "codex-voice-manifest.json",
       "sha256": "de47c1e0b9145db978ef68e4daa1c65dd84a9e99dc3c9428408bda019ffa8cff",
-      "source": "Official @openai/codex@0.169.0-darwin-arm64 distribution; source commit d32063f96c2dff1dc96af839b3952abb6acfeda4",
-      "target": "darwin-arm64"
+      "source": "Official @openai/codex@0.169.0-darwin-arm64 distribution; source commit d32063f96c2dff1dc96af839b3952abb6acfeda4"
     },
     {
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/licenses/LGPL-2.1.txt",
       "output": "codex-voice-LGPL-2.1.txt",
       "sha256": "ad2eec519ebd4b5df86ea84dff24ae3bfa2edea846a703b58902dd221ae375db",
-      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/LGPL-2.1.txt",
-      "target": "darwin-arm64"
+      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/LGPL-2.1.txt"
     },
     {
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/licenses/Opus.txt",
       "output": "codex-voice-Opus.txt",
       "sha256": "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
-      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/Opus.txt",
-      "target": "darwin-arm64"
+      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/Opus.txt"
     },
     {
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/licenses/PCRE2.md",
       "output": "codex-voice-PCRE2.md",
       "sha256": "197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811",
-      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/PCRE2.md",
-      "target": "darwin-arm64"
+      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/PCRE2.md"
     },
     {
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/licenses/libffi.txt",
       "output": "codex-voice-libffi.txt",
       "sha256": "17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c",
-      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/libffi.txt",
-      "target": "darwin-arm64"
+      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/libffi.txt"
     },
     {
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/licenses/proxy-libintl.txt",
       "output": "codex-voice-proxy-libintl.txt",
       "sha256": "d245807f90032872d1438d741ed21e2490e1175dc8aa3afa5ddb6c8e529b58e5",
-      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/proxy-libintl.txt",
-      "target": "darwin-arm64"
+      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/proxy-libintl.txt"
     },
     {
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/licenses/sljit.txt",
       "output": "codex-voice-sljit.txt",
       "sha256": "5f216505c0f6ea3273caec89e766eef93cdeb7bbb0c429f9360116d7c938feeb",
-      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/sljit.txt",
-      "target": "darwin-arm64"
+      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/sljit.txt"
     },
     {
       "input": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/codex-resources/voice/licenses/zlib.txt",
       "output": "codex-voice-zlib.txt",
       "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
-      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/zlib.txt",
-      "target": "darwin-arm64"
+      "source": "https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/third_party/voice/licenses/zlib.txt"
     }
   ],
-  "coverage": "Preserves runtime npm and font notices, official Codex and ripgrep notices, and identified Xberg native-library notices. The reviewed Apple Silicon distribution also indexes the native Codex voice notices. The bundled Node distribution license and its third-party notices are supplied in backend/NODE-LICENSE. Compiled Rust crate-level attribution completeness remains a general-release review item."
+  "coverage": "Preserves Electron-provided aggregate notices, runtime npm/font notices, official Codex and voice notices, ripgrep notices, and identified Xberg native-library notices. Compiled Rust crate-level attribution completeness remains a general-release review item."
 }

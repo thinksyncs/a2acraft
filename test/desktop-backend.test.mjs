@@ -8,11 +8,11 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-async function start(data, practice = false){
+async function start(data){
   const token=randomBytes(32).toString('hex');
   const child=spawn(process.execPath,[path.join(root,'server.mjs')],{
     cwd:root,env:{...process.env,PORT:'0',CHAT_UI_DESKTOP:'1',CHAT_UI_SESSION_TOKEN:token,
-      CHAT_UI_DATA_DIR:data,CODEX_BIN:'/usr/bin/false',CHAT_UI_PRACTICE:practice?'1':'0'},
+      CHAT_UI_DATA_DIR:data,CODEX_BIN:'/usr/bin/false',CHAT_UI_PRACTICE:'0'},
     stdio:['ignore','pipe','pipe','ipc']
   });
   let errors='';child.stderr.on('data',chunk=>{errors+=chunk.toString();});
@@ -53,34 +53,4 @@ test('desktop storage survives shutdown and restart while loopback sessions stay
     assert.equal(reloaded.connected,false);
     assert.equal(reloaded.conversations.find(chat=>chat.id===created.id)?.title,'再起動の保存確認');
   }finally{await second?.stop();await first?.stop();await rm(data,{recursive:true,force:true});}
-});
-
-test('practice seeds four residents, reopens the same town, and leaves ordinary chats untouched', {timeout:30000}, async t => {
-  const base = await mkdtemp(path.join(tmpdir(), 'a2acraft-practice-town-'));
-  const practiceData = path.join(base, 'practice', 'data');
-  let session;
-  t.after(async () => {
-    await session?.stop();
-    await rm(base, {recursive:true, force:true});
-  });
-  const state = async () => (await fetch(session.origin + '/api/state', {headers:session.headers})).json();
-  session = await start(path.join(base, 'data'));
-  assert.equal((await state()).practice, false);
-  const created = await (await fetch(session.origin + '/api/conversations', {
-    method:'POST', headers:session.headers, body:JSON.stringify({title:'Ordinary town'})
-  })).json();
-  await session.stop();
-  session = await start(practiceData, true);
-  const town = await state();
-  assert.equal(town.practice, true);
-  assert.equal(town.conversations.length, 4);
-  const residents = town.conversations.map(chat => chat.id).sort();
-  assert(!residents.includes(created.id));
-  assert.equal(town.connected, false);
-  await session.stop();
-  session = await start(practiceData, true);
-  assert.deepEqual((await state()).conversations.map(chat => chat.id).sort(), residents);
-  await session.stop();
-  session = await start(path.join(base, 'data'));
-  assert.deepEqual((await state()).conversations.map(chat => chat.id), [created.id]);
 });

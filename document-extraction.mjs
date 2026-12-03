@@ -81,6 +81,7 @@ export async function extractDocument(input) {
       for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL', 'CHAT_UI_PACKAGE_ROOT']) {
         if (process.env[key]) env[key] = process.env[key];
       }
+      if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = '1';
       const child = fork(modulePath, ['--extract-document-worker'], {
         env, execArgv: ['--max-old-space-size=256'],
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'advanced',

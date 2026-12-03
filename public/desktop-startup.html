@@ -2,17 +2,34 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <title>A2ACraft</title>
   <style>
-    :root { color-scheme: dark; background: #142426; color: #f4e8c5; font: 15px -apple-system, sans-serif; }
-    body { min-height: 100vh; margin: 0; display: grid; place-content: center; text-align: center; gap: 12px; }
-    h1 { font-size: 23px; margin: 0; }
-    p { color: #bccfc7; margin: 0; line-height: 1.8; }
+    :root { color-scheme: dark; background: #172521; color: #f6efdf; font: 15px/1.6 -apple-system, system-ui, sans-serif; }
+    body { min-height: 100vh; margin: 0; display: grid; align-items: center; }
+    .landscape, .shade { position: fixed; inset: 0; width: 100%; height: 100%; }
+    .landscape { object-fit: cover; object-position: 64% 49%; image-rendering: pixelated; }
+    .shade { background: linear-gradient(90deg,#11211ff5 0%,#142321e8 25%,#162522a8 45%,#17251c20 68%),linear-gradient(0deg,#0a1110b8,transparent 26%); }
+    main { position: relative; margin: 0 clamp(26px,5.5vw,100px); max-width: 35rem; }
+    h1 { margin: 0 0 .22em -.035em; font: 500 clamp(60px,8vw,130px)/.96 Baskerville,Georgia,serif; letter-spacing: -.055em; }
+    p { margin: 0; color: #ebe1cc; }
+    p span { display: block; }
+    p span[lang=en] { color: #d4cebe; font-size: .88em; }
+    .trail { position: relative; width: 9rem; height: 3px; margin-top: 24px; background: #e9cc8e38; overflow: hidden; border-radius: 2px; }
+    .trail::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: #e9cc8e; animation: travel 2.2s ease-in-out infinite alternate; }
+    @keyframes travel { to { transform: translateX(150%); } }
+    @media (prefers-reduced-motion: reduce) { .trail::after { animation: none; } }
+    @media (max-width: 620px) { .shade { background: linear-gradient(90deg,#11211fee,#11211f99 70%,#11211f55); } }
   </style>
 </head>
 <body>
-  <h1>A2ACraft</h1>
-  <p role="status"><span lang="ja">保存した会話と地図を読み込んでいます…</span><br><span lang="en">Loading your saved chats and map…</span></p>
+  <img class="landscape" src="assets/arrival-landscape.png" alt="">
+  <div class="shade" aria-hidden="true"></div>
+  <main>
+    <h1 lang="en">A2ACraft</h1>
+    <p role="status"><span lang="ja">保存した会話と地図を読み込んでいます…</span><span lang="en">Loading your saved chats and map…</span></p>
+    <div class="trail" aria-hidden="true"></div>
+  </main>
 </body>
 </html>

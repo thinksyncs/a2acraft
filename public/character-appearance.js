@@ -6,6 +6,29 @@ const appearances={
   martialArtist:{id:'martial-artist',get label(){return worldText('武道家');},icon:'martial-artist'}
 };
 
+// The portrait belongs to the resident, even when a new quest changes their job.
+const portraitsBySeed = ['mage', 'hero', 'martial-artist', 'priest'];
+
+export function residentSeed(id) {
+  let seed = 2166136261;
+  for (let index = 0; index < id.length; index++) {
+    seed = Math.imul(seed ^ id.charCodeAt(index), 16777619);
+  }
+  return seed >>> 0;
+}
+
+export function residentAppearance(seed) {
+  return portraitsBySeed[seed % portraitsBySeed.length];
+}
+
+export function characterPortrait(conversationId, className = '') {
+  const portrait = document.createElement('span');
+  portrait.className = ('character-portrait ' + className).trim();
+  portrait.dataset.portrait = residentAppearance(residentSeed(conversationId));
+  portrait.setAttribute('aria-hidden', 'true');
+  return portrait;
+}
+
 // Appearance follows the saved role; it never changes skills or permissions.
 export function characterAppearance(role){
   const value=String(role??'').normalize('NFKC').toLowerCase();
@@ -18,8 +41,9 @@ export function characterAppearance(role){
   return {...appearances.hero};
 }
 
-export function characterIcon(role,className='equipment-icon'){
+export function characterIcon(role,className='equipment-icon',conversationId=''){
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),use=document.createElementNS(ns,'use');
   svg.setAttribute('class',className);svg.setAttribute('viewBox','0 0 64 80');svg.setAttribute('aria-hidden','true');
-  use.setAttribute('href','/assets/equipment.svg#'+characterAppearance(role).icon);svg.append(use);return svg;
+  const style=conversationId ? residentAppearance(residentSeed(conversationId)) : characterAppearance(role).icon;
+  use.setAttribute('href','/assets/equipment.svg#'+style);svg.append(use);return svg;
 }

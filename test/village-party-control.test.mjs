@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { residentAppearance, residentSeed } from "../public/character-appearance.js";
+import { projectVillage } from "../public/village-model.js";
 import { projectVillageActivities } from "../public/village-activity.js";
 import { villageControlTarget } from "../public/village-party-control.js";
 
@@ -45,4 +47,24 @@ test("rechecking a stale selection cannot substitute another member for a missin
   assert.equal(villageControlTarget(withoutLeader, selection), null);
   assert.equal(villageControlTarget(withoutLeader, "protagonist"), null);
   assert.equal(villageControlTarget(projectVillageActivities({}, chats), selection), null);
+});
+
+test("a resident keeps the same portrait in a formation after changing roles", () => {
+  const localChats = chats.map(chat => ({
+    ...chat, title: chat.id, messages: [{ role: "user", text: "Plan an island walk." }],
+  }));
+  const appearances = people => Object.fromEntries(
+    people.map(person => [person.conversationId, person.appearance]),
+  );
+  const expected = Object.fromEntries(localChats.map(chat => [
+    chat.id, residentAppearance(residentSeed(chat.id)),
+  ]));
+  assert.notEqual(expected.leader, expected.member);
+  assert.deepEqual(appearances(projectVillage(localChats).residents), expected);
+
+  for (const roles of [["mage", "priest"], ["priest", "mage"]]) {
+    const members = localChats.map((chat, i) => ({ conversationId: chat.id, role: roles[i] }));
+    const activities = projectVillageActivities({ party: { party: { ...party, members } } }, localChats);
+    assert.deepEqual(appearances(activities.protagonist.members), expected);
+  }
 });

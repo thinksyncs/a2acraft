@@ -1,0 +1,438 @@
+import AppKit
+import XCTest
+import Vision
+
+final class FirstLaunchTests: XCTestCase {
+    private let exploreLabels = ["Explore the island", "島を歩く"]
+    private let localModeLabels = ["Local mode · No AI fees", "ローカルモード · AI利用料なし"]
+    private let settingsTitles = ["ChatGPT account", "ChatGPT アカウント接続"]
+    private let settingsConnectLabels = ["settings-connect-btn", "Connect to Codex", "Codexに接続"]
+
+    private func matchesFixtureLabels(_ names: [String]) -> NSPredicate {
+        NSPredicate(format: "identifier IN %@ OR label IN %@ OR title IN %@ OR value IN %@", names, names, names, names)
+    }
+
+    @MainActor
+    private func control(_ type: XCUIElement.ElementType, in app: XCUIApplication,
+                         labels: [String], arrow: String? = nil) -> XCUIElement {
+        // Different WebKit versions may include the trailing decorative arrow in the AX title.
+        let names = labels + (arrow.map { suffix in labels.map { "\($0) \(suffix)" } } ?? [])
+        return app.webViews.descendants(matching: type).matching(
+            NSPredicate(format: "label IN %@ OR title IN %@ OR identifier IN %@", names, names, names)
+        ).firstMatch
+    }
+
+    @MainActor
+    private func localModeIndicator(in app: XCUIApplication) -> XCUIElement {
+        app.webViews.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@ OR title IN %@ OR value IN %@", localModeLabels, localModeLabels, localModeLabels)
+        ).firstMatch
+    }
+
+    @MainActor
+    private func launchFixture(protocolLog: URL? = nil) throws -> XCUIApplication {
+        let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let fixtureControl = directory.appendingPathComponent("fixture/control.json")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: fixtureControl.path),
+                          "The browser fixture runs only on a fresh GitHub-hosted Mac.")
+        let appURL = directory.appendingPathComponent("AppUnderTest.app").resolvingSymlinksInPath()
+        let app = XCUIApplication(url: appURL)
+        app.launchEnvironment["A2ACRAFT_FIXTURE_CONTROL"] = fixtureControl.path
+        if let protocolLog { app.launchEnvironment["A2ACRAFT_FIXTURE_LOG"] = protocolLog.path }
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    func testSettingsOffersCloudConsent() throws {
+        continueAfterFailure = false
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: log, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: log) }
+        let app = try launchFixture(protocolLog: log)
+        defer { app.terminate() }
+        let menu = control(.any, in: app, labels: ["Open all features"])
+        XCTAssertTrue(menu.waitForExistence(timeout: 45) && menu.isHittable, "The chat did not expose its features menu.")
+        guard let settings = openMenuSettingsButton(in: app, opener: menu) else { return }
+        settings.click()
+        let destination = app.descendants(matching: .any).matching(matchesFixtureLabels(settingsTitles)).firstMatch
+        let connect = app.buttons.matching(matchesFixtureLabels(settingsConnectLabels)).firstMatch
+        guard destination.waitForExistence(timeout: 10) else {
+            reportConsentState(app, stage: "settings title", source: connect)
+            XCTFail("Selecting Connection settings must expose the account settings title.")
+            return
+        }
+        guard connect.waitForExistence(timeout: 10) else {
+            reportConsentState(app, stage: "settings connection action", source: connect)
+            XCTFail("Account settings must expose its Connect to Codex button.")
+            return
+        }
+        let web = app.webViews.firstMatch
+        let viewport = app.windows.firstMatch.frame.intersection(web.frame)
+        let bounds = connect.frame
+        if !viewport.isEmpty, !bounds.isEmpty, !viewport.intersects(bounds) {
+            web.scroll(byDeltaX: 0, deltaY: viewport.midY - bounds.midY)
+        }
+        let usable = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES")
+        let ready = XCTNSPredicateExpectation(predicate: usable, object: connect)
+        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
+            reportConsentState(app, stage: "settings readiness", source: connect)
+            XCTFail("Connect to Codex was not enabled and hittable.")
+            return
+        }
+        connect.click()
+        guard let consent = waitForConsent(app, stage: "settings", source: connect) else { return }
+        XCTAssertEqual(app.dialogs.count, 0, "Settings must present its cloud choice inline.")
+        consent.cancel.click()
+        let settingsReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
+        guard XCTWaiter.wait(for: [settingsReady], timeout: 10) == .completed else {
+            reportConsentState(app, stage: "settings after cancel", source: connect)
+            XCTFail("Cancelling cloud access did not restore the actionable Connect to Codex control.")
+            return
+        }
+        let localMode = app.descendants(matching: .any).matching(matchesFixtureLabels(localModeLabels)).firstMatch
+        XCTAssertTrue(localMode.waitForExistence(timeout: 5), "Cancelling cloud access must preserve local mode.")
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertFalse(consent.accept.exists || consent.cancel.exists)
+        XCTAssertFalse(control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists)
+        let protocolLog = try Data(contentsOf: log)
+        XCTAssertTrue(protocolLog.isEmpty, "Cancelling cloud access must leave the fixture app-server unused.")
+        print("CLOUD_CONSENT cancellation=accessibility")
+    }
+
+    @MainActor
+    func testConnectOpensDefaultBrowser() throws {
+        continueAfterFailure = false
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: log, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: log) }
+        let app = try launchFixture(protocolLog: log)
+        defer { app.terminate() }
+        // This fixed fixture contains no OAuth state, code, account, or query string.
+        let fixture = URL(string: "https://auth.openai.com/fixture-login")!
+        let handler = try XCTUnwrap(NSWorkspace.shared.urlForApplication(toOpen: fixture),
+                                    "macOS did not resolve a default HTTPS browser.")
+        let browser = XCUIApplication(url: handler)
+        let composer = control(.textView, in: app, labels: ["Message"])
+        let chatLogin = control(.button, in: app, labels: ["Sign in with ChatGPT"])
+        XCTAssertTrue(composer.waitForExistence(timeout: 45) && composer.isHittable, "The initial chat composer did not appear.")
+        XCTAssertTrue(chatLogin.waitForExistence(timeout: 10) && chatLogin.isHittable, "The initial chat did not expose optional ChatGPT sign-in.")
+        chatLogin.click()
+        guard let consent = waitForConsent(app, stage: "chat", source: chatLogin) else { return }
+        let beforeConsent = try Data(contentsOf: log)
+        XCTAssertTrue(beforeConsent.isEmpty, "The Codex CLI started before the user enabled cloud execution.")
+        consent.accept.click()
+        try checkBrowserAddress(browser, fixture: fixture, action: "Sign in with ChatGPT")
+
+        // Close only the verified synthetic tab. A second activation without opening the
+        // fixture URL must not pass by reusing the browser's previous visible address.
+        browser.typeKey("w", modifierFlags: .command)
+        app.activate()
+        let reopen = control(.link, in: app, labels: ["Reopen browser"], arrow: "↗")
+        XCTAssertTrue(reopen.waitForExistence(timeout: 15), "The pending sign-in link did not appear.")
+        reopen.click()
+        try checkBrowserAddress(browser, fixture: fixture, action: "Reopen browser")
+
+        browser.typeKey("w", modifierFlags: .command)
+        app.activate()
+        let help = control(.any, in: app, labels: ["Browser didn’t open?"])
+        let safariButton = control(.button, in: app, labels: ["Open in Safari"])
+        XCTAssertTrue(help.waitForExistence(timeout: 15), "The browser troubleshooting disclosure did not appear.")
+        XCTAssertFalse(safariButton.exists, "Browser troubleshooting should be collapsed initially.")
+        help.click()
+        XCTAssertTrue(safariButton.waitForExistence(timeout: 10), "Expanding browser help did not expose Open in Safari.")
+        safariButton.click()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.Safari")
+        try checkBrowserAddress(safari, fixture: fixture, action: "Open in Safari")
+    }
+
+    @MainActor
+    private func openMenuSettingsButton(in app: XCUIApplication, opener: XCUIElement) -> XCUIElement? {
+        let settings = NSPredicate(format: "identifier == %@ OR label == %@ OR title == %@ OR identifier == %@",
+                                   "workspace-menu-settings", "Connection settings", "Connection settings", "Connection settings")
+        let close = NSPredicate(format: "identifier == %@ OR label == %@ OR title == %@", "workspace-menu-close", "Close", "Close")
+        let title = NSPredicate(format: "identifier == %@ OR label == %@ OR title == %@ OR value == %@",
+                                "workspace-menu-title", "What would you like to do?", "What would you like to do?", "What would you like to do?")
+        let appClose = app.buttons.matching(close)
+        let appButtons = app.buttons.matching(settings)
+        let settingsAlreadyVisible = appButtons.allElementsBoundByIndex.contains { $0.isEnabled && $0.isHittable }
+        opener.click()
+        let deadline = Date(timeIntervalSinceNow: 12)
+        repeat {
+            let visible = appButtons.allElementsBoundByIndex.filter { $0.isEnabled && $0.isHittable }
+            let identified = visible.filter { $0.identifier == "workspace-menu-settings" }
+            if identified.count == 1 { return identified[0] }
+            // Without a DOM identifier, require a single newly exposed actionable Settings button.
+            if !settingsAlreadyVisible && visible.count == 1 { return visible[0] }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        } while Date() < deadline
+
+        let web = app.webViews.firstMatch
+        let window = app.windows.firstMatch
+        func states(_ query: XCUIElementQuery) -> String {
+            let matches = query.allElementsBoundByIndex.prefix(3)
+            return matches.map { "type=\($0.elementType.rawValue),enabled=\($0.isEnabled),hittable=\($0.isHittable),frame=\($0.frame)" }.joined(separator: " | ")
+        }
+        let appAny = app.descendants(matching: .any)
+        let webAny = web.descendants(matching: .any)
+        print("SETTINGS_MENU sourceExists=\(opener.exists) sourceHittable=\(opener.exists && opener.isHittable) window=\(window.frame) web=\(web.frame)")
+        if opener.exists { print("SETTINGS_MENU sourceFrame=\(opener.frame) sourceType=\(opener.elementType.rawValue)") }
+        print("SETTINGS_MENU app title=[\(states(appAny.matching(title)))] closeButtons=[\(states(appClose))] closeAny=[\(states(appAny.matching(close)))]")
+        print("SETTINGS_MENU app settingsButtons=[\(states(appButtons))] settingsAny=[\(states(appAny.matching(settings)))]")
+        print("SETTINGS_MENU web title=[\(states(webAny.matching(title)))] closeButtons=[\(states(web.buttons.matching(close)))] closeAny=[\(states(webAny.matching(close)))]")
+        print("SETTINGS_MENU web settingsButtons=[\(states(web.buttons.matching(settings)))] settingsAny=[\(states(webAny.matching(settings)))]")
+        reportNavigationOCR(app, stage: "SETTINGS_MENU", markers: ["What would you like to do?", "Close", "Connection settings"])
+        XCTFail("The open features menu did not expose a unique actionable Connection settings button.")
+        return nil
+    }
+
+    @MainActor
+    private func reportNavigationOCR(_ app: XCUIApplication, stage: String, markers: [String]) {
+        let window = app.windows.firstMatch
+        guard app.state == .runningForeground, window.exists, !window.frame.isEmpty else { return }
+        // Emit only known fixture labels. Never use screen text to select or activate a control.
+        let recognition = VNRecognizeTextRequest()
+        recognition.recognitionLevel = .accurate
+        recognition.recognitionLanguages = ["en-US", "ja-JP"]
+        do {
+            try VNImageRequestHandler(data: window.screenshot().pngRepresentation, options: [:]).perform([recognition])
+            let lines = (recognition.results ?? []).compactMap { observation -> (String, CGRect)? in
+                guard let candidate = observation.topCandidates(1).first else { return nil }
+                return (normalizedFixtureText(candidate.string), observation.boundingBox)
+            }
+            let fullText = lines.map { $0.0 }.joined()
+            for marker in markers {
+                let token = normalizedFixtureText(marker)
+                guard fullText.contains(token) else { continue }
+                // Distinguish an action on its own line from a phrase inside the account description.
+                let hits = lines.filter { $0.0.contains(token) }.prefix(3).map { text, box in
+                    let kind = text == token ? "exact" : "fragment"
+                    return "\(kind)@\(Int(box.midX * 100)),\(Int((1 - box.midY) * 100))"
+                }
+                let locations = hits.isEmpty ? "wrapped" : hits.joined(separator: " | ")
+                print("\(stage) windowOCR marker=\(marker) lineCentersPercent=[\(locations)]")
+            }
+        } catch {
+            print("\(stage) window OCR unavailable")
+        }
+    }
+
+    private func normalizedFixtureText(_ value: String) -> String {
+        value.lowercased().filter { !$0.isWhitespace }
+    }
+
+    @MainActor
+    private func reportSettingsSnapshot(_ app: XCUIApplication) {
+        let elements = app.descendants(matching: .any)
+        let local = app.staticTexts[localModeLabels[0]].exists
+        let localPredicate = elements.matching(matchesFixtureLabels(localModeLabels)).firstMatch.exists
+        // Both the heading and its labelled region can legitimately match the same title.
+        let title = elements.matching(identifier: settingsTitles[0]).firstMatch.exists
+        let titlePredicate = elements.matching(matchesFixtureLabels(settingsTitles)).firstMatch.exists
+        let buttonByName = app.buttons["Connect to Codex"].exists
+        let buttonByID = app.buttons["settings-connect-btn"].exists
+        let buttonPredicate = app.buttons.matching(matchesFixtureLabels(settingsConnectLabels)).firstMatch.exists
+        print("SETTINGS_QUERY localNamed=\(local) localPredicate=\(localPredicate) titleNamed=\(title) titlePredicate=\(titlePredicate) buttonNamed=\(buttonByName) buttonID=\(buttonByID) buttonPredicate=\(buttonPredicate)")
+
+        // Inspect a single snapshot. Only fixed fixture markers and structural metadata leave this function.
+        let markers = ["local": localModeLabels, "title": settingsTitles, "connect": settingsConnectLabels,
+                       "accountCard": ["Codex App Server"], "readiness": ["codex-readiness-btn", "Check chat and file work"],
+                       "nav": ["town-navigation-title", "Town and party"], "signIn": ["Sign in with ChatGPT"],
+                       "menu": ["workspace-menu-title", "What would you like to do?"], "composer": ["prompt", "Message"],
+                       "cancel": ["inline-cloud-choice-cancel", "Cancel"], "enable": ["inline-cloud-choice-accept", "Enable Codex"]]
+        let window = app.windows.firstMatch
+        guard app.state == .runningForeground, window.exists, let snapshot = try? window.snapshot() else {
+            print("SETTINGS_AX window snapshot unavailable")
+            return
+        }
+        let limit = 256
+        var queue: [(any XCUIElementSnapshot, Int)] = [(snapshot, 0)]
+        var counts: [UInt: Int] = [:], hits: [String: [String]] = [:]
+        var omitted = false, index = 0, deepest = 0
+        while index < queue.count {
+            let (node, depth) = queue[index]
+            index += 1
+            deepest = max(deepest, depth)
+            let role = UInt(node.elementType.rawValue)
+            counts[role, default: 0] += 1
+            let attributes = [("id", node.identifier), ("label", node.label), ("title", node.title),
+                              ("value", node.elementType == .staticText ? (node.value as? String ?? "") : "")]
+            for (name, labels) in markers where (hits[name]?.count ?? 0) < 3 {
+                let fields = attributes.compactMap { field, text -> String? in
+                    guard !text.isEmpty else { return nil }
+                    if labels.contains(text) { return field }
+                    if labels.contains(where: { normalizedFixtureText(text).contains(normalizedFixtureText($0)) }) {
+                        return "\(field)~"
+                    }
+                    return nil
+                }
+                if !fields.isEmpty {
+                    hits[name, default: []].append("role=\(role) depth=\(depth) fields=\(fields.joined(separator: ",")) frame=\(node.frame)")
+                }
+            }
+            let remaining = limit - queue.count
+            let children = node.children
+            if children.count > remaining { omitted = true }
+            queue.append(contentsOf: children.prefix(remaining).map { ($0, depth + 1) })
+        }
+        let roles = counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }.joined(separator: ",")
+        print("SETTINGS_AX nodes=\(index) maxDepth=\(deepest) truncated=\(omitted) roleCounts=[\(roles)]")
+        for name in markers.keys.sorted() {
+            print("SETTINGS_AX \(name)=[\((hits[name] ?? []).joined(separator: " | "))]")
+        }
+    }
+
+    @MainActor
+    private func waitForConsent(_ app: XCUIApplication, stage: String, source: XCUIElement)
+        -> (accept: XCUIElement, cancel: XCUIElement)? {
+        let accept = app.buttons["Enable Codex"], cancel = app.buttons["Cancel"]
+        let usable = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES")
+        let acceptReady = XCTNSPredicateExpectation(predicate: usable, object: accept)
+        let cancelReady = XCTNSPredicateExpectation(predicate: usable, object: cancel)
+        guard XCTWaiter.wait(for: [acceptReady, cancelReady], timeout: 12) == .completed else {
+            reportConsentState(app, stage: stage, source: source)
+            XCTFail("The \(stage) sign-in action did not expose actionable Enable Codex and Cancel buttons.")
+            return nil
+        }
+        return (accept, cancel)
+    }
+
+    @MainActor
+    private func reportConsentState(_ app: XCUIApplication, stage: String, source: XCUIElement) {
+        func state(_ element: XCUIElement) -> String {
+            guard element.exists else { return "absent" }
+            return "enabled=\(element.isEnabled),hittable=\(element.isHittable),frame=\(element.frame)"
+        }
+        let web = app.webViews.firstMatch
+        let window = app.windows.firstMatch
+        let local = app.staticTexts["Local mode · No AI fees"].exists
+        let pending = control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists
+        print("CLOUD_CONSENT stage=\(stage) source=\(state(source)) window=\(window.frame) web=\(web.frame) local=\(local) pending=\(pending)")
+        if stage.hasPrefix("settings") {
+            reportSettingsSnapshot(app)
+            reportNavigationOCR(app, stage: "CLOUD_CONSENT", markers: ["Sign in with ChatGPT", "What would you like to do?",
+                "ChatGPT account", "Codex App Server", "Connect to Codex", "Check chat and file work", "Enable Codex", "Cancel"])
+        }
+        print("CLOUD_CONSENT acceptApp=\(state(app.buttons["Enable Codex"])) acceptWeb=\(state(web.buttons["Enable Codex"])) cancel=\(state(app.buttons["Cancel"])) dialogs=\(app.dialogs.count)")
+    }
+
+    @MainActor
+    private func checkBrowserAddress(_ browser: XCUIApplication, fixture: URL, action: String) throws {
+        // Do not launch/activate the browser here: the released app must bring it forward.
+        XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 25),
+                      "\(action) did not bring the default HTTPS browser to the foreground.")
+        browser.typeKey("l", modifierFlags: .command)
+        let fields = browser.toolbars.descendants(matching: .any).matching(
+            NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.textField.rawValue,
+                        XCUIElement.ElementType.searchField.rawValue, XCUIElement.ElementType.comboBox.rawValue])
+        )
+        // Safari may omit https://. Read only the toolbar; never log its contents or
+        // collect browser screenshots, web content, history, or clipboard data.
+        let abbreviated = try XCTUnwrap(fixture.host) + fixture.path
+        let deadline = Date(timeIntervalSinceNow: 10)
+        repeat {
+            for field in fields.allElementsBoundByIndex {
+                if let address = field.value as? String, address == fixture.absoluteString || address == abbreviated {
+                    return
+                }
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+        } while Date() < deadline
+        XCTFail("\(action) did not deliver the synthetic host and path to the browser's address field.")
+    }
+
+    @MainActor
+    func testNormalLaunchOpensLocalWorkChat() {
+        continueAfterFailure = false
+        let testDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let bundle = testDirectory.appendingPathComponent("AppUnderTest.app").resolvingSymlinksInPath()
+        let app = XCUIApplication(url: bundle)
+        app.launch()
+        defer { app.terminate() }
+
+        // No preliminary click, login, or submitted work is needed to start typing locally.
+        let composer = control(.textView, in: app, labels: ["Message", "メッセージ"])
+        let localSend = control(.button, in: app, labels: ["Send on this device", "この端末で送信"])
+        let usable = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES")
+        let composerReady = XCTNSPredicateExpectation(predicate: usable, object: composer)
+        let sendVisible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == YES"), object: localSend)
+        guard XCTWaiter.wait(for: [composerReady, sendVisible], timeout: 60) == .completed else {
+            let diagnostics = testDirectory.appendingPathComponent("hosted-diagnostics")
+            if FileManager.default.fileExists(atPath: diagnostics.path) {
+                reportFirstLaunchFailure(app, composer: composer, localSend: localSend)
+            }
+            XCTFail("The fresh app did not open a writable local work chat.")
+            return
+        }
+        let transcripts = app.webViews.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@ OR label ENDSWITH %@ OR title ENDSWITH %@",
+                        "Conversation history for ", "Conversation history for ", "の会話履歴", "の会話履歴")
+        )
+        XCTAssertEqual(transcripts.count, 1, "The fresh chat should display one conversation history.")
+        let draft = "Local draft"
+        composer.click()
+        composer.typeText(draft)
+        let fullDraft = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
+        XCTAssertEqual(XCTWaiter.wait(for: [fullDraft], timeout: 10), .completed,
+                       "The composer did not retain the complete typed draft.")
+        composer.typeKey("a", modifierFlags: .command)
+        composer.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+
+        let map = control(.any, in: app, labels: ["⌖ Town map", "⌖ 街マップ"])
+        XCTAssertTrue(map.waitForExistence(timeout: 10), "The chat did not expose the map tab.")
+        map.click()
+        let explore = control(.button, in: app, labels: exploreLabels)
+        XCTAssertTrue(explore.waitForExistence(timeout: 15) && explore.isHittable,
+                      "The map tab did not open the usable village.")
+        XCTAssertTrue(localModeIndicator(in: app).exists, "Visiting the village must preserve local mode.")
+        explore.click()
+        XCTAssertFalse(explore.exists, "The village did not respond to Explore the island.")
+    }
+
+    @MainActor
+    private func reportFirstLaunchFailure(_ app: XCUIApplication, composer: XCUIElement, localSend: XCUIElement) {
+        print("FIRST_LAUNCH stage=localWorkChat appState=\(app.state.rawValue)")
+        guard app.state == .runningForeground || app.state == .runningBackground else { return }
+        func status(_ element: XCUIElement) -> String {
+            guard element.exists else { return "absent" }
+            return element.isEnabled ? "enabled" : "disabled"
+        }
+        // Emit only known UI/error markers; the raw accessibility tree can contain URLs and user text.
+        let hierarchy = app.debugDescription
+        let markers = ["Invalid desktop session", "Invalid host", "Invalid origin",
+                       "Could not establish a private connection", "アプリ専用の接続を確認できませんでした",
+                       "The app screen did not become ready", "アプリ画面の起動を確認できませんでした",
+                       "A2ACraft could not start", "A2ACraft を起動できませんでした",
+                       "Open locally (no AI fees)", "ローカルで開く（AI利用料なし）", "Sign in with ChatGPT", "ChatGPTでログイン", "準備中",
+                       "Message", "メッセージ", "Send on this device", "この端末で送信", "Town map", "街マップ",
+                       "LaunchRequested", "BootstrapNavigation", "BootstrapLoaded",
+                       "AppNavigation", "AppDocumentLoaded", "RendererReady"] + localModeLabels + exploreLabels
+        let matches = markers.filter { hierarchy.contains($0) }.joined(separator: " | ")
+        print("FIRST_LAUNCH windows=\(app.windows.count) webViews=\(app.webViews.count) alerts=\(app.alerts.count) buttons=\(app.webViews.buttons.count) composer=\(status(composer)) localSend=\(status(localSend)) markers=[\(matches)]")
+        let window = app.windows.firstMatch
+        guard window.exists, !window.frame.isEmpty else { return }
+        let png = window.screenshot().pngRepresentation
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = "A2ACraftFirstLaunchWindow"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        // Determine whether the controls are drawn even when WKWebView exposes no AX children.
+        // Keep the accessibility assertion; visible text cannot establish that a button is enabled.
+        let recognition = VNRecognizeTextRequest()
+        recognition.recognitionLevel = .accurate
+        recognition.recognitionLanguages = ["en-US", "ja-JP"]
+        do {
+            try VNImageRequestHandler(data: png, options: [:]).perform([recognition])
+            let lines = (recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+            func normalized(_ text: String) -> String {
+                text.lowercased().filter { !$0.isWhitespace }
+            }
+            let recognized = normalized(lines.joined())
+            let visual = markers.filter { recognized.contains(normalized($0)) }.joined(separator: " | ")
+            print("FIRST_LAUNCH windowOCR markers=[\(visual)]")
+        } catch {
+            print("FIRST_LAUNCH window OCR unavailable")
+        }
+    }
+}

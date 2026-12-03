@@ -1,5 +1,5 @@
 import {worldText} from './i18n-world.js';
-import {characterAppearance} from './character-appearance.js';
+import {residentSeed,residentAppearance} from './character-appearance.js';
 
 export const VILLAGE_SQUAD_LIMIT=12;
 const statuses=new Set(['running','stopping','starting','gathering','waiting','paused','completed','cancelled','blocked','uncertain']);
@@ -49,7 +49,8 @@ function formation(input,chats,fallbackRole='担当'){
     seen.add(conversationId);
     // Role is part of the formation receipt validated by both browser and server.
     const recordedRole=text(member.role,120),role=recordedRole||fallbackRole,title=text(chat.title,120)||text(member.title,120)||worldText('会話');
-    members.push({conversationId,name:text(chat.characterName,80)||title,title,role,...(!recordedRole?{roleLabel:worldText(fallbackRole)}:{}),appearance:characterAppearance(role).id,seed:hash(conversationId),isLeader:conversationId===input.leaderId});
+    const seed=residentSeed(conversationId);
+    members.push({conversationId,name:text(chat.characterName,80)||title,title,role,...(!recordedRole?{roleLabel:worldText(fallbackRole)}:{}),appearance:residentAppearance(seed),seed,isLeader:conversationId===input.leaderId});
   }
   // A missing leader is not replaced by an invented assignment.
   const leaderId=members.some(member=>member.isLeader)?input.leaderId:null;

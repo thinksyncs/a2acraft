@@ -1,3 +1,4 @@
+import {characterPortrait} from './character-appearance.js';
 import {worldText, applyWorldLabels, getLocale} from './i18n-world.js';
 import {createWorld3D} from './world-3d.js';
 import {drawWorldPerson} from './village-art.js';
@@ -68,7 +69,7 @@ export function createResidentConversation({host, onReturn, onParty, onExpand}) 
   function closeView() { details.open=false;renderer?.setVisible(false); }
   function closeOutside(event) { if (!root.contains(event.target)) {closeView();companions.open=false;} }
   function closeOnEscape(event) {
-    if (event.key !== 'Escape' || (!details.open&&!companions.open)) return;
+    if (event.key !== 'Escape' || (!details.open&&!companions.open) || root.closest('[inert]') || !document.getElementById('workspace-menu').hidden) return;
     if(companions.open){event.preventDefault();event.stopPropagation();companions.open=false;companionsLabel.focus({preventScroll:true});return;}
     event.preventDefault();event.stopPropagation();closeView();summary.focus({preventScroll:true});
   }
@@ -93,6 +94,10 @@ export function createResidentConversation({host, onReturn, onParty, onExpand}) 
       companions.hidden=recordOnly;changeParty.textContent=value?.squadId?worldText('街で隊を選ぶ'):worldText('仲間を変える');
       encounter = value;root.hidden = !value;host.classList.toggle('resident-chat-active',Boolean(value));
       if (!value) { delete root.dataset.conversationId;return; }
+      if (root.dataset.conversationId !== value.conversationId || !root.querySelector('.resident-speaker-portrait')) {
+        root.querySelector('.resident-speaker-portrait')?.remove();
+        root.prepend(characterPortrait(value.conversationId,'resident-speaker-portrait'));
+      }
       root.dataset.conversationId=value.conversationId;
       root.querySelector('h2').textContent=recordOnly ? worldText('{name}と作業の記録を確認',{name:value.name}) : worldText('{name}と話す',{name:value.name});
       root.querySelector('.resident-facing-status').textContent=worldText('立ち止まって、リーダーと向き合っています。');

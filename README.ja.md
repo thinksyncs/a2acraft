@@ -16,16 +16,16 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 0.4.25以降は、起動時の **Connect** か **設定 → 言語** で **English / 日本語** を切り替えられます。[英語の初回起動ガイド](docs/mac-first-start.en.md)にも、Codexへの接続と専用フォルダへのファイル作成の手順を載せています。
 
-[Apple Silicon用のTauri版0.4.26をダウンロード（ZIP）](https://github.com/thinksyncs/a2acraft/releases/download/v0.4.26-tauri/A2ACraft-0.4.26-Tauri-mac-arm64.zip) · [リリース情報とSHA-256](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.26-tauri)
+[Apple Silicon用のTauri版0.4.26をダウンロード（公証済みZIP）](https://github.com/thinksyncs/a2acraft/releases/download/v0.4.26-tauri/A2ACraft-0.4.26-Tauri-mac-arm64-notarized.zip) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.26-tauri)
 
 アプリ本体はmacOS 13.5以降のApple Silicon Mac（Mシリーズ）向けです。同梱の文書読み取り・音声用の一部部品はmacOS 14以降を必要とします。CodexとNodeはアプリに含まれます。
 
-1. FinderでZIPをダブルクリックし、展開されたフォルダから `A2ACraft.app` を「アプリケーション」に移します。
-2. 「アプリケーション」から **A2ACraft** を開きます。テスター向けのアドホック署名版で、Appleの公証は未取得です。「開発元を確認できない」と表示された場合は、ZIPのSHA-256を下記と照合し、配布元を信頼できる場合に限り、Appleの案内に沿ってこのアプリの起動を許可してください。[Appleの手順](https://support.apple.com/ja-jp/102445)
+1. FinderでZIPをダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」に移します。
+2. 「アプリケーション」から **A2ACraft** を開きます。このZIPに含まれるアプリはDeveloper IDで署名され、Appleの公証を受けています。
 3. **Connect** を選び、案内に従ってChatGPTにログインします。A2ACraftに戻り、会話を開いてメッセージを送ると、Codexの返信が表示されます。
 4. ファイル作成を試すには、新しい会話で入力欄の **＋** を開き、実行範囲を **作業（専用フォルダ内）** にします。「`hello.txt` に `Hello from A2ACraft` と書いて、保存場所を教えて」と送ります。Finderでそのファイルを開き、本文を確認します。
 
-ZIPのSHA-256は `80d48e7a718106a28f59cc2a406eae25c2ceea946dbc2308de77f8b036853c79` です。
+公証済みZIPのSHA-256は `fb4efd380d9454180bfae95383a986451d54a55c1daa03c0245741a109887858` です。
 
 ## 目指す体験
 
@@ -51,15 +51,15 @@ Apple Silicon向けにCodex 0.169.0を同梱し、アプリ専用のChatGPTロ�
 
 取り込んだCodexの会話を開き、継続に必要な内容を準備できます。接続設定では、AIへの送信をせずに会話・ファイル作業の実行範囲を確認できます。
 
-上記の0.4.26はテスター向けの確認版です。Apple Silicon MacでTauri版0.4.23を起動し、会話画面から送ったメッセージに実際のCodexが返信したことをテスターが確認しました。ファイル作業は今回の確認対象外です。
+現在はテスター向けの確認版です。Apple Silicon MacでTauri版0.4.23を起動し、会話画面から送ったメッセージに実際のCodexが返信したことをテスターが確認しました。ファイル作業は今回の確認対象外です。Electron版では履歴の取り込みとChatGPTへの再接続を確認しています。[Electron版の検証状況](docs/preview-status.md)
 
 Tauri 0.4.24では、⌘Rで下書きを保存して画面を再読み込みできます。「ウィンドウ」メニューから表示の復帰・診断ができ、バックエンドが異常終了すると再起動を選べます。
 
-Mac版はTauriとmacOS標準のWebKitを使います。提供を終了したElectron版のデータは元のフォルダで保管できます。Tauri版は専用の保存先を使い、旧版からの自動移行は行いません。
+Rust/Tauri版はMac標準のWebKitで地図と会話を表示します。保存先はそれぞれの版で独立しています。
 
 ## A2ACraftを開発する
 
-開発には `main` を使い、公開版を再現する場合は対応するリリースタグを使います。地図とチャットの画面は `public/`、Codexバックエンドはリポジトリ直下、Tauriのデスクトップ実装は `src-tauri/` にあります。
+両版の開発・配布元は [thinksyncs/a2acraft](https://github.com/thinksyncs/a2acraft) です。開発には `main` を使い、公開版を再現する場合は対応するリリースタグを使います。地図とチャットの共通画面は `public/`、共通のCodexバックエンドはリポジトリ直下、デスクトップ固有の実装は `src-tauri/` と `electron/` にあります。
 
 ```sh
 git clone https://github.com/thinksyncs/a2acraft.git
@@ -68,10 +68,10 @@ npm ci
 npm test
 ```
 
-Apple Silicon MacにNode.js 22以降、Rust、Cargo、Xcode Command Line Toolsを用意して、`npm run tauri:build` でビルドします。
+Apple Silicon MacとNode.js 22以降で、Tauri版は `npm run tauri:build`、Electron版は `npm run dist:mac:arm64` でビルドします。Tauri版にはRust、Cargo、Xcode Command Line Toolsも必要です。
 
 - [Rust/Tauri版をビルドする](docs/tauri.md)
-- [Mac配布版の署名と公証](docs/macos-signing.md)
+- [Electron版をビルドする](docs/electron.md)
 - [初回起動と確認手順](docs/mac-first-start.md)
 - [同梱ソフトウェアの通知](NOTICE.md)
 

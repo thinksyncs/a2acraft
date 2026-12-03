@@ -15,35 +15,61 @@ pub fn is_startup_url(url: &Url) -> bool {
     )
 }
 
-pub fn is_app_url(url: &Url, origin: &str) -> bool {
+pub const SESSION_START_PATH: &str = "/desktop-session-start";
+
+fn is_session_origin(url: &Url, origin: &str) -> bool {
     url.username().is_empty()
         && url.password().is_none()
         && url.origin().ascii_serialization() == origin
 }
 
-pub fn trusted_external(value: &str) -> bool {
+// The unprivileged document exists solely to commit the loopback site in WebKit.
+pub fn is_session_start_url(url: &Url, origin: &str) -> bool {
+    is_session_origin(url, origin)
+        && url.path() == SESSION_START_PATH
+        && url.query().is_none()
+        && url.fragment().is_none()
+}
+
+pub fn is_first_app_url(url: &Url, origin: &str, launch_query: &str) -> bool {
+    is_session_origin(url, origin) && url.path() == "/" && url.fragment().is_none()
+        && url.query() == launch_query.strip_prefix('?')
+}
+
+pub fn is_app_url(url: &Url, origin: &str) -> bool {
+    is_session_origin(url, origin) && url.path() != SESSION_START_PATH
+}
+
+fn secure_external_url(value: &str) -> Option<Url> {
     if value.len() > 8192 {
-        return false;
+        return None;
     }
-    Url::parse(value).is_ok_and(|url| {
+    Url::parse(value).ok().filter(|url| {
         url.scheme() == "https"
             && url.username().is_empty()
             && url.password().is_none()
             && url.port_or_known_default() == Some(443)
-            && match url.host_str() {
-                Some(
-                    "auth.openai.com" | "login.openai.com" | "chatgpt.com" | "auth.chatgpt.com",
-                ) => true,
-                Some("microsoft.com") => {
-                    url.path() == "/devicelogin"
-                        && url.query().is_none()
-                        && url.fragment().is_none()
-                }
-                Some("teams.microsoft.com") => {
-                    url.path().starts_with("/l/") && url.path().len() > 3
-                }
-                _ => false,
+    })
+}
+
+fn is_login_host(url: &Url) -> bool {
+    matches!(url.host_str(), Some("auth.openai.com" | "login.openai.com" | "chatgpt.com" | "auth.chatgpt.com"))
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub fn trusted_login_url(value: &str) -> Option<Url> {
+    secure_external_url(value).filter(is_login_host)
+}
+
+pub fn trusted_external(value: &str) -> bool {
+    secure_external_url(value).is_some_and(|url| {
+        is_login_host(&url) || match url.host_str() {
+            Some("microsoft.com") => {
+                url.path() == "/devicelogin" && url.query().is_none() && url.fragment().is_none()
             }
+            Some("teams.microsoft.com") => url.path().starts_with("/l/") && url.path().len() > 3,
+            _ => false,
+        }
     })
 }
 
@@ -130,6 +156,42 @@ mod tests {
         }
     }
     #[test]
+    fn loopback_bootstrap_is_exact_and_cannot_use_desktop_commands() {
+        let origin = "http://127.0.0.1:4317";
+        let bootstrap = Url::parse(&format!("{origin}{SESSION_START_PATH}")).unwrap();
+        assert!(is_session_start_url(&bootstrap, origin));
+        assert!(!is_app_url(&bootstrap, origin));
+        for suffix in ["?desktop=1", "#anything"] {
+            let variant = Url::parse(&format!("{bootstrap}{suffix}")).unwrap();
+            assert!(!is_session_start_url(&variant, origin));
+            assert!(!is_app_url(&variant, origin));
+        }
+        for address in [
+            "http://127.0.0.1:4317/?desktop=1",
+            "http://127.0.0.1:4317/desktop-session-start/",
+            "http://127.0.0.1:4320/desktop-session-start",
+            "http://user@127.0.0.1:4317/desktop-session-start",
+            "http://localhost:4317/desktop-session-start",
+        ] {
+            assert!(!is_session_start_url(&Url::parse(address).unwrap(), origin));
+        }
+    }
+    #[test]
+    fn launch_navigation_requires_the_selected_mode_at_the_expected_origin() {
+        let origin = "http://127.0.0.1:4317";
+        let query = "?desktop=1&demo=1";
+        assert!(is_first_app_url(&Url::parse(&format!("{origin}/{query}")).unwrap(), origin, query));
+        for address in [
+            "http://127.0.0.1:4317/?desktop=1",
+            "http://127.0.0.1:4317/?desktop=1&demo=1#bad",
+            "http://127.0.0.1:4317/api/state?desktop=1&demo=1",
+            "http://127.0.0.1:4318/?desktop=1&demo=1",
+        ] {
+            assert!(!is_first_app_url(&Url::parse(address).unwrap(), origin, query));
+        }
+    }
+
+    #[test]
     fn urls_are_bounded_to_the_session_and_official_login() {
         assert!(is_app_url(
             &Url::parse("http://127.0.0.1:4317/?demo=1").unwrap(),
@@ -188,6 +250,24 @@ mod tests {
             "https://teams.microsoft.com:444/l/message/123",
         ] {
             assert!(!trusted_external(url), "{url}");
+        }
+    }
+    #[test]
+    fn native_login_opener_only_receives_allowed_https_urls() {
+        let address = "https://auth.openai.com/authorize?state=fixture%2Fvalue&example=a%2Bb";
+        assert_eq!(trusted_login_url(address).unwrap().as_str(), address);
+        for host in ["login.openai.com", "chatgpt.com", "auth.chatgpt.com"] {
+            assert!(trusted_login_url(&format!("https://{host}/")).is_some());
+        }
+        for url in [
+            "https://microsoft.com/devicelogin",
+            "https://teams.microsoft.com/l/message/example",
+            "https://auth.openai.com:444/",
+            "https://user@auth.openai.com/",
+            "https://auth.openai.com.invalid/",
+            "http://chatgpt.com/",
+        ] {
+            assert!(trusted_login_url(url).is_none());
         }
     }
 }

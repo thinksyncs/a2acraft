@@ -12,6 +12,14 @@ const parse=records=>parseCodexRollout([
 ].map(record=>JSON.stringify(record)).join('\n'));
 const texts=result=>result.messages.map(message=>message.text);
 
+test('portable snapshots omit tool recipients, runtime messages and recognizable credentials',()=>{
+ const key='sk-proj-'+'a'.repeat(30),tool=response('assistant','tool parameters','commentary');
+ tool.payload.recipient='functions.example';
+ const value=parse([response('user','<environment_context>\nprivate setup'),tool,response('user','My example '+key),event('agent_message','Authorization: Bearer demo-fixture-value')]);
+ assert.deepEqual(texts(value),['My example [REDACTED]','Authorization: Bearer [REDACTED]']);
+ assert.ok(!JSON.stringify(value).includes(key));assert.ok(value.warnings.length);
+});
+
 test('rollout import excludes analysis and unknown assistant channels from the visible transcript',()=>{
   const result=parse([
     response('user','Create a small map'),
