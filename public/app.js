@@ -662,7 +662,11 @@ function finishViewTransition() {
   pendingView = null; pendingViewFocus = null;
   applyView(next);
   if (onSwitch) onSwitch();
-  else if (view === 'settings') $('#settings-connect-btn').focus();
+  else if (view === 'settings') {
+    const connectButton = $('#settings-connect-btn');
+    connectButton.scrollIntoView({block:'nearest', inline:'nearest'});
+    connectButton.focus({preventScroll:true});
+  }
 }
 function switchView(next, onSwitch) {
   if ($('#workspace').hidden) return;
@@ -1226,8 +1230,9 @@ document.addEventListener('pointerdown', event => dismissWorkspaceMenuOutside(ev
 document.addEventListener('focusin', event => dismissWorkspaceMenuOutside(event.target));
 
 $$('button[data-view]').forEach(button => button.onclick = () => {
-  closeWorkspaceMenu();
-  switchView(button.dataset.view);
+  const destination = button.dataset.view;
+  closeWorkspaceMenu(destination !== 'settings');
+  switchView(destination);
 });
 $('#settings-shortcut').onclick = () => switchView('settings');
 $('#adventure-home').onclick=()=>switchView('town',()=>{townSection('adventure');adventure.focusCurrent();});

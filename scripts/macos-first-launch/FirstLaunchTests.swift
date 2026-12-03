@@ -5,6 +5,13 @@ import Vision
 final class FirstLaunchTests: XCTestCase {
     private let exploreLabels = ["Explore the island", "島を歩く"]
     private let localModeLabels = ["Local mode · No AI fees", "ローカルモード · AI利用料なし"]
+    private let settingsMarkers = ["ChatGPT account", "ChatGPT アカウント接続", "codex-readiness-btn",
+                                   "Check chat and file work", "会話・作業の接続を確認"]
+    private let settingsConnectLabels = ["settings-connect-btn", "Connect to Codex", "Codexに接続"]
+
+    private func matchesFixtureLabels(_ names: [String]) -> NSPredicate {
+        NSPredicate(format: "identifier IN %@ OR label IN %@ OR title IN %@ OR value IN %@", names, names, names, names)
+    }
 
     @MainActor
     private func control(_ type: XCUIElement.ElementType, in app: XCUIApplication,
@@ -49,8 +56,13 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 45) && menu.isHittable, "The chat did not expose its features menu.")
         guard let settings = openMenuSettingsButton(in: app, opener: menu) else { return }
         settings.click()
-        let connect = control(.button, in: app, labels: ["Connect to Codex"])
-        XCTAssertTrue(connect.waitForExistence(timeout: 10), "Settings did not expose the optional Codex connection.")
+        let destination = app.descendants(matching: .any).matching(matchesFixtureLabels(settingsMarkers)).firstMatch
+        let connect = app.buttons.matching(matchesFixtureLabels(settingsConnectLabels)).firstMatch
+        guard destination.waitForExistence(timeout: 10), connect.waitForExistence(timeout: 10) else {
+            reportConsentState(app, stage: "settings navigation", source: connect)
+            XCTFail("Selecting Connection settings must expose the account settings and its Connect to Codex button.")
+            return
+        }
         let web = app.webViews.firstMatch
         let viewport = app.windows.firstMatch.frame.intersection(web.frame)
         let bounds = connect.frame
@@ -73,7 +85,7 @@ final class FirstLaunchTests: XCTestCase {
             XCTFail("Cancelling cloud access did not restore the actionable Connect to Codex control.")
             return
         }
-        let localMode = localModeIndicator(in: app)
+        let localMode = app.descendants(matching: .any).matching(matchesFixtureLabels(localModeLabels)).firstMatch
         XCTAssertTrue(localMode.waitForExistence(timeout: 5), "Cancelling cloud access must preserve local mode.")
         XCTAssertEqual(app.state, .runningForeground)
         XCTAssertFalse(consent.accept.exists || consent.cancel.exists)
@@ -167,20 +179,26 @@ final class FirstLaunchTests: XCTestCase {
         print("SETTINGS_MENU app settingsButtons=[\(states(appButtons))] settingsAny=[\(states(appAny.matching(settings)))]")
         print("SETTINGS_MENU web title=[\(states(webAny.matching(title)))] closeButtons=[\(states(web.buttons.matching(close)))] closeAny=[\(states(webAny.matching(close)))]")
         print("SETTINGS_MENU web settingsButtons=[\(states(web.buttons.matching(settings)))] settingsAny=[\(states(webAny.matching(settings)))]")
-        if app.state == .runningForeground, window.exists, !window.frame.isEmpty {
-            // Read back only fixed fixture labels. OCR never selects or activates an element.
-            let recognition = VNRecognizeTextRequest()
-            recognition.recognitionLanguages = ["en-US"]
-            do {
-                try VNImageRequestHandler(data: window.screenshot().pngRepresentation, options: [:]).perform([recognition])
-                let lines = Set((recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string })
-                print("SETTINGS_MENU visualTitle=\(lines.contains("What would you like to do?")) visualClose=\(lines.contains("Close")) visualSettings=\(lines.contains("Connection settings"))")
-            } catch {
-                print("SETTINGS_MENU window OCR unavailable")
-            }
-        }
+        reportNavigationOCR(app, stage: "SETTINGS_MENU", markers: ["What would you like to do?", "Close", "Connection settings"])
         XCTFail("The open features menu did not expose a unique actionable Connection settings button.")
         return nil
+    }
+
+    @MainActor
+    private func reportNavigationOCR(_ app: XCUIApplication, stage: String, markers: [String]) {
+        let window = app.windows.firstMatch
+        guard app.state == .runningForeground, window.exists, !window.frame.isEmpty else { return }
+        // Emit only known fixture labels. Never use screen text to select or activate a control.
+        let recognition = VNRecognizeTextRequest()
+        recognition.recognitionLanguages = ["en-US"]
+        do {
+            try VNImageRequestHandler(data: window.screenshot().pngRepresentation, options: [:]).perform([recognition])
+            let lines = Set((recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string })
+            let visual = markers.filter { lines.contains($0) }.joined(separator: " | ")
+            print("\(stage) windowOCR=[\(visual)]")
+        } catch {
+            print("\(stage) window OCR unavailable")
+        }
     }
 
     @MainActor
@@ -210,17 +228,18 @@ final class FirstLaunchTests: XCTestCase {
         let pending = control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists
         print("CLOUD_CONSENT stage=\(stage) source=\(state(source)) window=\(window.frame) web=\(web.frame) local=\(local) pending=\(pending)")
         if stage.hasPrefix("settings") {
-            let named = control(.any, in: app, labels: ["Connect to Codex"])
-            if named.exists {
-                // The fixture's known label is the only text permitted in this diagnostic.
-                let label = named.label == "Connect to Codex" ? "Connect to Codex" : "matched via title or identifier"
-                let roles: [XCUIElement.ElementType: String] = [.button: "button", .popUpButton: "popUpButton",
-                                                                .disclosureTriangle: "disclosureTriangle"]
-                let role = roles[named.elementType] ?? "type-\(named.elementType.rawValue)"
-                print("CLOUD_CONSENT settingsControl role=\(role) label=\(label) \(state(named))")
-            } else {
-                print("CLOUD_CONSENT settingsControl exactName=absent")
+            for (scope, root) in [("app", app as XCUIElement), ("web", web)] {
+                let elements = root.descendants(matching: .any)
+                for (marker, labels) in [("composer", ["prompt", "Message"]),
+                                         ("menu", ["workspace-menu-title", "What would you like to do?"]),
+                                         ("settings", settingsMarkers), ("connect", settingsConnectLabels)] {
+                    let matches = elements.matching(matchesFixtureLabels(labels)).allElementsBoundByIndex.prefix(2)
+                    let statuses = matches.map { "type=\($0.elementType.rawValue) \(state($0))" }.joined(separator: " | ")
+                    print("CLOUD_CONSENT \(scope) \(marker)=[\(statuses)]")
+                }
             }
+            reportNavigationOCR(app, stage: "CLOUD_CONSENT", markers: ["Sign in with ChatGPT", "What would you like to do?",
+                "ChatGPT account", "Codex App Server", "Connect to Codex", "Check chat and file work", "Enable Codex", "Cancel"])
         }
         print("CLOUD_CONSENT acceptApp=\(state(app.buttons["Enable Codex"])) acceptWeb=\(state(web.buttons["Enable Codex"])) cancel=\(state(app.buttons["Cancel"])) dialogs=\(app.dialogs.count)")
     }
