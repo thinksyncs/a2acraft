@@ -514,3 +514,17 @@ body[data-view="chat"] #workspace-tabs .workspace-add-chat {
 .local-chat-toolbar :is(label,button,select){font-size:12px}
 .local-chat-toolbar select{width:auto;max-width:100%;min-width:100px}
 #local-chat-setup p{margin:6px 0}
+#inline-cloud-choice {
+  flex: none;
+  margin: 8px 0;
+  padding: 12px 16px;
+  border: 1px solid #71867e;
+  border-radius: 8px;
+  background: #202d31;
+  color: #f0eee7;
+}
+#inline-cloud-choice h2 { margin: 0; font: 600 16px/1.4 var(--font-ui); }
+#inline-cloud-choice p { margin: 6px 0 10px; font: 400 14px/1.5 var(--font-ui); }
+#inline-cloud-choice .setting-buttons { display:flex; flex-wrap:wrap; gap:8px; margin:0; }
+#inline-cloud-choice button { min-height:40px; padding:6px 14px; font:600 14px/1.4 var(--font-ui); }
+#inline-cloud-choice button:focus-visible { outline: 3px solid #f1d497; outline-offset: 2px; }

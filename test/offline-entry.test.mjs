@@ -48,19 +48,21 @@ test('offline entry waits for loading or an active connection attempt to finish'
 });
 
 test('cloud connection requires a positive choice before making a request',async()=>{
-  const first=source.indexOf('async function connect(login = false) {');
+  const first=source.indexOf('async function connect(');
   const last=source.indexOf('function applyMotion()',first);
   assert.ok(first>0&&last>first);
-  let accept=false;const calls=[];
+  let accept=false;const calls=[], consentSources=[];
   const context=vm.createContext({
     demo:false,booting:false,connectionBusy:false,connectionReadiness:null,offlineBrowsing:true,
     connectionRequested:false,connectionError:'',serverUnavailable:false,chatText:text=>text,
     state:{executionMode:'local'}, updateState(){},subscribeEvents(){},
-    confirmCloudAction:async()=>accept,
+    confirmCloudAction:async(_title,_detail,_action,source)=>{consentSources.push(source);return accept;},
     api:async(route,payload)=>{calls.push([route,payload.allowCloud]);return {executionMode:'online',account:{type:'chatgpt'}};}
   });
   vm.runInContext(source.slice(first,last),context);
   await context.connect();assert.deepEqual(calls,[]);assert.equal(context.offlineBrowsing,true);
-  accept=true;await context.connect();assert.deepEqual(calls,[['connect',true]]);
+  const button={};
+  accept=true;await context.connect(false,button);assert.deepEqual(calls,[['connect',true]]);
   await context.connect();assert.deepEqual(calls,[['connect',true],['connect',false]]);
+  assert.deepEqual(consentSources,[null,button]);
 });

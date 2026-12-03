@@ -58,7 +58,7 @@ function screenFixture({
   isDesktop = true, platform = 'darwin', hasSafari = true, demo = false,
   openExternal = async () => {}, safariError = null, clipboardAvailable = true,
 } = {}) {
-  const document = {body:{classList:{toggle(){},add(){}},dataset:{}}, activeElement:null};
+  const document = {body:{classList:{toggle(){},add(){}},dataset:{motion:'reduced'}}, activeElement:null};
   const controls = new Map(Array.from(html.matchAll(/\bid="([^"]+)"/g), ([, id]) =>
     ['#'+id, element(control => { document.activeElement = control; })]));
   const get = id => { assert.ok(controls.has(id), 'Unknown screen control '+id); return controls.get(id); };
@@ -75,6 +75,25 @@ function screenFixture({
   get('#workspace').hidden = true;
   const apiCalls = [], opened = [], safariOpened = [], copied = [];
   let sequence = 0, server = localState(), context;
+  const panel = get('#inline-cloud-choice');
+  const region = html.match(/<section\b([^>]*\bid="inline-cloud-choice"[^>]*)>/)?.[1];
+  assert.match(region, /\bhidden\b/);
+  assert.match(region, /aria-labelledby="inline-cloud-choice-title"/);
+  panel.hidden = true;
+  for (const [view, selectors] of [
+    ['chat', ['#chat-chatgpt-login']],
+    ['settings', ['#settings-connect-btn', '#login-btn']],
+  ]) {
+    const row = {after(node) { node.afterRow = row; }};
+    for (const selector of selectors) {
+      const control = get(selector);
+      control.closest = query => {
+        if (query === '.workspace-toolbar, .setting-buttons') return row;
+        assert.equal(query, '[hidden], [inert]');
+        return control.hidden || get('#workspace').inert || context.view !== view ? control : null;
+      };
+    }
+  }
   const opener = async url => {
     opened.push(url);
     return openExternal(url);
@@ -94,13 +113,13 @@ function screenFixture({
       copied.push(value);
     }}},
     loginHandoff:{}, switchingToLocal:false, connectionBusy:false, connectionRequested:false, connectionError:'', serverUnavailable:false,
-    demo, offlineBrowsing:false, booting:false, connectionReadiness:null, state:localState(),
+    demo, offlineBrowsing:false, booting:false, connectionReadiness:null, finishInlineConsent:null, state:localState(),
     $:get, chatText, chatError, t, toast(){}, subscribeEvents(){},
     setText:(selector,value)=>{get(selector).textContent=value;},
     contextSharing:{render(){}}, equipment:{invalidate(){}}, mediaView:{visible(){}}, view:'town',
     viewTransitionTimer:null, pendingView:null, pendingViewFocus:null, viewTransition:{hidden:true},
-    applyView(){}, updateState:render,
-    chats:[], selected:null, drafts:{}, switchView(_view,onSwitch){onSwitch?.();},
+    applyView(next){context.view=next;}, townToolsOpen:false, updateState:render,
+    chats:[], selected:null, drafts:{},
     boardActive:()=>false, partyActive:()=>false, active:()=>false,
     initConnectionReadiness:options => initConnectionReadiness({...options,root:{getElementById:id=>get('#'+id)}}),
     townSection(){}, village:{focus(){}},
@@ -127,16 +146,18 @@ function screenFixture({
   // Evaluate the application's connection functions and their real click bindings.
   const actions = section("connectionReadiness=initConnectionReadiness(", "async function refreshUsage");
   vm.runInContext(section('function loginUrl()', 'let terminal,') +
+    section('function finishViewTransition()', "viewTransition.addEventListener('animationend'") +
     section('async function confirmCloudAction(', 'function applyMotion()') +
     section('function continueLogin(event)', '\nif (desktop) {') +
-    section('function openOfflineWorkspace()', "$('#connect-settings').onclick") + actions, context);
+    section('function openOfflineWorkspace()', 'connectionReadiness=initConnectionReadiness(') + actions, context);
   render();
   return {
-    get, apiCalls, opened, safariOpened, copied, render, document,
+    get, apiCalls, opened, safariOpened, copied, render, document, switchView:context.switchView,
     async chooseCloud(selector = '#start-connect', choice = 'accept') {
       const pending = get(selector).click();
       await Promise.resolve();
-      get('#cloud-choice').close(choice);
+      if (panel.hidden) get('#cloud-choice').close(choice);
+      else await get('#inline-cloud-choice-'+choice).click();
       await pending;
       // The Settings DOM listener launches its async Connect handler without returning it.
       await new Promise(resolve=>setImmediate(resolve));
@@ -387,13 +408,74 @@ test('cloud consent focuses Cancel, restores its source on dismissal and focuses
   assert.deepEqual(ui.opened, [authUrl(1)]);
 });
 
-test('consenting again in the village or settings opens the retained desktop sign-in exactly once', async () => {
-  for (const selector of ['#town-chatgpt-login','#settings-connect-btn','#login-btn']) {
+test('chat and settings show the cloud choice inline and return focus on Cancel or Escape', async () => {
+  const ui = screenFixture();
+  await ui.get('#open-offline').click();
+  const panel = ui.get('#inline-cloud-choice'), cancel = ui.get('#inline-cloud-choice-cancel');
+  for (const [view, selector] of [
+    ['chat','#chat-chatgpt-login'], ['settings','#settings-connect-btn'], ['settings','#login-btn'],
+  ]) {
+    ui.switchView(view);
+    const source = ui.get(selector);
+    source.focus();
+    const pending = source.click();
+    await Promise.resolve();
+    assert.equal(panel.hidden, false);
+    assert.equal(panel.afterRow, source.closest('.workspace-toolbar, .setting-buttons'));
+    assert.equal(source.getAttribute('aria-expanded'), 'true');
+    assert.equal(ui.document.activeElement, cancel);
+    assert.ok(!ui.get('#cloud-choice').open);
+    await source.click();
+    assert.equal(panel.hidden, false, 'a second press must leave the same choice open');
+    if (view === 'chat') {
+      const event = {key:'Escape', preventDefault(){ this.prevented = true; }, stopPropagation(){ this.stopped = true; }};
+      panel.onkeydown(event);
+      assert.ok(event.prevented && event.stopped);
+    } else await cancel.click();
+    await pending;
+    assert.equal(panel.hidden, true);
+    assert.equal(source.getAttribute('aria-expanded'), 'false');
+    assert.equal(ui.document.activeElement, source);
+  }
+  assert.deepEqual(ui.apiCalls, ['local-mode']);
+  assert.deepEqual(ui.opened, []);
+});
+
+test('leaving the current view or losing local mode dismisses the choice and invalidates its old accept action', async () => {
+  const ui = screenFixture();
+  await ui.get('#open-offline').click();
+  const source = ui.get('#chat-chatgpt-login'), panel = ui.get('#inline-cloud-choice');
+  const first = source.click(), acceptFirst = ui.get('#inline-cloud-choice-accept').onclick;
+  ui.switchView('settings');
+  await first;
+  assert.equal(panel.hidden, true);
+  assert.equal(ui.document.activeElement, ui.get('#settings-connect-btn'));
+
+  const second = ui.get('#settings-connect-btn').click();
+  await Promise.resolve();
+  acceptFirst();
+  assert.equal(panel.hidden, false);
+  const acceptSecond = ui.get('#inline-cloud-choice-accept').onclick;
+  ui.receive(loggedOut());
+  await second;
+  assert.equal(panel.hidden, true);
+  acceptSecond();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(ui.apiCalls, ['local-mode']);
+  assert.deepEqual(ui.opened, []);
+});
+
+test('consenting again in chat, village or settings opens the retained desktop sign-in exactly once', async () => {
+  for (const [view,selector] of [
+    ['chat','#chat-chatgpt-login'], ['town','#town-chatgpt-login'],
+    ['settings','#settings-connect-btn'], ['settings','#login-btn'],
+  ]) {
     const ui = screenFixture();
     const login = {loginId:'earlier',authUrl:authUrl(7)};
     ui.receive({...loggedOut(),login});
     assert.equal(ui.get('#settings-connect-btn').disabled,true);
     await ui.get('#open-offline').click();
+    ui.switchView(view);
     assert.equal(ui.get('#settings-connect-btn').disabled,false);
     assert.equal(ui.get('#connect-login-options').hidden,true);
     assert.ok(!ui.get('#connect-login-link').href);
@@ -412,6 +494,7 @@ test('local pending sign-in preserves the work guard and rejects an unapproved U
   const ui = screenFixture();
   const login = {loginId:'earlier',authUrl:'https://example.org/invalid'};
   ui.receive({...localState(),login,projects:{activeCount:1}});
+  await ui.get('#connect-settings').click();
   assert.equal(ui.get('#settings-connect-btn').disabled,true);
   ui.receive({...localState(),login});
   assert.equal(ui.get('#settings-connect-btn').disabled,false);

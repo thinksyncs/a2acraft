@@ -45,9 +45,12 @@ final class FirstLaunchTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: log) }
         let app = try launchFixture(protocolLog: log)
         defer { app.terminate() }
-        // WKWebView may expose the chat's dialog opener as a pop-up button.
-        let menu = control(.any, in: app, labels: ["Open all features"])
-        XCTAssertTrue(menu.waitForExistence(timeout: 45), "The initial chat did not expose its features menu.")
+        let map = control(.any, in: app, labels: ["⌖ Town map"])
+        XCTAssertTrue(map.waitForExistence(timeout: 45) && map.isHittable, "The chat did not expose the map tab.")
+        map.click()
+        // WKWebView may expose the village's menu opener as a pop-up button.
+        let menu = control(.any, in: app, labels: ["All features", "Menu"])
+        XCTAssertTrue(menu.waitForExistence(timeout: 15) && menu.isHittable, "The village did not expose its features menu.")
         menu.click()
         let settings = app.webViews.descendants(matching: .button).matching(
             NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", "Connection settings", "Connection settings")
@@ -70,85 +73,22 @@ final class FirstLaunchTests: XCTestCase {
             return
         }
         connect.click()
-        let accept = app.buttons["Enable Codex"]
-        let cancel = app.buttons["Cancel"]
-        let window = app.windows.firstMatch
-        let usedPointer: Bool
-        if accept.waitForExistence(timeout: 12) {
-            XCTAssertTrue(accept.isEnabled && accept.isHittable && cancel.exists && cancel.isEnabled && cancel.isHittable)
-            cancel.click()
-            usedPointer = false
-        } else {
-            guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26, !cancel.exists,
-                  app.state == .runningForeground, window.exists,
-                  let coordinate = try visualCancel(in: window, web: web) else {
-                reportConsentState(app, stage: "settings", source: connect)
-                XCTFail("Settings did not expose identifiable consent and cancel controls.")
-                return
-            }
-            coordinate.click()
-            usedPointer = true
-        }
+        guard let consent = waitForConsent(app, stage: "settings", source: connect) else { return }
+        consent.cancel.click()
         let settingsReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
         XCTAssertEqual(XCTWaiter.wait(for: [settingsReady], timeout: 10), .completed,
                        "Cancelling cloud access did not restore the settings control.")
         let localMode = localModeIndicator(in: app)
         XCTAssertTrue(localMode.waitForExistence(timeout: 5), "Cancelling cloud access must preserve local mode.")
         XCTAssertEqual(app.state, .runningForeground)
-        XCTAssertFalse(accept.exists || cancel.exists)
+        XCTAssertFalse(consent.accept.exists || consent.cancel.exists)
         XCTAssertFalse(control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists)
-        if usedPointer {
-            let remaining = try consentText(in: window)
-            XCTAssertNil(remaining["Enable Codex?"], "The consent dialog is still visible.")
-            XCTAssertNil(remaining["Enable Codex"], "The consent action is still visible.")
-        }
         let requests = try String(contentsOf: log, encoding: .utf8).split(whereSeparator: \.isNewline)
         for line in requests {
             let message = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
             XCTAssertFalse(message?["method"] as? String == "account/login/start", "Cancellation started a sign-in.")
         }
-        print(usedPointer ? "CLOUD_CONSENT cancellation=visible-pointer axControls=absent" : "CLOUD_CONSENT cancellation=accessibility")
-    }
-
-    @MainActor
-    private func visualCancel(in window: XCUIElement, web: XCUIElement) throws -> XCUICoordinate? {
-        let frame = window.frame
-        let text = try consentText(in: window)
-        guard let titles = text["Enable Codex?"], titles.count == 1,
-              let accepts = text["Enable Codex"], accepts.count == 1,
-              let cancels = text["Cancel"], cancels.count == 1 else { return nil }
-        let cancel = cancels[0], accept = accepts[0]
-        // Vision uses bottom-left normalized coordinates. XCTest's window offset starts at the top left.
-        guard frame == window.frame, !frame.isEmpty, cancel.maxX < accept.minX,
-              titles[0].midY > max(accept.midY, cancel.midY) else { return nil }
-        let offset = CGVector(dx: cancel.midX, dy: 1 - cancel.midY)
-        let coordinate = window.coordinate(withNormalizedOffset: offset)
-        let label = CGRect(x: frame.minX + cancel.minX * frame.width, y: frame.minY + (1 - cancel.maxY) * frame.height,
-                           width: cancel.width * frame.width, height: cancel.height * frame.height)
-        guard label.contains(coordinate.screenPoint), web.frame.intersection(frame).contains(coordinate.screenPoint) else { return nil }
-        return coordinate
-    }
-
-    @MainActor
-    private func consentText(in window: XCUIElement) throws -> [String: [CGRect]] {
-        let screenshot = window.screenshot()
-        let size = screenshot.image.size, frame = window.frame
-        guard !frame.isEmpty, size.width > 0, size.height > 0,
-              abs((size.width / size.height) / (frame.width / frame.height) - 1) < 0.02 else {
-            throw NSError(domain: "FirstLaunchTests.ConsentWindow", code: 1)
-        }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLanguages = ["en-US"]
-        try VNImageRequestHandler(data: screenshot.pngRepresentation, options: [:]).perform([request])
-        let unit = CGRect(x: 0, y: 0, width: 1, height: 1)
-        var text: [String: [CGRect]] = [:]
-        for observation in request.results ?? [] {
-            let box = observation.boundingBox
-            guard let line = observation.topCandidates(1).first?.string,
-                  ["Enable Codex?", "Enable Codex", "Cancel"].contains(line), !box.isEmpty, unit.contains(box) else { continue }
-            text[line, default: []].append(box)
-        }
-        return text
+        print("CLOUD_CONSENT cancellation=accessibility")
     }
 
     @MainActor
@@ -169,10 +109,10 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 45) && composer.isHittable, "The initial chat composer did not appear.")
         XCTAssertTrue(chatLogin.waitForExistence(timeout: 10) && chatLogin.isHittable, "The initial chat did not expose optional ChatGPT sign-in.")
         chatLogin.click()
-        guard let enableCloud = waitForConsent(app, stage: "chat", source: chatLogin) else { return }
+        guard let consent = waitForConsent(app, stage: "chat", source: chatLogin) else { return }
         let beforeConsent = try Data(contentsOf: log)
         XCTAssertTrue(beforeConsent.isEmpty, "The Codex CLI started before the user enabled cloud execution.")
-        enableCloud.click()
+        consent.accept.click()
         try checkBrowserAddress(browser, fixture: fixture, action: "Sign in with ChatGPT")
 
         // Close only the verified synthetic tab. A second activation without opening the
@@ -198,15 +138,18 @@ final class FirstLaunchTests: XCTestCase {
     }
 
     @MainActor
-    private func waitForConsent(_ app: XCUIApplication, stage: String, source: XCUIElement) -> XCUIElement? {
-        // WebKit can expose a modal in the application accessibility tree outside its triggering web view.
-        let accept = app.buttons["Enable Codex"]
-        guard accept.waitForExistence(timeout: 12), accept.isEnabled, accept.isHittable else {
+    private func waitForConsent(_ app: XCUIApplication, stage: String, source: XCUIElement)
+        -> (accept: XCUIElement, cancel: XCUIElement)? {
+        let accept = app.buttons["Enable Codex"], cancel = app.buttons["Cancel"]
+        let usable = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES")
+        let acceptReady = XCTNSPredicateExpectation(predicate: usable, object: accept)
+        let cancelReady = XCTNSPredicateExpectation(predicate: usable, object: cancel)
+        guard XCTWaiter.wait(for: [acceptReady, cancelReady], timeout: 12) == .completed else {
             reportConsentState(app, stage: stage, source: source)
-            XCTFail("The \(stage) sign-in action did not expose an actionable Enable Codex confirmation.")
+            XCTFail("The \(stage) sign-in action did not expose actionable Enable Codex and Cancel buttons.")
             return nil
         }
-        return accept
+        return (accept, cancel)
     }
 
     @MainActor
@@ -221,14 +164,6 @@ final class FirstLaunchTests: XCTestCase {
         let pending = control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists
         print("CLOUD_CONSENT stage=\(stage) source=\(state(source)) window=\(window.frame) web=\(web.frame) local=\(local) pending=\(pending)")
         print("CLOUD_CONSENT acceptApp=\(state(app.buttons["Enable Codex"])) acceptWeb=\(state(web.buttons["Enable Codex"])) cancel=\(state(app.buttons["Cancel"])) dialogs=\(app.dialogs.count)")
-        // Compare the drawn dialog to AX only in the dedicated fixture's foreground app window.
-        guard app.state == .runningForeground, window.exists, !window.frame.isEmpty else { return }
-        do {
-            let lines = try consentText(in: window).keys
-            print("CLOUD_CONSENT visualTitle=\(lines.contains("Enable Codex?")) visualAccept=\(lines.contains("Enable Codex")) visualCancel=\(lines.contains("Cancel"))")
-        } catch {
-            print("CLOUD_CONSENT fixture window OCR unavailable")
-        }
     }
 
     @MainActor
@@ -287,7 +222,9 @@ final class FirstLaunchTests: XCTestCase {
         let draft = "Local draft"
         composer.click()
         composer.typeText(draft)
-        XCTAssertEqual(composer.value as? String, draft)
+        let fullDraft = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
+        XCTAssertEqual(XCTWaiter.wait(for: [fullDraft], timeout: 10), .completed,
+                       "The composer did not retain the complete typed draft.")
         composer.typeKey("a", modifierFlags: .command)
         composer.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
 

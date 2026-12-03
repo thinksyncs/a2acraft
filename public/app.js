@@ -73,6 +73,7 @@ let renderedNavigation = '';
 let conversationRenderTimer = 0;
 let booting = true, connectionRequested = false, connectionBusy = false, connectionError = '', serverUnavailable = false, eventStream;
 let switchingToLocal = false;
+let finishInlineConsent = null;
 let loginHandoff = {};
 let offlineBrowsing=false,historyLoaded=false,historyLoadError='';
 let connectionReadiness;
@@ -485,6 +486,7 @@ function updateConnectionScreen() {
   document.body.classList.toggle('practice-mode',practice);
   const authenticated = state.connected && state.account?.type === 'chatgpt' && !state.login;
   const showWorkspace = demo || offlineBrowsing || (connectionRequested && !connectionBusy && !connectionError && !serverUnavailable && authenticated);
+  if (!showWorkspace || serverUnavailable || state.executionMode !== 'local') finishInlineConsent?.(false, false);
   const workspace = $('#workspace'), screen = $('#connect-screen'), changed = workspace.hidden === showWorkspace;
   workspace.hidden = !showWorkspace;
   workspace.inert = !showWorkspace;
@@ -614,6 +616,7 @@ $('#terminal-start').onclick = () => openTerminal(true).catch(error => toast(err
 $('#terminal-interrupt').onclick = () => { writeTerminal('\u0003'); terminal?.focus(); };
 $('#terminal-close').onclick = () => closeTerminal().catch(error => toast(error.message));
 addEventListener('pagehide', () => {
+  finishInlineConsent?.(false, false);
   if (terminalSession) fetch('/api/terminal/close',{method:'POST',headers:{'Content-Type':'application/json','X-Chat-UI':'1'},body:JSON.stringify({id:terminalSession.id}),keepalive:true}).catch(() => {});
 });
 const active = chat => ['starting','running','stopping'].includes(chat?.status);
@@ -661,6 +664,7 @@ function finishViewTransition() {
 }
 function switchView(next, onSwitch) {
   if ($('#workspace').hidden) return;
+  if (next !== view) finishInlineConsent?.(false, false);
   if(!townToolsOpen){
     const changed=next!==view;
     pendingView=next;pendingViewFocus=onSwitch;finishViewTransition();
@@ -1035,9 +1039,10 @@ async function addChat() {
   if (demo) { const [chat]=nameDemoChats([{id:crypto.randomUUID(),title:`Prompt ${chats.length + 1}`,status:'idle',messages:[]}]); chats.push(chat); select(chat.id); return; }
   try { const chat = await api('conversations',{locale:getLocale()}); if (!chats.some(item => item.id === chat.id)) chats.push(chat); select(chat.id); } catch (error) { toast(error.message); }
 }
-async function confirmCloudAction(title, detail, action) {
+async function confirmCloudAction(title, detail, action, source = null) {
   const dialog=$('#cloud-choice');
-  if(dialog.open)return false;
+  if(dialog.open || finishInlineConsent)return false;
+  if (source) return confirmInlineCloudAction(source, title, detail, action);
   const returnFocus = document.activeElement;
   $('#cloud-choice-title').textContent=chatText(title);
   $('#cloud-choice-help').textContent=detail;
@@ -1050,13 +1055,48 @@ async function confirmCloudAction(title, detail, action) {
   returnFocus?.focus({preventScroll:true});
   return accepted;
 }
-async function connect(login = false) {
+
+function confirmInlineCloudAction(source, title, detail, action) {
+  const row = source.closest('.workspace-toolbar, .setting-buttons');
+  if (!row || source.disabled || source.closest('[hidden], [inert]')) return false;
+  const panel = $('#inline-cloud-choice');
+  const cancel = $('#inline-cloud-choice-cancel'), accept = $('#inline-cloud-choice-accept');
+  $('#inline-cloud-choice-title').textContent = chatText(title);
+  $('#inline-cloud-choice-help').textContent = detail;
+  accept.textContent = chatText(action);
+  row.after(panel);
+  panel.hidden = false;
+  source.setAttribute('aria-expanded', 'true');
+  return new Promise(resolve => {
+    function finish(accepted, restoreFocus = true) {
+      if (finishInlineConsent !== finish) return;
+      finishInlineConsent = null;
+      cancel.onclick = accept.onclick = panel.onkeydown = null;
+      panel.hidden = true;
+      source.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) source.focus({preventScroll:true});
+      resolve(accepted && !source.disabled && !source.closest('[hidden], [inert]'));
+    }
+    finishInlineConsent = finish;
+    cancel.onclick = () => finish(false);
+    accept.onclick = () => finish(true);
+    panel.onkeydown = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      finish(false);
+    };
+    cancel.focus();
+  });
+}
+
+async function connect(login = false, source = null) {
   if (demo) return toast(chatText('デモ表示です。実接続モードでログインできます。'));
   if (booting || connectionBusy || connectionReadiness?.busy) return;
   const allowCloud=state.executionMode!=='online';
   if(allowCloud&&!await confirmCloudAction('Codex を有効にしますか？',
     chatText('送信や作業には ChatGPT / Codex の利用枠を使います。有効な予約や自動の作業も実行できるようになります。'),
-    'Codex を有効にする'))return;
+    'Codex を有効にする', source))return;
   connectionReadiness?.reset();
   offlineBrowsing=false;
   connectionRequested = true; connectionBusy = true; connectionError = ''; updateState();
@@ -1195,12 +1235,12 @@ $('#connect-settings').onclick = () => {
   offlineBrowsing=true;updateState();
   switchView('settings');
 };
-connectionReadiness=initConnectionReadiness({api,getState:()=>({...state,connected:state.executionMode==='online'&&state.connected&&!serverUnavailable}),demo,onConnect:()=>connect(),
+connectionReadiness=initConnectionReadiness({api,getState:()=>({...state,connected:state.executionMode==='online'&&state.connected&&!serverUnavailable}),demo,onConnect:()=>connect(false, $('#settings-connect-btn')),
   isBlocked:()=>booting||connectionBusy||(state.executionMode!=='local' && Boolean(state.login))||Boolean(state.workQuestPlanning)||boardActive()||partyActive()||Boolean(state.projects?.activeCount)||chats.some(active),
   onBusyChange:busy=>{for(const id of ['select-codex-path','reset-codex-path','select-work-directory','save-work-directory'])$('#'+id).disabled=busy;updateComposer();}});
-$('#start-connect').onclick = () => connect(); $('#connect-btn').onclick = () => connect(); $('#login-btn').onclick = () => connect(true);
+$('#start-connect').onclick = () => connect(); $('#connect-btn').onclick = () => connect(); $('#login-btn').onclick = event => connect(true, event.currentTarget);
 $('#town-chatgpt-login').onclick = () => connect();
-$('#chat-chatgpt-login').onclick = () => connect();
+$('#chat-chatgpt-login').onclick = event => connect(false, event.currentTarget);
 $('#logout-btn').onclick = async () => { if (demo) return toast(chatText('デモアカウントです。')); try { await api('logout'); } catch (error) { toast(error.message); } };
 async function refreshUsage() { if (demo) { state.updatedAt = Date.now(); updateState(); return toast(chatText('デモの残量表示を更新しました。')); } try { state = await api('refresh'); updateState(); } catch (error) { toast(error.message); } }
 $('#refresh-btn').onclick = refreshUsage;
