@@ -4,11 +4,15 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {initConnectionReadiness} from '../public/connection-readiness.js';
 import {chatText, chatError} from '../public/i18n-chat.js';
-import {getLocale, setLocale, t} from '../public/i18n.js';
+import * as i18n from '../public/i18n.js';
 import '../public/i18n-shell.js';
 
 const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const {getLocale, setLocale} = i18n;
+// Give the renderer fixture only the i18n bindings that its entry module imports.
+const names = app.match(/^import\s*\{([^}]+)\}\s*from ['"]\.\/i18n\.js['"]/m)[1];
+const languageBindings = Object.fromEntries(names.split(',').map(name => [name.trim(),i18n[name.trim()]]));
 
 function section(first, next) {
   const begin = app.indexOf(first), end = app.indexOf(next, begin + first.length);
@@ -106,19 +110,18 @@ function screenFixture({
   assert.match(consentMarkup, /\bhidden\b/);
   assert.match(consentMarkup, /aria-labelledby="inline-cloud-choice-title"/);
   panel.hidden = true;
-  for (const [view, selectors] of [
-    ['chat', ['#chat-chatgpt-login']],
-    ['settings', ['#settings-connect-btn', '#login-btn']],
+  for (const [view, selector, row] of [
+    ['chat', '#chat-chatgpt-login', {}],
+    ['settings', '#settings-connect-btn', get('#town-navigation')],
+    ['settings', '#login-btn', {}],
   ]) {
-    const row = {after(node) { node.afterRow = row; }};
-    for (const selector of selectors) {
-      const control = get(selector);
-      control.closest = query => {
-        if (query === '.workspace-toolbar, .setting-buttons') return row;
-        assert.equal(query, '[hidden], [inert]');
-        return control.hidden || get('#workspace').inert || context.view !== view ? control : null;
-      };
-    }
+    row.after = node => { node.afterRow = row; };
+    const control = get(selector);
+    control.closest = query => {
+      if (query === '.workspace-toolbar, .setting-buttons, #town-navigation') return row;
+      assert.equal(query, '[hidden], [inert]');
+      return control.hidden || get('#workspace').inert || context.view !== view ? control : null;
+    };
   }
   const opener = async url => {
     opened.push(url);
@@ -130,7 +133,7 @@ function screenFixture({
     if (safariError) throw safariError;
     return true;
   };
-  const render = () => { context.updateConnectionScreen(); context.connectionReadiness?.render(); };
+  const render = () => { context.updateConnectionScreen(); context.updateAccountActions(); context.connectionReadiness?.render(); };
   context = vm.createContext({
     URL, clearTimeout, desktop,
     document,
@@ -140,12 +143,12 @@ function screenFixture({
     }}},
     loginHandoff:{}, switchingToLocal:false, connectionBusy:false, connectionRequested:false, connectionError:'', serverUnavailable:false,
     demo, offlineBrowsing:false, booting:false, connectionReadiness:null, finishInlineConsent:null, workspaceMenuOpener:null, state:localState(),
-    $:get, chatText, chatError, t, toast(){}, subscribeEvents(){},
+    $:get, chatText, chatError, ...languageBindings, toast(){}, subscribeEvents(){},
     $$:selector=>{assert.equal(selector,'button[data-view]');return viewButtons;},
     setText:(selector,value)=>{get(selector).textContent=value;},
-    contextSharing:{render(){}}, equipment:{invalidate(){}}, mediaView:{visible(){}}, view:'town',
+    contextSharing:{render(){}}, equipment:{invalidate(){}}, mediaView:{visible(){}}, view:'town', currentTownSection:'town',
     viewTransitionTimer:null, pendingView:null, pendingViewFocus:null, viewTransition:{hidden:true},
-    applyView(next){context.view=next;}, townToolsOpen:false, updateState:render,
+    applyView(next){context.view=next;context.updateAppNavigation();}, townToolsOpen:false, updateState:render,
     chats:[], selected:null, drafts:{},
     boardActive:()=>false, partyActive:()=>false, active:()=>false,
     initConnectionReadiness:options => initConnectionReadiness({...options,root:{getElementById:id=>get('#'+id)}}),
@@ -173,6 +176,7 @@ function screenFixture({
   // Evaluate the application's connection functions and their real click bindings.
   const actions = section("connectionReadiness=initConnectionReadiness(", "async function refreshUsage");
   vm.runInContext(section('function loginUrl()', 'let terminal,') +
+    section('function updateAccountActions()', 'function applyVillageState(') +
     section('function finishViewTransition()', "viewTransition.addEventListener('animationend'") +
     section('async function confirmCloudAction(', 'function applyMotion()') +
     section('function continueLogin(event)', '\nif (desktop) {') +
@@ -493,9 +497,15 @@ test('chat and village navigation discloses Settings beside its launcher and let
 });
 
 test('the menu closes before history opens and Settings can show and cancel the inline cloud choice', async () => {
+  const header = html.match(/<nav\b[^>]*id="town-navigation"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  assert.match(header, /<h2\b[^>]*id="town-navigation-title"/);
+  assert.match(header, /<button\b[^>]*id="settings-connect-btn"/);
+  assert.equal(html.match(/id="settings-connect-btn"/g)?.length, 1);
+  assert.match(html, /<section\b[^>]*id="settings-view"[^>]*aria-labelledby="town-navigation-title"/);
   const ui = screenFixture();
   await ui.get('#open-offline').click();
   const opener = ui.get('#chat-navigation'), menu = ui.get('#workspace-menu');
+  assert.equal(ui.get('#settings-connect-btn').hidden, true);
   await opener.click();
   await ui.get('#workspace-menu-open-history').click();
   assert.equal(menu.hidden, true);
@@ -504,13 +514,20 @@ test('the menu closes before history opens and Settings can show and cancel the 
   await ui.menuView('settings').click();
   assert.equal(menu.hidden, true);
   assert.equal(ui.get('#workspace').inert, false);
+  assert.equal(ui.get('#town-navigation-title').textContent, getLocale() === 'en' ? 'ChatGPT account' : 'ChatGPT アカウント接続');
   const connect = ui.get('#settings-connect-btn');
+  assert.equal(connect.hidden, false);
+  assert.equal(ui.get('#town-chatgpt-login').hidden, true);
   assert.equal(ui.document.activeElement, connect);
   await ui.chooseCloud('#settings-connect-btn','cancel');
   assert.equal(ui.document.activeElement, connect);
   assert.equal(ui.get('#inline-cloud-choice').hidden, true);
+  assert.equal(ui.get('#inline-cloud-choice').afterRow, ui.get('#town-navigation'));
   assert.deepEqual(ui.apiCalls, ['local-mode']);
   assert.deepEqual(ui.opened, []);
+  ui.switchView('town');
+  assert.equal(connect.hidden, true);
+  assert.equal(ui.get('#town-chatgpt-login').hidden, false);
 });
 
 test('chat and settings show the cloud choice inline and return focus on Cancel or Escape', async () => {
@@ -526,7 +543,7 @@ test('chat and settings show the cloud choice inline and return focus on Cancel 
     const pending = source.click();
     await Promise.resolve();
     assert.equal(panel.hidden, false);
-    assert.equal(panel.afterRow, source.closest('.workspace-toolbar, .setting-buttons'));
+    assert.equal(panel.afterRow, source.closest('.workspace-toolbar, .setting-buttons, #town-navigation'));
     assert.equal(source.getAttribute('aria-expanded'), 'true');
     assert.equal(ui.document.activeElement, cancel);
     assert.ok(!ui.get('#cloud-choice').open);

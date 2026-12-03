@@ -1,5 +1,5 @@
 import {chatError, chatText, messageAuthorLabel, messageCount, refreshSampleCopy} from './i18n-chat.js';
-import {getLocale, onLocaleChange} from './i18n.js';
+import {getLocale, onLocaleChange, t} from './i18n.js';
 import {initContextSharing} from './context-sharing.js';
 import {initAttachments} from './attachments.js';
 import {renderMessageMarkdown} from './message-markdown.js';
@@ -377,9 +377,16 @@ function townSection(section){
   village.setVisible(view==='town'&&section==='town'&&!$('#town-view').hidden&&!$('#workspace').hidden,{preserveEncounter:activeEncounter?.source==='village'&&view==='chat'});
   updateAppNavigation();
 }
+function updateAccountActions() {
+  const showLogin = desktop && !demo && state.executionMode === 'local';
+  $('#chat-chatgpt-login').hidden = !showLogin;
+  $('#town-chatgpt-login').hidden = !showLogin || view === 'settings';
+  $('#settings-connect-btn').hidden = view !== 'settings';
+}
 function updateAppNavigation(){
-  const titles={chat:chatText('会話'),tavern:chatText('仲間'),equipment:chatText('装備'),castle:chatText('依頼'),terminal:chatText('ターミナル'),usage:chatText('利用状況'),settings:chatText('設定'),todos:chatText('依頼ノート'),image:chatText('画像と資料'),backlog:'Backlog',teams:'Teams',inbox:chatText('お知らせ'),reports:chatText('日報'),schedules:chatText('予約')};
+  const titles={chat:chatText('会話'),tavern:chatText('仲間'),equipment:chatText('装備'),castle:chatText('依頼'),terminal:chatText('ターミナル'),usage:chatText('利用状況'),settings:t('shell.settings.account','ChatGPT アカウント接続'),todos:chatText('依頼ノート'),image:chatText('画像と資料'),backlog:'Backlog',teams:'Teams',inbox:chatText('お知らせ'),reports:chatText('日報'),schedules:chatText('予約')};
   $('#town-navigation-title').textContent=view==='town'?(currentTownSection==='projects'?chatText('開発の街'):currentTownSection==='town'?chatText('村'):chatText('冒険')):(titles[view]||chatText('旅人の街'));
+  updateAccountActions();
   for(const [id,current]of [['town-nav-tavern',view==='tavern'],['town-nav-chat',view==='chat'],['town-tools-toggle',!['town','tavern','chat'].includes(view)]]){
     const node=$('#'+id);if(current)node.setAttribute('aria-current','page');else node.removeAttribute('aria-current');
   }
@@ -634,17 +641,7 @@ function applyView(next) {
   $('#town-navigation').hidden=false;
   townSection(currentTownSection);
   if(next==='chat')$('#town-nav-chat').setAttribute('aria-current','page');else $('#town-nav-chat').removeAttribute('aria-current');
-  for (const name of ['chat','terminal','usage','settings','equipment','tavern','castle','todos','image','backlog','teams','town','inbox','reports','schedules']) {
-    const panel = $('#' + name + '-view');
-    if (name === 'settings' && next === name && panel.hidden) {
-      // Reattach the visible region so WebKit receives a child insertion on navigation.
-      // Reuse the controls and their listeners and unsaved form values.
-      const parent = panel.parentNode, following = panel.nextSibling;
-      panel.remove();
-      panel.hidden = false;
-      parent.insertBefore(panel, following);
-    } else panel.hidden = name !== next;
-  }
+  for (const name of ['chat','terminal','usage','settings','equipment','tavern','castle','todos','image','backlog','teams','town','inbox','reports','schedules']) $('#' + name + '-view').hidden = name !== next;
   $$('button[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === next));
   const subtitles = {chat:'A2ACRAFT · TOPPY', terminal:'LOCAL TERMINAL', usage:'CODEX PLAN · ACCOUNT QUOTA', settings:'CHATGPT AUTH · LOCAL APP SERVER',equipment:'SKILL EQUIPMENT · ADVENTURER’S SHOP',tavern:'TAVERN · PARTY QUEST',castle:'CASTLE · QUEST REQUEST',todos:'TODO · PARTY QUEST',image:'IMAGE · ORIGINAL MEDIA',backlog:'EXTERNAL SERVICE · PLUGIN',teams:'TEAMS · REVIEWED REPLY',town:'ADVENTURER’S TOWN',inbox:'INBOX · LOCAL ACTIVITY',reports:'DAILY REPORT · SAVED RECORDS',schedules:'SCHEDULED TASKS · LOCAL REMINDERS'};
   setText('#page-subtitle', subtitles[next]);
@@ -935,10 +932,8 @@ function renderChats() {
 }
 function updateHud() {
   setText('#town-connection-status',demo?chatText('デモ'):serverUnavailable?chatText('再接続が必要です'):state.executionMode==='local'?chatText('ローカルモード · AI利用料なし'):state.connected&&state.account?.type==='chatgpt'?chatText('Codex 接続済み'):chatText('Codex 未接続'));
-  const showLogin = desktop && !demo && state.executionMode === 'local';
+  updateAccountActions();
   const chatLogin = $('#chat-chatgpt-login'), townLogin = $('#town-chatgpt-login');
-  chatLogin.hidden = !showLogin;
-  townLogin.hidden = !showLogin;
   chatLogin.disabled = townLogin.disabled = booting || connectionBusy || serverUnavailable || Boolean(connectionReadiness?.busy) || chats.some(active);
   const running = chats.find(active), chat = chats.find(chat => chat.id === selected);
   setText('#hud-active', running ? '1' : '0');
@@ -1076,7 +1071,7 @@ async function confirmCloudAction(title, detail, action, source = null) {
 }
 
 function confirmInlineCloudAction(source, title, detail, action) {
-  const row = source.closest('.workspace-toolbar, .setting-buttons');
+  const row = source.closest('.workspace-toolbar, .setting-buttons, #town-navigation');
   if (!row || source.disabled || source.closest('[hidden], [inert]')) return false;
   const panel = $('#inline-cloud-choice');
   const cancel = $('#inline-cloud-choice-cancel'), accept = $('#inline-cloud-choice-accept');

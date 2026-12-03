@@ -5,8 +5,7 @@ import Vision
 final class FirstLaunchTests: XCTestCase {
     private let exploreLabels = ["Explore the island", "島を歩く"]
     private let localModeLabels = ["Local mode · No AI fees", "ローカルモード · AI利用料なし"]
-    private let settingsMarkers = ["ChatGPT account", "ChatGPT アカウント接続", "codex-readiness-btn",
-                                   "Check chat and file work", "会話・作業の接続を確認"]
+    private let settingsTitles = ["ChatGPT account", "ChatGPT アカウント接続"]
     private let settingsConnectLabels = ["settings-connect-btn", "Connect to Codex", "Codexに接続"]
 
     private func matchesFixtureLabels(_ names: [String]) -> NSPredicate {
@@ -56,11 +55,16 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 45) && menu.isHittable, "The chat did not expose its features menu.")
         guard let settings = openMenuSettingsButton(in: app, opener: menu) else { return }
         settings.click()
-        let destination = app.descendants(matching: .any).matching(matchesFixtureLabels(settingsMarkers)).firstMatch
+        let destination = app.descendants(matching: .any).matching(matchesFixtureLabels(settingsTitles)).firstMatch
         let connect = app.buttons.matching(matchesFixtureLabels(settingsConnectLabels)).firstMatch
-        guard destination.waitForExistence(timeout: 10), connect.waitForExistence(timeout: 10) else {
-            reportConsentState(app, stage: "settings navigation", source: connect)
-            XCTFail("Selecting Connection settings must expose the account settings and its Connect to Codex button.")
+        guard destination.waitForExistence(timeout: 10) else {
+            reportConsentState(app, stage: "settings title", source: connect)
+            XCTFail("Selecting Connection settings must expose the account settings title.")
+            return
+        }
+        guard connect.waitForExistence(timeout: 10) else {
+            reportConsentState(app, stage: "settings connection action", source: connect)
+            XCTFail("Account settings must expose its Connect to Codex button.")
             return
         }
         let web = app.webViews.firstMatch
@@ -78,6 +82,7 @@ final class FirstLaunchTests: XCTestCase {
         }
         connect.click()
         guard let consent = waitForConsent(app, stage: "settings", source: connect) else { return }
+        XCTAssertEqual(app.dialogs.count, 0, "Settings must present its cloud choice inline.")
         consent.cancel.click()
         let settingsReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
         guard XCTWaiter.wait(for: [settingsReady], timeout: 10) == .completed else {
@@ -90,11 +95,8 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
         XCTAssertFalse(consent.accept.exists || consent.cancel.exists)
         XCTAssertFalse(control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists)
-        let requests = try String(contentsOf: log, encoding: .utf8).split(whereSeparator: \.isNewline)
-        for line in requests {
-            let message = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
-            XCTAssertFalse(message?["method"] as? String == "account/login/start", "Cancellation started a sign-in.")
-        }
+        let protocolLog = try Data(contentsOf: log)
+        XCTAssertTrue(protocolLog.isEmpty, "Cancelling cloud access must leave the fixture app-server unused.")
         print("CLOUD_CONSENT cancellation=accessibility")
     }
 
@@ -190,14 +192,93 @@ final class FirstLaunchTests: XCTestCase {
         guard app.state == .runningForeground, window.exists, !window.frame.isEmpty else { return }
         // Emit only known fixture labels. Never use screen text to select or activate a control.
         let recognition = VNRecognizeTextRequest()
-        recognition.recognitionLanguages = ["en-US"]
+        recognition.recognitionLevel = .accurate
+        recognition.recognitionLanguages = ["en-US", "ja-JP"]
         do {
             try VNImageRequestHandler(data: window.screenshot().pngRepresentation, options: [:]).perform([recognition])
-            let lines = Set((recognition.results ?? []).compactMap { $0.topCandidates(1).first?.string })
-            let visual = markers.filter { lines.contains($0) }.joined(separator: " | ")
-            print("\(stage) windowOCR=[\(visual)]")
+            let lines = (recognition.results ?? []).compactMap { observation -> (String, CGRect)? in
+                guard let candidate = observation.topCandidates(1).first else { return nil }
+                return (normalizedFixtureText(candidate.string), observation.boundingBox)
+            }
+            let fullText = lines.map { $0.0 }.joined()
+            for marker in markers {
+                let token = normalizedFixtureText(marker)
+                guard fullText.contains(token) else { continue }
+                // Distinguish an action on its own line from a phrase inside the account description.
+                let hits = lines.filter { $0.0.contains(token) }.prefix(3).map { text, box in
+                    let kind = text == token ? "exact" : "fragment"
+                    return "\(kind)@\(Int(box.midX * 100)),\(Int((1 - box.midY) * 100))"
+                }
+                let locations = hits.isEmpty ? "wrapped" : hits.joined(separator: " | ")
+                print("\(stage) windowOCR marker=\(marker) lineCentersPercent=[\(locations)]")
+            }
         } catch {
             print("\(stage) window OCR unavailable")
+        }
+    }
+
+    private func normalizedFixtureText(_ value: String) -> String {
+        value.lowercased().filter { !$0.isWhitespace }
+    }
+
+    @MainActor
+    private func reportSettingsSnapshot(_ app: XCUIApplication) {
+        let elements = app.descendants(matching: .any)
+        let local = app.staticTexts[localModeLabels[0]].exists
+        let localPredicate = elements.matching(matchesFixtureLabels(localModeLabels)).firstMatch.exists
+        // Both the heading and its labelled region can legitimately match the same title.
+        let title = elements.matching(identifier: settingsTitles[0]).firstMatch.exists
+        let titlePredicate = elements.matching(matchesFixtureLabels(settingsTitles)).firstMatch.exists
+        let buttonByName = app.buttons["Connect to Codex"].exists
+        let buttonByID = app.buttons["settings-connect-btn"].exists
+        let buttonPredicate = app.buttons.matching(matchesFixtureLabels(settingsConnectLabels)).firstMatch.exists
+        print("SETTINGS_QUERY localNamed=\(local) localPredicate=\(localPredicate) titleNamed=\(title) titlePredicate=\(titlePredicate) buttonNamed=\(buttonByName) buttonID=\(buttonByID) buttonPredicate=\(buttonPredicate)")
+
+        // Inspect a single snapshot. Only fixed fixture markers and structural metadata leave this function.
+        let markers = ["local": localModeLabels, "title": settingsTitles, "connect": settingsConnectLabels,
+                       "accountCard": ["Codex App Server"], "readiness": ["codex-readiness-btn", "Check chat and file work"],
+                       "nav": ["town-navigation-title", "Town and party"], "signIn": ["Sign in with ChatGPT"],
+                       "menu": ["workspace-menu-title", "What would you like to do?"], "composer": ["prompt", "Message"],
+                       "cancel": ["inline-cloud-choice-cancel", "Cancel"], "enable": ["inline-cloud-choice-accept", "Enable Codex"]]
+        let window = app.windows.firstMatch
+        guard app.state == .runningForeground, window.exists, let snapshot = try? window.snapshot() else {
+            print("SETTINGS_AX window snapshot unavailable")
+            return
+        }
+        let limit = 256
+        var queue: [(any XCUIElementSnapshot, Int)] = [(snapshot, 0)]
+        var counts: [UInt: Int] = [:], hits: [String: [String]] = [:]
+        var omitted = false, index = 0, deepest = 0
+        while index < queue.count {
+            let (node, depth) = queue[index]
+            index += 1
+            deepest = max(deepest, depth)
+            let role = UInt(node.elementType.rawValue)
+            counts[role, default: 0] += 1
+            let attributes = [("id", node.identifier), ("label", node.label), ("title", node.title),
+                              ("value", node.elementType == .staticText ? (node.value as? String ?? "") : "")]
+            for (name, labels) in markers where (hits[name]?.count ?? 0) < 3 {
+                let fields = attributes.compactMap { field, text -> String? in
+                    guard !text.isEmpty else { return nil }
+                    if labels.contains(text) { return field }
+                    if labels.contains(where: { normalizedFixtureText(text).contains(normalizedFixtureText($0)) }) {
+                        return "\(field)~"
+                    }
+                    return nil
+                }
+                if !fields.isEmpty {
+                    hits[name, default: []].append("role=\(role) depth=\(depth) fields=\(fields.joined(separator: ",")) frame=\(node.frame)")
+                }
+            }
+            let remaining = limit - queue.count
+            let children = node.children
+            if children.count > remaining { omitted = true }
+            queue.append(contentsOf: children.prefix(remaining).map { ($0, depth + 1) })
+        }
+        let roles = counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }.joined(separator: ",")
+        print("SETTINGS_AX nodes=\(index) maxDepth=\(deepest) truncated=\(omitted) roleCounts=[\(roles)]")
+        for name in markers.keys.sorted() {
+            print("SETTINGS_AX \(name)=[\((hits[name] ?? []).joined(separator: " | "))]")
         }
     }
 
@@ -228,16 +309,7 @@ final class FirstLaunchTests: XCTestCase {
         let pending = control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists
         print("CLOUD_CONSENT stage=\(stage) source=\(state(source)) window=\(window.frame) web=\(web.frame) local=\(local) pending=\(pending)")
         if stage.hasPrefix("settings") {
-            for (scope, root) in [("app", app as XCUIElement), ("web", web)] {
-                let elements = root.descendants(matching: .any)
-                for (marker, labels) in [("composer", ["prompt", "Message"]),
-                                         ("menu", ["workspace-menu-title", "What would you like to do?"]),
-                                         ("settings", settingsMarkers), ("connect", settingsConnectLabels)] {
-                    let matches = elements.matching(matchesFixtureLabels(labels)).allElementsBoundByIndex.prefix(2)
-                    let statuses = matches.map { "type=\($0.elementType.rawValue) \(state($0))" }.joined(separator: " | ")
-                    print("CLOUD_CONSENT \(scope) \(marker)=[\(statuses)]")
-                }
-            }
+            reportSettingsSnapshot(app)
             reportNavigationOCR(app, stage: "CLOUD_CONSENT", markers: ["Sign in with ChatGPT", "What would you like to do?",
                 "ChatGPT account", "Codex App Server", "Connect to Codex", "Check chat and file work", "Enable Codex", "Cancel"])
         }
