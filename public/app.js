@@ -429,17 +429,20 @@ async function openDesktopLogin(url, inSafari = false) {
   if (demo || !desktop || serverUnavailable || !url || url !== loginUrl() || (inSafari && !canOpenLoginInSafari())) return;
   const loginId = state.login.loginId;
   const request = ++loginOpenRequest;
+  const isCurrent = () => request === loginOpenRequest && !serverUnavailable &&
+    state.login?.loginId === loginId && loginUrl() === url;
   connectionRequested = true;
   let error = '';
   try {
     if (inSafari) await desktop.openLoginInSafari(url);
     else await desktop.openExternal(url);
   } catch {
+    if (!isCurrent()) return;
+    if (!inSafari && canOpenLoginInSafari()) return openDesktopLogin(url, true);
     if (inSafari) error = 'Safariを開けませんでした。ログインリンクをコピーしてブラウザに貼り付けてください。';
-    else if (canOpenLoginInSafari()) error = '既定のブラウザを開けませんでした。Safariで開くか、ログインリンクをコピーしてください。';
     else error = 'ブラウザを開けませんでした。ログインリンクをコピーしてブラウザに貼り付けてください。';
   }
-  if (request !== loginOpenRequest || serverUnavailable || state.login?.loginId !== loginId || url !== loginUrl()) return;
+  if (!isCurrent()) return;
   loginHandoff.openAttempted = true;
   loginHandoff.openError = error;
   if (error) {
@@ -522,7 +525,7 @@ function updateConnectionScreen() {
   manual.hidden = $('#connect-manual-label').hidden = !showLogin || !url || !loginHandoff.manual;
   if (manual.value !== (manual.hidden ? '' : url)) manual.value = manual.hidden ? '' : url;
   if (changed) {
-    if (showWorkspace) { applyView('town'); $('#town-navigation-title').focus(); }
+    if (showWorkspace) { applyView(view); $(view === 'chat' ? '#prompt' : '#town-navigation-title').focus(); }
     else {
       clearTimeout(viewTransitionTimer); pendingView = null; pendingViewFocus = null; viewTransition.hidden = true;
       $('#open-offline').focus();
@@ -909,9 +912,11 @@ function renderChats() {
 }
 function updateHud() {
   setText('#town-connection-status',demo?chatText('デモ'):serverUnavailable?chatText('再接続が必要です'):state.executionMode==='local'?chatText('ローカルモード · AI利用料なし'):state.connected&&state.account?.type==='chatgpt'?chatText('Codex 接続済み'):chatText('Codex 未接続'));
-  const login = $('#town-chatgpt-login');
-  login.hidden = !desktop || demo || state.executionMode !== 'local';
-  login.disabled = booting || connectionBusy || serverUnavailable || Boolean(connectionReadiness?.busy) || chats.some(active);
+  const showLogin = desktop && !demo && state.executionMode === 'local';
+  const chatLogin = $('#chat-chatgpt-login'), townLogin = $('#town-chatgpt-login');
+  chatLogin.hidden = !showLogin;
+  townLogin.hidden = !showLogin;
+  chatLogin.disabled = townLogin.disabled = booting || connectionBusy || serverUnavailable || Boolean(connectionReadiness?.busy) || chats.some(active);
   const running = chats.find(active), chat = chats.find(chat => chat.id === selected);
   setText('#hud-active', running ? '1' : '0');
   setText('#hud-model', state.executionMode==='local' ? localChat.model||'LOCAL' : $('#model').selectedOptions[0]?.textContent||'MODEL PENDING');
@@ -1195,6 +1200,7 @@ connectionReadiness=initConnectionReadiness({api,getState:()=>({...state,connect
   onBusyChange:busy=>{for(const id of ['select-codex-path','reset-codex-path','select-work-directory','save-work-directory'])$('#'+id).disabled=busy;updateComposer();}});
 $('#start-connect').onclick = () => connect(); $('#connect-btn').onclick = () => connect(); $('#login-btn').onclick = () => connect(true);
 $('#town-chatgpt-login').onclick = () => connect();
+$('#chat-chatgpt-login').onclick = () => connect();
 $('#logout-btn').onclick = async () => { if (demo) return toast(chatText('デモアカウントです。')); try { await api('logout'); } catch (error) { toast(error.message); } };
 async function refreshUsage() { if (demo) { state.updatedAt = Date.now(); updateState(); return toast(chatText('デモの残量表示を更新しました。')); } try { state = await api('refresh'); updateState(); } catch (error) { toast(error.message); } }
 $('#refresh-btn').onclick = refreshUsage;

@@ -120,45 +120,36 @@ impl Desktop {
 }
 
 // Both callers authorize the external navigation before passing it here.
-fn open_approved_external(app: &tauri::AppHandle, value: &str) -> Result<(), String> {
+async fn open_approved_external(app: &tauri::AppHandle, value: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     if let Some(url) = policy::trusted_login_url(value) {
-        use std::ffi::{c_char, CString};
-        extern "C" {
-            fn a2acraft_open_browser_login(address: *const c_char) -> bool;
-        }
-        let address = CString::new(url.as_str()).map_err(|_| "BROWSER_OPEN_FAILED")?;
-        // The synchronous call copies this validated address into an NSURL.
-        if unsafe { a2acraft_open_browser_login(address.as_ptr()) } {
-            return Ok(());
-        }
-        return Err("BROWSER_OPEN_FAILED".into());
+        return open_browser_login(url, false).await;
     }
     app.opener().open_url(value, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[cfg(target_os = "macos")]
-async fn open_login_in_safari(value: &Value) -> Result<Value, String> {
+async fn open_browser_login(url: Url, use_safari: bool) -> Result<(), String> {
     use block2::{DynBlock, RcBlock};
     use std::ffi::{c_char, CString};
     extern "C" {
-        fn a2acraft_open_login_in_safari(address: *const c_char, finished: &DynBlock<dyn Fn(i32)>);
+        fn a2acraft_open_browser_login(
+            address: *const c_char,
+            use_safari: bool,
+            finished: &DynBlock<dyn Fn(i32)>,
+        );
     }
-    let url = value
-        .as_str()
-        .and_then(policy::trusted_login_url)
-        .ok_or("External URL rejected")?;
     let address = CString::new(url.as_str()).map_err(|_| "BROWSER_OPEN_FAILED")?;
     let (send, mut receive) = tauri::async_runtime::channel(1);
     {
         let finished = RcBlock::new(move |opened: i32| {
             let _ = send.try_send(opened != 0);
         });
-        // AppKit retains the callback until it has handed the URL to Safari or received an error.
-        unsafe { a2acraft_open_login_in_safari(address.as_ptr(), &finished) };
+        // AppKit retains the callback until LaunchServices completes the opening request.
+        unsafe { a2acraft_open_browser_login(address.as_ptr(), use_safari, &finished) };
     }
     match receive.recv().await {
-        Some(true) => Ok(Value::Bool(true)),
+        Some(true) => Ok(()),
         _ => Err("BROWSER_OPEN_FAILED".into()),
     }
 }
@@ -222,10 +213,17 @@ async fn desktop_request(
                     return Err("External URL rejected".into());
                 }
             }
-            open_approved_external(&app, url)?;
+            open_approved_external(&app, url).await?;
         }
         #[cfg(target_os = "macos")]
-        "openLoginInSafari" => return open_login_in_safari(&value).await,
+        "openLoginInSafari" => {
+            let url = value
+                .as_str()
+                .and_then(policy::trusted_login_url)
+                .ok_or("External URL rejected")?;
+            open_browser_login(url, true).await?;
+            return Ok(Value::Bool(true));
+        }
         "uiRead" | "uiSave" | "mapRead" | "mapSave" => return state.request(&action, value),
         "settingsSetLanguage" | "useLanguage" => {
             let lang = value.as_str().filter(|s| matches!(*s, "en" | "ja")).ok_or("Unsupported language")?;
@@ -532,7 +530,11 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
             })
             .on_new_window(move |url, _| {
                 if !recording && policy::trusted_external(url.as_str()) {
-                    let _ = open_approved_external(&handle, url.as_str());
+                    // WebKit needs its decision immediately; the approved URL opens outside the webview.
+                    let app = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = open_approved_external(&app, url.as_str()).await;
+                    });
                 }
                 tauri::webview::NewWindowResponse::Deny
             })

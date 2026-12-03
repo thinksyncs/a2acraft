@@ -21,7 +21,7 @@ function startup(options = {}) {
     connectionError:'', historyLoadError:'', history:{render() {}}, updateState() {},
     document:{getElementById:() => screen},
     $: id => id === '#connect-screen' ? screen : {focus() {}},
-    switchView(view, focus) { views.push(view); focus(); },
+    switchView(view, focus) { views.push(view); focus?.(); },
     townSection(section) { views.push(section); }, village:{focus() {}},
     select(id, view, focus) { views.push(view, id); focus(); },
     ...options,
@@ -35,13 +35,13 @@ function startup(options = {}) {
   return {context, views, loading, ready, finish, fail};
 }
 
-test('fresh native startup presents the local village after successful hydration without another click', async () => {
-  const launch = startup();
+test('fresh native startup opens the hydrated initial local chat without sign-in', async () => {
+  const launch = startup({chats:[{id:'first',messages:[]}]});
   assert.deepEqual(launch.views, []);
   assert.ok(launch.loading.has('data-booting'));
   launch.finish();
   await launch.ready;
-  assert.deepEqual(launch.views, ['town', 'town']);
+  assert.deepEqual(launch.views, ['chat', 'first']);
   assert.equal(launch.context.offlineBrowsing, true);
   assert.equal(launch.context.booting, false);
   assert.equal(launch.loading.size, 0);

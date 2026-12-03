@@ -56,7 +56,7 @@ const localState = () => ({...loggedOut(),executionMode:'local',connected:false}
 
 function screenFixture({
   isDesktop = true, platform = 'darwin', hasSafari = true, demo = false,
-  openError = null, safariError = null, clipboardAvailable = true,
+  openExternal = async () => {}, safariError = null, clipboardAvailable = true,
 } = {}) {
   const document = {body:{classList:{toggle(){},add(){}},dataset:{}}, activeElement:null};
   const controls = new Map(Array.from(html.matchAll(/\bid="([^"]+)"/g), ([, id]) =>
@@ -77,7 +77,7 @@ function screenFixture({
   let sequence = 0, server = localState(), context;
   const opener = async url => {
     opened.push(url);
-    if (openError) throw openError;
+    return openExternal(url);
   };
   const desktop = isDesktop ? {platform,openExternal:opener} : null;
   if (desktop && hasSafari) desktop.openLoginInSafari = async url => {
@@ -192,8 +192,11 @@ test('browser uses an isolated external anchor for the active attempt', async ()
   assert.deepEqual(ui.apiCalls,['connect','login']);
 });
 
-test('a rejected desktop opener leaves a visible safe retry and completion still opens the workspace', async () => {
-  const ui = screenFixture({openError:'native opener rejected '+authUrl(1),clipboardAvailable:false});
+test('without macOS Safari a rejected opener leaves a safe retry and completion still opens the workspace', async () => {
+  const ui = screenFixture({
+    platform:'linux', openExternal:async () => { throw 'native opener rejected '+authUrl(1); },
+    clipboardAvailable:false,
+  });
   await ui.chooseCloud();
   assert.equal(ui.get('#connect-login-options').open,true);
   const message = ui.get('#connect-error');
@@ -203,6 +206,7 @@ test('a rejected desktop opener leaves a visible safe retry and completion still
   assert.equal(ui.get('#connect-login-link').href,authUrl(1));
   await ui.get('#connect-login-link').click();
   assert.deepEqual(ui.opened,[authUrl(1),authUrl(1)]);
+  assert.deepEqual(ui.safariOpened,[]);
   assert.deepEqual(ui.apiCalls,['connect','login']);
   await ui.get('#connect-copy-login').click();
   const manual = ui.get('#connect-manual-login');
@@ -256,14 +260,9 @@ test('the optional cloud action reflects signed-out, authenticated, and pending 
   }
 });
 
-test('after the default browser fails, Safari opens the active Mac sign-in exactly once', async () => {
-  const ui = screenFixture({openError:'default browser failed'});
+test('macOS automatically opens the same sign-in once in Safari when the default browser rejects it', async () => {
+  const ui = screenFixture({openExternal:async () => { throw Error('default browser failed'); }});
   await ui.chooseCloud();
-  const fallback = ui.get('#connect-safari-login');
-  assert.equal(ui.get('#connect-login-options').open,true);
-  assert.equal(fallback.hidden,false);
-  assert.deepEqual(ui.safariOpened,[]);
-  await fallback.click();
   ui.render();
   assert.deepEqual(ui.safariOpened,[authUrl(1)]);
   assert.deepEqual(ui.opened,[authUrl(1)]);
@@ -272,10 +271,26 @@ test('after the default browser fails, Safari opens the active Mac sign-in exact
   assert.equal(ui.get('#connect-error').hidden,true);
 });
 
-test('when Safari fails the user can copy the same link without exposing native error text', async () => {
-  const ui = screenFixture({openError:'default browser failed',safariError:'sensitive Safari error: '+authUrl(1)});
+test('when the default browser accepts the request, Safari remains available manually for the same login', async () => {
+  const ui = screenFixture();
   await ui.chooseCloud();
+  assert.deepEqual(ui.opened,[authUrl(1)]);
+  assert.deepEqual(ui.safariOpened,[]);
+  assert.equal(ui.get('#connect-login-options').open,false);
+  await ui.get('#connect-login-help').click();
   await ui.get('#connect-safari-login').click();
+  assert.deepEqual(ui.safariOpened,[authUrl(1)]);
+  assert.deepEqual(ui.opened,[authUrl(1)]);
+  assert.deepEqual(ui.apiCalls,['connect','login']);
+  assert.equal(ui.get('#connect-error').hidden,true);
+});
+
+test('when both browsers reject the request the user can copy the same link without exposing native errors', async () => {
+  const ui = screenFixture({
+    openExternal:async () => { throw 'sensitive default error: '+authUrl(1); },
+    safariError:'sensitive Safari error: '+authUrl(1),
+  });
+  await ui.chooseCloud();
   const message = ui.get('#connect-error');
   assert.equal(message.hidden,false);
   assert.match(message.textContent,/Safari/);
@@ -285,6 +300,43 @@ test('when Safari fails the user can copy the same link without exposing native 
   assert.deepEqual(ui.copied,[authUrl(1)]);
   assert.deepEqual(ui.safariOpened,[authUrl(1)]);
   assert.deepEqual(ui.opened,[authUrl(1)]);
+  assert.deepEqual(ui.apiCalls,['connect','login']);
+});
+
+test('a late browser rejection does not launch Safari after the active login ID, URL or mode changes', async () => {
+  const previous = {loginId:'attempt-1',authUrl:authUrl(1)};
+  for (const state of [
+    {...loggedOut(),login:{...previous,loginId:'replacement'}},
+    {...loggedOut(),login:{...previous,authUrl:authUrl(2)}},
+    {...localState(),login:previous},
+    {...loggedOut(),account:{type:'chatgpt'}},
+  ]) {
+    const pending = Promise.withResolvers();
+    const ui = screenFixture({openExternal:() => pending.promise});
+    await ui.chooseCloud();
+    assert.deepEqual(ui.opened,[authUrl(1)]);
+    ui.receive(state);
+    pending.reject(Error('earlier open failed'));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(ui.safariOpened,[]);
+    assert.equal(ui.get('#connect-error').hidden,true);
+    assert.deepEqual(ui.apiCalls,['connect','login']);
+  }
+});
+
+test('a newer open request for the same sign-in supersedes an older pending rejection', async () => {
+  const pending = Promise.withResolvers();
+  let first = true;
+  const ui = screenFixture({openExternal:() => {
+    if (first) { first = false; return pending.promise; }
+  }});
+  await ui.chooseCloud();
+  await ui.get('#connect-login-link').click();
+  assert.deepEqual(ui.opened,[authUrl(1),authUrl(1)]);
+  pending.reject(Error('earlier open failed'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(ui.safariOpened,[]);
+  assert.equal(ui.get('#connect-error').hidden,true);
   assert.deepEqual(ui.apiCalls,['connect','login']);
 });
 

@@ -34,7 +34,7 @@ ui_test() {
     -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 150
 }
 status=0
-ui_test test testNormalLaunchOpensLocalVillage FirstLaunch || status=$?
+ui_test test testNormalLaunchOpensLocalWorkChat FirstLaunch || status=$?
 
 # Read the result metadata and export just our window attachment, without exporting automatic captures.
 result_object() {

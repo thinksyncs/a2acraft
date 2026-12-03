@@ -45,9 +45,9 @@ final class FirstLaunchTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: log) }
         let app = try launchFixture(protocolLog: log)
         defer { app.terminate() }
-        // Follow the visible village menu. WKWebView may expose the dialog opener as a pop-up button.
-        let menu = control(.any, in: app, labels: ["All features", "Menu"])
-        XCTAssertTrue(menu.waitForExistence(timeout: 45), "The village did not expose its menu.")
+        // WKWebView may expose the chat's dialog opener as a pop-up button.
+        let menu = control(.any, in: app, labels: ["Open all features"])
+        XCTAssertTrue(menu.waitForExistence(timeout: 45), "The initial chat did not expose its features menu.")
         menu.click()
         let settings = app.webViews.descendants(matching: .button).matching(
             NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", "Connection settings", "Connection settings")
@@ -154,17 +154,24 @@ final class FirstLaunchTests: XCTestCase {
     @MainActor
     func testConnectOpensDefaultBrowser() throws {
         continueAfterFailure = false
-        let app = try launchFixture()
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: log, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: log) }
+        let app = try launchFixture(protocolLog: log)
         defer { app.terminate() }
         // This fixed fixture contains no OAuth state, code, account, or query string.
         let fixture = URL(string: "https://auth.openai.com/fixture-login")!
         let handler = try XCTUnwrap(NSWorkspace.shared.urlForApplication(toOpen: fixture),
                                     "macOS did not resolve a default HTTPS browser.")
         let browser = XCUIApplication(url: handler)
-        let villageLogin = control(.button, in: app, labels: ["Sign in with ChatGPT"])
-        XCTAssertTrue(villageLogin.waitForExistence(timeout: 45), "The village did not expose optional ChatGPT sign-in.")
-        villageLogin.click()
-        guard let enableCloud = waitForConsent(app, stage: "village", source: villageLogin) else { return }
+        let composer = control(.textView, in: app, labels: ["Message"])
+        let chatLogin = control(.button, in: app, labels: ["Sign in with ChatGPT"])
+        XCTAssertTrue(composer.waitForExistence(timeout: 45) && composer.isHittable, "The initial chat composer did not appear.")
+        XCTAssertTrue(chatLogin.waitForExistence(timeout: 10) && chatLogin.isHittable, "The initial chat did not expose optional ChatGPT sign-in.")
+        chatLogin.click()
+        guard let enableCloud = waitForConsent(app, stage: "chat", source: chatLogin) else { return }
+        let beforeConsent = try Data(contentsOf: log)
+        XCTAssertTrue(beforeConsent.isEmpty, "The Codex CLI started before the user enabled cloud execution.")
         enableCloud.click()
         try checkBrowserAddress(browser, fixture: fixture, action: "Sign in with ChatGPT")
 
@@ -250,7 +257,7 @@ final class FirstLaunchTests: XCTestCase {
     }
 
     @MainActor
-    func testNormalLaunchOpensLocalVillage() {
+    func testNormalLaunchOpensLocalWorkChat() {
         continueAfterFailure = false
         let testDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let bundle = testDirectory.appendingPathComponent("AppUnderTest.app").resolvingSymlinksInPath()
@@ -258,27 +265,46 @@ final class FirstLaunchTests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        // Establish the local mode and a usable village before performing any UI action.
-        let explore = control(.button, in: app, labels: exploreLabels)
-        let localMode = localModeIndicator(in: app)
+        // No preliminary click, login, or submitted work is needed to start typing locally.
+        let composer = control(.textView, in: app, labels: ["Message", "メッセージ"])
+        let localSend = control(.button, in: app, labels: ["Send on this device", "この端末で送信"])
         let usable = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES")
-        let exploreReady = XCTNSPredicateExpectation(predicate: usable, object: explore)
-        let localReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == YES"), object: localMode)
-        guard XCTWaiter.wait(for: [exploreReady, localReady], timeout: 60) == .completed else {
+        let composerReady = XCTNSPredicateExpectation(predicate: usable, object: composer)
+        let sendVisible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == YES"), object: localSend)
+        guard XCTWaiter.wait(for: [composerReady, sendVisible], timeout: 60) == .completed else {
             let diagnostics = testDirectory.appendingPathComponent("hosted-diagnostics")
             if FileManager.default.fileExists(atPath: diagnostics.path) {
-                reportFirstLaunchFailure(app, localMode: localMode, explore: explore)
+                reportFirstLaunchFailure(app, composer: composer, localSend: localSend)
             }
-            XCTFail("The fresh app did not open the local village with an actionable Explore the island button.")
+            XCTFail("The fresh app did not open a writable local work chat.")
             return
         }
+        let transcripts = app.webViews.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@ OR label ENDSWITH %@ OR title ENDSWITH %@",
+                        "Conversation history for ", "Conversation history for ", "の会話履歴", "の会話履歴")
+        )
+        XCTAssertEqual(transcripts.count, 1, "The fresh chat should display one conversation history.")
+        let draft = "Local draft"
+        composer.click()
+        composer.typeText(draft)
+        XCTAssertEqual(composer.value as? String, draft)
+        composer.typeKey("a", modifierFlags: .command)
+        composer.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+
+        let map = control(.any, in: app, labels: ["⌖ Town map", "⌖ 街マップ"])
+        XCTAssertTrue(map.waitForExistence(timeout: 10), "The chat did not expose the map tab.")
+        map.click()
+        let explore = control(.button, in: app, labels: exploreLabels)
+        XCTAssertTrue(explore.waitForExistence(timeout: 15) && explore.isHittable,
+                      "The map tab did not open the usable village.")
+        XCTAssertTrue(localModeIndicator(in: app).exists, "Visiting the village must preserve local mode.")
         explore.click()
         XCTAssertFalse(explore.exists, "The village did not respond to Explore the island.")
     }
 
     @MainActor
-    private func reportFirstLaunchFailure(_ app: XCUIApplication, localMode: XCUIElement, explore: XCUIElement) {
-        print("FIRST_LAUNCH stage=localVillage appState=\(app.state.rawValue)")
+    private func reportFirstLaunchFailure(_ app: XCUIApplication, composer: XCUIElement, localSend: XCUIElement) {
+        print("FIRST_LAUNCH stage=localWorkChat appState=\(app.state.rawValue)")
         guard app.state == .runningForeground || app.state == .runningBackground else { return }
         func status(_ element: XCUIElement) -> String {
             guard element.exists else { return "absent" }
@@ -291,11 +317,11 @@ final class FirstLaunchTests: XCTestCase {
                        "The app screen did not become ready", "アプリ画面の起動を確認できませんでした",
                        "A2ACraft could not start", "A2ACraft を起動できませんでした",
                        "Open locally (no AI fees)", "ローカルで開く（AI利用料なし）", "Sign in with ChatGPT", "ChatGPTでログイン", "準備中",
-                       "Find a resident", "村人を探す", "Village map", "村の風景",
+                       "Message", "メッセージ", "Send on this device", "この端末で送信", "Town map", "街マップ",
                        "LaunchRequested", "BootstrapNavigation", "BootstrapLoaded",
                        "AppNavigation", "AppDocumentLoaded", "RendererReady"] + localModeLabels + exploreLabels
         let matches = markers.filter { hierarchy.contains($0) }.joined(separator: " | ")
-        print("FIRST_LAUNCH windows=\(app.windows.count) webViews=\(app.webViews.count) alerts=\(app.alerts.count) buttons=\(app.webViews.buttons.count) localMode=\(status(localMode)) explore=\(status(explore)) markers=[\(matches)]")
+        print("FIRST_LAUNCH windows=\(app.windows.count) webViews=\(app.webViews.count) alerts=\(app.alerts.count) buttons=\(app.webViews.buttons.count) composer=\(status(composer)) localSend=\(status(localSend)) markers=[\(matches)]")
         let window = app.windows.firstMatch
         guard window.exists, !window.frame.isEmpty else { return }
         let png = window.screenshot().pngRepresentation
