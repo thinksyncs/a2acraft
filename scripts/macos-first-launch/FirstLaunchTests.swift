@@ -45,12 +45,8 @@ final class FirstLaunchTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: log) }
         let app = try launchFixture(protocolLog: log)
         defer { app.terminate() }
-        let map = control(.any, in: app, labels: ["⌖ Town map"])
-        XCTAssertTrue(map.waitForExistence(timeout: 45) && map.isHittable, "The chat did not expose the map tab.")
-        map.click()
-        // WKWebView may expose the village's menu opener as a pop-up button.
-        let menu = control(.any, in: app, labels: ["All features", "Menu"])
-        XCTAssertTrue(menu.waitForExistence(timeout: 15) && menu.isHittable, "The village did not expose its features menu.")
+        let menu = control(.any, in: app, labels: ["Open all features"])
+        XCTAssertTrue(menu.waitForExistence(timeout: 45) && menu.isHittable, "The chat did not expose its features menu.")
         menu.click()
         let settings = app.webViews.descendants(matching: .button).matching(
             NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@", "Connection settings", "Connection settings")
@@ -61,9 +57,9 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertTrue(connect.waitForExistence(timeout: 10), "Settings did not expose the optional Codex connection.")
         let web = app.webViews.firstMatch
         let viewport = app.windows.firstMatch.frame.intersection(web.frame)
-        let center = CGPoint(x: connect.frame.midX, y: connect.frame.midY)
-        if !viewport.isEmpty, !viewport.insetBy(dx: 0, dy: viewport.height * 0.15).contains(center) {
-            web.scroll(byDeltaX: 0, deltaY: viewport.midY - center.y)
+        let bounds = connect.frame
+        if !viewport.isEmpty, !bounds.isEmpty, !viewport.intersects(bounds) {
+            web.scroll(byDeltaX: 0, deltaY: viewport.midY - bounds.midY)
         }
         let usable = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES")
         let ready = XCTNSPredicateExpectation(predicate: usable, object: connect)
@@ -76,8 +72,11 @@ final class FirstLaunchTests: XCTestCase {
         guard let consent = waitForConsent(app, stage: "settings", source: connect) else { return }
         consent.cancel.click()
         let settingsReady = XCTNSPredicateExpectation(predicate: usable, object: connect)
-        XCTAssertEqual(XCTWaiter.wait(for: [settingsReady], timeout: 10), .completed,
-                       "Cancelling cloud access did not restore the settings control.")
+        guard XCTWaiter.wait(for: [settingsReady], timeout: 10) == .completed else {
+            reportConsentState(app, stage: "settings after cancel", source: connect)
+            XCTFail("Cancelling cloud access did not restore the actionable Connect to Codex control.")
+            return
+        }
         let localMode = localModeIndicator(in: app)
         XCTAssertTrue(localMode.waitForExistence(timeout: 5), "Cancelling cloud access must preserve local mode.")
         XCTAssertEqual(app.state, .runningForeground)
@@ -163,6 +162,19 @@ final class FirstLaunchTests: XCTestCase {
         let local = app.staticTexts["Local mode · No AI fees"].exists
         let pending = control(.link, in: app, labels: ["Reopen browser"], arrow: "↗").exists
         print("CLOUD_CONSENT stage=\(stage) source=\(state(source)) window=\(window.frame) web=\(web.frame) local=\(local) pending=\(pending)")
+        if stage.hasPrefix("settings") {
+            let named = control(.any, in: app, labels: ["Connect to Codex"])
+            if named.exists {
+                // The fixture's known label is the only text permitted in this diagnostic.
+                let label = named.label == "Connect to Codex" ? "Connect to Codex" : "matched via title or identifier"
+                let roles: [XCUIElement.ElementType: String] = [.button: "button", .popUpButton: "popUpButton",
+                                                                .disclosureTriangle: "disclosureTriangle"]
+                let role = roles[named.elementType] ?? "type-\(named.elementType.rawValue)"
+                print("CLOUD_CONSENT settingsControl role=\(role) label=\(label) \(state(named))")
+            } else {
+                print("CLOUD_CONSENT settingsControl exactName=absent")
+            }
+        }
         print("CLOUD_CONSENT acceptApp=\(state(app.buttons["Enable Codex"])) acceptWeb=\(state(web.buttons["Enable Codex"])) cancel=\(state(app.buttons["Cancel"])) dialogs=\(app.dialogs.count)")
     }
 

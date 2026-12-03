@@ -74,6 +74,7 @@ let conversationRenderTimer = 0;
 let booting = true, connectionRequested = false, connectionBusy = false, connectionError = '', serverUnavailable = false, eventStream;
 let switchingToLocal = false;
 let finishInlineConsent = null;
+let workspaceMenuOpener = null;
 let loginHandoff = {};
 let offlineBrowsing=false,historyLoaded=false,historyLoadError='';
 let connectionReadiness;
@@ -488,8 +489,9 @@ function updateConnectionScreen() {
   const showWorkspace = demo || offlineBrowsing || (connectionRequested && !connectionBusy && !connectionError && !serverUnavailable && authenticated);
   if (!showWorkspace || serverUnavailable || state.executionMode !== 'local') finishInlineConsent?.(false, false);
   const workspace = $('#workspace'), screen = $('#connect-screen'), changed = workspace.hidden === showWorkspace;
+  if (!showWorkspace && workspaceMenuOpener) closeWorkspaceMenu(false);
   workspace.hidden = !showWorkspace;
-  workspace.inert = !showWorkspace;
+  workspace.inert = !showWorkspace || Boolean(workspaceMenuOpener);
   screen.hidden = showWorkspace;
   const waiting = state.executionMode === 'online' && Boolean(state.login && !serverUnavailable), url = waiting ? loginUrl() : null;
   const options = $('#connect-login-options');
@@ -1073,8 +1075,11 @@ function confirmInlineCloudAction(source, title, detail, action) {
       finishInlineConsent = null;
       cancel.onclick = accept.onclick = panel.onkeydown = null;
       panel.hidden = true;
-      source.setAttribute('aria-expanded', 'false');
-      if (restoreFocus) source.focus({preventScroll:true});
+      source.removeAttribute('aria-expanded');
+      if (restoreFocus) {
+        source.focus({preventScroll:true});
+        if (!accepted) source.scrollIntoView({block:'nearest', inline:'nearest'});
+      }
       resolve(accepted && !source.disabled && !source.closest('[hidden], [inert]'));
     }
     finishInlineConsent = finish;
@@ -1176,31 +1181,69 @@ if (desktop) {
 }
 function updateClock() { setText('#hud-clock', new Date().toLocaleTimeString('en-GB',{hour12:false})); }
 updateClock(); setInterval(updateClock,1000); applyMotion();
-const workspaceMenu=$('#workspace-menu');
+const workspaceMenu = $('#workspace-menu');
+const workspaceMenuOverlay = $('#workspace-menu-overlay');
+
+function openWorkspaceMenu(opener) {
+  if (workspaceMenuOpener || $('#workspace').hidden) return;
+  workspaceMenuOpener = opener;
+  opener.setAttribute('aria-expanded', 'true');
+  workspaceMenuOverlay.hidden = false;
+  $('#workspace-menu-close').focus();
+  $('#workspace').inert = true;
+}
+
+function closeWorkspaceMenu(restoreFocus = true) {
+  if (!workspaceMenuOpener) return;
+  const opener = workspaceMenuOpener;
+  workspaceMenuOpener = null;
+  opener.setAttribute('aria-expanded', 'false');
+  const workspace = $('#workspace');
+  workspace.inert = workspace.hidden;
+  workspaceMenuOverlay.hidden = true;
+  if (restoreFocus && !workspace.hidden) opener.focus();
+}
+
+workspaceMenu.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeWorkspaceMenu();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const buttons = [...workspaceMenu.querySelectorAll('button:not(:disabled)')]
+    .filter(button => button.getClientRects().length > 0);
+  const first = buttons[0], last = buttons[buttons.length - 1];
+  const wrapTo = event.shiftKey ? last : first;
+  if (wrapTo && document.activeElement === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    wrapTo.focus();
+  }
+});
+workspaceMenuOverlay.addEventListener('click', event => {
+  if (event.target === workspaceMenuOverlay) closeWorkspaceMenu();
+});
+
 $$('button[data-view]').forEach(button => button.onclick = () => {
-  const navigate = () => switchView(button.dataset.view);
-  if (workspaceMenu.open) {
-    // The native dialog restores its opener on close. Transfer focus to the new view afterwards.
-    workspaceMenu.addEventListener('close', navigate, {once:true});
-    workspaceMenu.close();
-  } else navigate();
+  closeWorkspaceMenu();
+  switchView(button.dataset.view);
 });
 $('#settings-shortcut').onclick = () => switchView('settings');
 $('#adventure-home').onclick=()=>switchView('town',()=>{townSection('adventure');adventure.focusCurrent();});
 $('#adventure-town-nav').onclick=()=>switchView('town',()=>$('#adventure-town-access').click());
 $('#adventure-town-access').addEventListener('click',()=>townSection('town'));
 $('#town-facilities').addEventListener('toggle',()=>town.render());
-$('#town-tools-toggle').onclick=()=>{workspaceMenu.showModal();$('#town-tools-toggle').setAttribute('aria-expanded','true');};
-$('#chat-navigation').onclick=()=>{workspaceMenu.showModal();$('#chat-navigation').setAttribute('aria-expanded','true');};
+$('#town-tools-toggle').onclick = event => openWorkspaceMenu(event.currentTarget);
+$('#chat-navigation').onclick = event => openWorkspaceMenu(event.currentTarget);
 $('#chat-connect').onclick=()=>switchView('settings');
-$('#workspace-menu-close').onclick=()=>workspaceMenu.close();
-$('#workspace-menu-resident-twin').onclick=()=>{workspaceMenu.close();residentTwin.open();};
-$('#workspace-menu-party-map').onclick=()=>{workspaceMenu.close();openPartyMap();};
-$('#workspace-menu-village-preview').onclick=()=>location.assign('/?demo=1&village=sample');
-workspaceMenu.addEventListener('close',()=>{for(const id of ['town-tools-toggle','chat-navigation'])$('#'+id).setAttribute('aria-expanded','false');});
-$('#workspace-menu-open-history').addEventListener('click',()=>workspaceMenu.close(),{capture:true});
+$('#workspace-menu-close').onclick=()=>closeWorkspaceMenu();
+$('#workspace-menu-resident-twin').onclick=()=>{closeWorkspaceMenu();residentTwin.open();};
+$('#workspace-menu-party-map').onclick=()=>{closeWorkspaceMenu();openPartyMap();};
+$('#workspace-menu-village-preview').onclick=()=>{closeWorkspaceMenu(false);location.assign('/?demo=1&village=sample');};
+$('#workspace-menu-open-history').addEventListener('click',()=>closeWorkspaceMenu(),{capture:true});
 $('#workbench-toggle').onclick=()=>{
-  workspaceMenu.close();
+  closeWorkspaceMenu();
   townToolsOpen=!townToolsOpen;
   document.body.dataset.townTools=townToolsOpen?'open':'closed';
   if(townToolsOpen){townSidebarWasCollapsed=document.body.classList.contains('sidebar-collapsed');document.body.classList.remove('sidebar-collapsed');}

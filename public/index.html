@@ -337,7 +337,8 @@
 <svg id="context-arrows" aria-hidden="true" hidden></svg>
 <div id="context-transfer-status" role="status" aria-live="polite" hidden></div>
 <dialog id="context-share-dialog"><form method="dialog"><h2 data-i18n="shell.share.title">コンテキストを共有</h2><p id="context-share-source"></p><label for="context-share-target" data-i18n="shell.share.recipient">共有先の会話</label><select id="context-share-target"></select><p data-i18n="shell.share.hint">会話の表示内容を、共有先の次の指示に添付します。</p><div class="setting-buttons"><button value="cancel" class="outline" data-i18n="shell.cancel">キャンセル</button><button id="context-share-confirm" type="button" class="primary"><!--i18n:shell.share.send-->共有する →</button></div></form></dialog>
-<dialog id="workspace-menu" aria-labelledby="workspace-menu-title">
+<div id="workspace-menu-overlay" hidden>
+<section id="workspace-menu" role="dialog" aria-modal="true" aria-labelledby="workspace-menu-title">
   <div class="workspace-menu-heading"><div><p data-i18n="shell.menu.tools">旅の道具と記録</p><h2 id="workspace-menu-title"><!--i18n:shell.menu.prompt-->何をしましょう？</h2></div><button id="workspace-menu-close" type="button" class="outline"><!--i18n:shell.close-->閉じる</button></div>
   <nav class="workspace-menu-grid" aria-label="すべての機能" data-i18n-aria-label="shell.nav.all">
     <button type="button" data-view="town"><strong data-i18n="shell.menu.return">街へ戻る</strong><span data-i18n="shell.menu.map">地図と仲間を見る</span></button>
@@ -361,7 +362,8 @@
     <button type="button" data-view="teams"><strong data-i18n="shell.teams.replies">Teams返信</strong><span data-i18n="shell.menu.teams">メッセージを確認して返信</span></button>
   </nav>
   <div class="workspace-menu-footer"><p data-i18n="shell.menu.advancedHint">一覧や状態表示をまとめて使うときは</p><button id="workbench-toggle" type="button" class="outline" aria-pressed="false"><!--i18n:shell.menu.advanced-->詳細な作業デスクを表示</button></div>
-</dialog>
+</section>
+</div>
 <dialog id="resident-twin-dialog" class="history-dialog" aria-labelledby="resident-twin-title">
   <div class="history-heading"><h2 id="resident-twin-title" data-i18n="shell.twin.title">住民の対話</h2><button id="resident-twin-close" type="button" class="outline" data-i18n="shell.close">閉じる</button></div>
   <p data-i18n="shell.twin.intro" class="history-help">参加させた会話に共通の話題があると、住民がこの端末で対話します。対話は新しいチャットとして保存されます。</p>

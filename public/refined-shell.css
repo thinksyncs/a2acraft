@@ -23,7 +23,7 @@ body.desktop-app[data-view]:not([data-town-tools="open"]) .deck-header .window-c
 body.desktop-app[data-view][data-platform="darwin"]:not([data-town-tools="open"]) .deck-header .window-controls{display:none}
 
 #workspace-menu{width:min(940px,calc(100vw - 40px));max-height:calc(100dvh - 40px);padding:0;border:1px solid #81977a;border-radius:16px;background:#142b31;color:#edf1e8;box-shadow:0 24px 80px #0008;font:16px/1.6 var(--font-ui);overflow:auto;overscroll-behavior:contain}
-#workspace-menu::backdrop{background:#061217c9;backdrop-filter:blur(4px)}
+#workspace-menu-overlay:not([hidden]){position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:#061217c9;backdrop-filter:blur(4px)}
 .workspace-menu-heading{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 28px;background:#1a3439;border-bottom:1px solid #526e6b}
 .workspace-menu-heading p{margin:0 0 4px;color:#c4d4c9;font-size:14px}
 .workspace-menu-heading h2{margin:0;color:#fff0cb;font-size:26px;line-height:1.4}
