@@ -5,6 +5,7 @@ import {mkdtemp,writeFile,readFile,copyFile,chmod,rename,rm,realpath} from 'node
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {EncounterRunner} from '../encounter-runner.mjs';
 import {ContextBoard} from '../context-board.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -53,7 +54,10 @@ test('Village contact carries one resident’s words to the other and completes 
  const planner = await makeResident('Watering plans', planNote);
  const baseline = (await f.log()).filter(call => call.method === 'turn/start').length;
  const contact = {conversationIds:[gardener,planner], model:'fixture-model', locale:'en'};
- assert.equal((await f.post('encounters/state')).body.enabled, true);
+ assert.equal((await f.post('encounters/state')).body.enabled, false);
+ assert.deepEqual((await f.post('encounters/contact',contact)).body.encounters, []);
+ assert.equal((await f.log()).filter(call=>call.method==='turn/start').length, baseline);
+ assert.equal((await f.post('encounters/settings',{enabled:true})).body.enabled, true);
  const started = await f.post('encounters/contact', contact);
  assert.ok(started.status < 300, JSON.stringify(started.body));
  const finished = await f.until(state => state.todos.items.some(item => item.status === 'done' && item.title === taskTitle));
@@ -330,6 +334,17 @@ test('planning inherits a verified read-only policy and rejects managed write ac
  calls=await f.log();assert.equal(calls.filter(call=>call.method==='turn/start').length,1);
 });
 
+test('fresh windows share one initial chat; the tab add control creates one independent chat',async t=>{
+ const f=await fixture(t);
+ const [first,second]=await Promise.all([f.post('conversations',{initial:true}),f.post('conversations',{initial:true})]);
+ assert.equal(first.status,200);assert.equal(second.status,200);
+ assert.equal(first.body.id,second.body.id);
+ const next=await f.post('chat-groups',{single:true});
+ assert.equal(next.status,200);assert.equal(next.body.conversations.length,1);
+ assert.notEqual(next.body.group.id,first.body.chatGroup.id);
+ assert.equal((await f.state()).conversations.length,2);
+});
+
 test('new English workspaces use English default titles, and chosen titles survive exactly',async t=>{
  const f=await fixture(t);
  const group=await f.post('chat-groups',{locale:'en'});
@@ -357,4 +372,15 @@ test('new English workspaces use English default titles, and chosen titles survi
  assert.equal(updated.status,200);const second=updated.body.conversations[0];
  assert.equal(second.id,first.id);assert.equal(second.characterName,first.characterName);
  assert.equal(second.chatGroup.title,first.chatGroup.title);assert.equal(second.messages[0].text,'原文の続き');
+});
+
+test('old default-on encounters wait for explicit consent after upgrade and keep the new choice', async () => {
+ const savedRow={id:'row',participants:['a','b'],locale:'en',model:'fixture',status:'completed',turns:[],createdAt:1,updatedAt:2};
+ let saved={version:1,enabled:true,encounters:[savedRow]};
+ const open=()=>new EncounterRunner({read:async()=>saved,write:async value=>{saved=value;}}).load();
+ const migrated=await open();
+ assert.equal(migrated.public().enabled,false);
+ assert.deepEqual(saved.encounters,[savedRow]);
+ await migrated.configure(true);
+ assert.equal((await open()).public().enabled,true);
 });

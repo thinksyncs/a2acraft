@@ -348,3 +348,36 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 .village-rail a {color:#ffe6a6}
 .history-village #village-open-timetable {min-height:30px;width:auto;margin-top:6px;padding:3px 8px;font-size:12px}
 .village-resident-copy .village-rail-label {color:#f2d78e}
+
+.history-village #village-resident-twin{width:auto;padding-inline:12px;color:#f4dda7;font-weight:700}
+.resident-work-status{display:block;color:#e6cb8e;font-size:.85rem}
+#resident-twin-dialog{width:min(710px,calc(100vw - 24px));border-color:#a99460;background:#142b30;color:#edf2e8;font:16px/1.55 var(--font-ui);scrollbar-color:#718b78 transparent}
+#resident-twin-dialog [hidden]{display:none!important}
+#resident-twin-dialog h2,#resident-twin-dialog h3,#resident-twin-dialog h4{color:#fff0cb}
+#resident-twin-dialog h3{margin:0 0 10px;font-size:1.12rem}
+#resident-twin-dialog section{border-top:1px solid #526e6b;padding-block:16px}
+#resident-twin-dialog button,.panel-notice button{min-height:44px;padding:6px 11px;color:#edf2e8;border:1px solid #698679;border-radius:7px;background:#1d3838;font:inherit;cursor:pointer}
+#resident-twin-dialog button.primary{background:#e6cb8e;color:#152824;font-weight:700}
+#resident-twin-dialog button:disabled{opacity:.57;cursor:default}
+#resident-twin-dialog .twin-actions,.panel-notice[data-twin-origin] p{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#resident-twin-dialog p{margin-block:8px;overflow-wrap:anywhere}
+#resident-twin-sources{margin-block:8px;max-height:min(36vh,310px);overflow:auto;overscroll-behavior:contain}
+.twin-source-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+#resident-twin-dialog .twin-source-heading h3{margin:0}
+.twin-source{padding:4px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #48625c}
+#resident-twin-dialog .twin-source label{display:flex;min-width:0;min-height:44px;align-items:center;gap:9px;flex:1;margin:0;font:inherit;cursor:pointer}
+#resident-twin-dialog .twin-source input{flex:0 0 auto;width:20px;height:20px;accent-color:#e6cb8e}
+.twin-source span,.twin-result{min-width:0;overflow-wrap:anywhere}
+.twin-source small,.twin-source strong,.twin-line strong,.twin-line span{display:block}
+.twin-source small,.twin-result small{color:#bccfc5}
+#resident-twin-dialog .twin-source button{flex:0 0 auto;font-size:.82rem}
+.twin-result{margin-block:10px;padding:13px 15px;border:1px solid #59736b;border-radius:8px;background:#102429}
+.twin-result h4{margin:0;font-size:1.06rem}
+.twin-line{border-inline-start:2px solid #7f9b83;padding-inline-start:10px}
+.twin-line span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.twin-line strong{font-size:.85rem;color:#c9d9cc}
+.twin-question{color:#f1dbac}
+#resident-twin-more-sources,#resident-twin-more-results{margin-block:6px}
+#resident-twin-status{min-height:1.5em;color:#d3e0d5}
+@media(max-width:580px){.village-header-actions{position:relative}.history-village #village-resident-twin{position:absolute;top:48px;right:0;white-space:nowrap}.twin-source{gap:4px}}
+@media(max-width:360px){.history-village #village-resident-twin{position:static}}

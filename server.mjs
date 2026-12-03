@@ -29,6 +29,7 @@ import {TeamsService,teamsConfigurationKey} from './teams.mjs';
 import {TeamsDraftStore} from './teams-drafts.mjs';
 import {TodoStore} from './todos.mjs';
 import {EncounterRunner} from './encounter-runner.mjs';
+import {ResidentTwinService} from './resident-twin-service.mjs';
 import {AdventureStore,adventureRequest} from './adventure.mjs';
 import {DiscoveryStore} from './discovery-store.mjs';
 import {VillageStore} from './village.mjs';
@@ -134,12 +135,13 @@ const namedCharacters=assignCharacterNames(conversations);
 if(migratedGroups||namedCharacters||recoveredDelegations)await save();
 function newConversation(title,index){return {id:randomUUID(),title:String(title||`会話 ${index+1}`).slice(0,80),status:'idle',threadId:null,turnId:null,messages:[],model:null,error:null};}
 const requestedLocale = value => value === 'en' ? 'en' : 'ja';
-function createConversations({title,groupTitle,newGroup=false,locale='ja'}){
+function createConversations({title,groupTitle,newGroup=false,single=false,initial=false,locale='ja'}){
  writing=writing.catch(()=>{}).then(async()=>{
   const current=groupsFor(conversations),revision=current.revision+1;
+  if(initial&&conversations.length)return {conversations:[conversations[0]],chatGroups:current};
   let group=newGroup?null:current.items.findLast(item=>item.conversationIds.length<4);
   if(!group)group={id:randomUUID(),title:groupTitle||(locale==='en'?`Chat ${current.items.length+1}`:`チャット ${current.items.length+1}`),conversationIds:[]};
-  const created=Array.from({length:newGroup?4:1},(_,index)=>({...newConversation((!newGroup&&title)||(locale==='en'?`Chat ${conversations.length+index+1}`:null),conversations.length+index),chatGroup:groupMetadata(group,revision)}));
+  const created=Array.from({length:newGroup&&!single?4:1},(_,index)=>({...newConversation((!newGroup&&title)||(locale==='en'?`Chat ${conversations.length+index+1}`:null),conversations.length+index),chatGroup:groupMetadata(group,revision)}));
   assignCharacterNames([...conversations,...created],{locale});
   // Publish only after a durable save; failure creates neither chats nor an empty tab.
   await writeConversations([...conversations,...created]);
@@ -147,6 +149,27 @@ function createConversations({title,groupTitle,newGroup=false,locale='ja'}){
   for(const conversation of created)broadcast('conversation',conversation);
   const chatGroups=groupsFor(conversations);broadcast('chat-groups',chatGroups);emit();
   return {group:chatGroups.items.find(item=>item.id===group.id),chatGroups,conversations:created};
+ });
+ return writing;
+}
+function persistResidentDialogue(pair,dialogue,isCurrent){
+ writing=writing.catch(()=>{}).then(async()=>{
+  // Both privacy changes and queued history imports may complete during inference.
+  if(!isCurrent())return null;
+  const now=Date.now(),sources=pair.sources.map(({id,name,messageId})=>({id,name,messageId}));
+  const byId=new Map(sources.map(source=>[source.id,source.name]));
+  const lines=dialogue.lines.map(({sourceId,text})=>({id:randomUUID(),role:'assistant',text,createdAt:now,
+   origin:'resident-twin',residentSpeaker:{id:sourceId,name:byId.get(sourceId)}}));
+  lines.push({...lines.at(-1),id:randomUUID(),text:dialogue.question,residentQuestion:true});
+  const chat=newConversation(dialogue.title,conversations.length);
+  const groups=groupsFor(conversations),group={id:randomUUID(),title:chat.title};
+  Object.assign(chat,{createdAt:now,updatedAt:now,chatGroup:groupMetadata(group,groups.revision+1),messages:lines,
+   residentTwin:{key:pair.key,topic:pair.topic,sourceIds:[...pair.sourceIds],sources,method:dialogue.method,question:dialogue.question,createdAt:now},
+   migration:{source:'resident-twin',method:'resident-twin',sourceDigest:historyDigest(lines),contextSent:false,shareApproved:false}});
+  assignCharacterNames([...conversations.map(({characterName})=>({characterName})),chat],{locale:residentTwin.settings.value.locale});
+  await writeConversations([...conversations,chat]);
+  conversations.push(chat);broadcast('conversation',chat);broadcast('chat-groups',groupsFor(conversations));
+  return chat.id;
  });
  return writing;
 }
@@ -217,14 +240,14 @@ function requireOnline(){
  if(state.executionMode!=='online')throw Error(localModeReason);
 }
 const clients=new Set();
-let projects=null,projectCodex=null,world=null,agentBoard=null;
+let projects=null,projectCodex=null,world=null,agentBoard=null,residentTwin=null;
 let activityReady=false,activityWork=Promise.resolve();
 let scheduledStarting=null,scheduledWork=Promise.resolve(),scheduledTickQueued=false;
 let boardStarting=false,boardWork=Promise.resolve(),boardTickQueued=false,boardFault=null;
 const boardStops=new Set();
 const scheduledStops=new Set(),scheduledQuotaStops=new Map(),scheduledRuntime=new Map();
 function broadcast(type,payload){for(const res of clients)res.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);}
-function publicState(){return {...state,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),workQuestPlanning:generationWaiter?.kind==='plan',active:encounters.active||Boolean(projects?.active.size)||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active||conversations.some(c=>['starting','running','stopping'].includes(c.status))};}
+function publicState(){return {...state,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),workQuestPlanning:generationWaiter?.kind==='plan',active:encounters.active||Boolean(projects?.active.size)||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active||conversations.some(c=>['starting','running','stopping'].includes(c.status))};}
 function emit(){broadcast('state',publicState());}
 function changed(c){c.updatedAt=Date.now();if(['completed','failed','cancelled'].includes(c.status)&&c.activity&&!c.activity.completedAt)c.activity.completedAt=c.updatedAt;const saved=save();broadcast('conversation',c);if(['completed','failed','cancelled'].includes(c.status))saved.then(()=>{queueActivitySync();if(c.project||world?.value.links[c.id])world?.observe().catch(()=>{});}).catch(()=>{});return saved;}
 startupStage('local-stores');
@@ -490,7 +513,7 @@ async function submitLocalConversation(c,b){
  return deliverSend(c,{kind:'local',requestId:b.requestId,model:b.model,text},async receipt=>{
   if(closing||state.executionMode!=='local')throw Error('ローカルモードに切り替えてください。');
   if(historyImportIds.has(c.id))throw Error('履歴の保存が終わるまでお待ちください。');
-  if(c.migration&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
+  if(c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
    throw Error('取り込んだ会話をこの端末のモデルに渡すには、内容を確認してください。');
   if(activeLocalTurn||publicState().active)throw Error('別の処理が完了してから送信してください。');
   const run={id:c.id,controller:new AbortController(),saving:false};
@@ -499,6 +522,7 @@ async function submitLocalConversation(c,b){
    c.status='running';c.error=null;c.turnId=null;c.activity={id:randomUUID(),startedAt:Date.now(),completedAt:null};
    try{
     await changed(c);emit();
+    await residentTwin.interrupt();run.controller.signal.throwIfAborted();
     const reply=await localInference.reply(c,text,b.model,run.controller.signal);
     run.controller.signal.throwIfAborted();
     run.saving=true;
@@ -640,8 +664,10 @@ world=await new WorldState(data,{getProjects:()=>projects.value.items,getChats:(
 startupStage('world-layout');
 await world.observe({migration:true});
 startupStage('activity-sync');
+residentTwin=await new ResidentTwinService({directory:data,getChats:()=>conversations,canRun:()=>!closing&&!activeLocalTurn,
+ persist:persistResidentDialogue,onChange:()=>{if(activityReady&&!closing)emit();}}).load();
 activityReady=true;await queueActivitySync();
-const activityTimer=setInterval(()=>{queueActivitySync();queueScheduledExecution();queueBoardExecution();projects?.kick();},1000);activityTimer.unref();
+const activityTimer=setInterval(()=>{residentTwin.tick();queueActivitySync();queueScheduledExecution();queueBoardExecution();projects?.kick();},1000);activityTimer.unref();
 async function startTodo(id,model,effort,invitation,locale,automatic=null){
  requireOnline();
  assertBoardAvailable();
@@ -1194,6 +1220,8 @@ const server=http.createServer(async(req,res)=>{
     return json(res,200,await attachments.upload({conversationId,name:url.searchParams.get('name'),mimeType:req.headers['content-type'],bytes:await attachmentBody(req)}));
    }
    const b=await body(req,p==='/api/history/codex/file'?MAX_CODEX_HISTORY_BYTES*6+4096:p==='/api/reports/save'?650000:65536);
+   if(p==='/api/resident-twin/configure')return json(res,200,await residentTwin.configure(b));
+   if(p==='/api/resident-twin/run')return json(res,200,await residentTwin.run());
    if(p==='/api/rail/timetable'){
     try{return json(res,200,await railTimetable());}catch(error){return json(res,503,{error:error.message});}
    }
@@ -1395,9 +1423,9 @@ const server=http.createServer(async(req,res)=>{
    }
    if(p==='/api/chat-groups'){
     if(b.title!==undefined&&typeof b.title!=='string')throw Error('チャットの名前を確認してください。');
-    return json(res,200,await createConversations({newGroup:true,groupTitle:b.title?.trim().slice(0,80),locale:requestedLocale(b.locale)}));
+    return json(res,200,await createConversations({newGroup:true,single:b.single===true,groupTitle:b.title?.trim().slice(0,80),locale:requestedLocale(b.locale)}));
    }
-   if(p==='/api/conversations')return json(res,200,(await createConversations({title:b.title,locale:requestedLocale(b.locale)})).conversations[0]);
+   if(p==='/api/conversations')return json(res,200,(await createConversations({title:b.title,initial:b.initial===true,locale:requestedLocale(b.locale)})).conversations[0]);
    const c=conversations.find(c=>c.id===b.id);if(!c)throw Error('会話が見つかりません。');
    if(p==='/api/conversation-mode')return json(res,200,await conversationWorkspaces.change(c,b.mode));
    if(p==='/api/equipment'){
@@ -1445,6 +1473,7 @@ async function shutdown(){
  if(closing)return;closing=true;
  clearInterval(activityTimer);
  const localStopping=activeLocalTurn?.task;activeLocalTurn?.controller.abort();
+ const twinStopping=residentTwin.close();
  const projectStopping=projects?.close();
  backlog.close();
  generationWaiter?.close({error:'アプリの終了により生成を中断しました。'});
@@ -1455,7 +1484,7 @@ async function shutdown(){
  await terminals.shutdown();
  if(proc&&proc.exitCode===null){const child=proc;await new Promise(resolve=>{const timer=setTimeout(()=>{child.kill('SIGKILL');resolve();},2000);child.once('exit',()=>{clearTimeout(timer);resolve();});child.kill('SIGTERM');});}
  projectCodex?.disconnect('アプリの終了前の結果を確認してください。');
- await Promise.allSettled([localStopping,projectStopping,partyStopping,parties.task,encounters.task,teamsGenerationTask,workQuestGenerationTask,scheduledWork,boardWork]);
+ await Promise.allSettled([localStopping,twinStopping,projectStopping,partyStopping,parties.task,encounters.task,teamsGenerationTask,workQuestGenerationTask,scheduledWork,boardWork]);
  if(['gathering','starting','running'].includes(boardDispatch.value.active?.status))await boardDispatch.finish({id:boardDispatch.value.active.id,status:'uncertain',error:'アプリ終了前の受注結果を確認してください。自動では再実行しません。'}).catch(()=>{});
  for(const item of schedules.public().items)if(['starting','running'].includes(item.status))await schedules.finish({...scheduleIdentity(item),status:'uncertain',error:'アプリの終了前の結果を確認してください。自動では再実行しません。',errorCode:'shutdown'}).catch(()=>{});
  await activityWork;

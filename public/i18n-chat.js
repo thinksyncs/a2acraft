@@ -292,10 +292,10 @@ const english = {
   "ファイルを取り込んでいます（{index}/{total}）: {name}": "Importing file {index} of {total}: {name}",
   "マップとチャット": "Map and chats",
   "⌖ 街マップ": "⌖ Town map",
-  "新しい2×2チャットを追加": "Add a new 2×2 chat workspace",
+  "新しいチャットを追加": "Add a new chat",
   "{title} · {count}チャット": "{title} · {count} chats",
-  "新しい2×2チャットを追加しています…": "Adding a 2×2 chat workspace…",
-  "新しい2×2チャットを追加しました。": "Added a 2×2 chat workspace.",
+  "新しいチャットを追加しています…": "Adding a new chat…",
+  "新しいチャットを追加しました。": "Added a new chat.",
   "チャットを追加できませんでした。": "Couldn’t add the workspace. ",
   "もう一度お試しください。": "Try again.",
   "画像が大きすぎます。4,000万画素以内の画像にしてください。": "The image is too large. Choose one with no more than 40 megapixels.",
@@ -460,6 +460,9 @@ export function messageAuthorLabel(message, residentName, demo) {
   if (message.role === 'user') {
     const label = message.steer ? 'YOU · STEER' : 'YOU';
     return message.contextIds?.length ? label + ' · CONTEXT ' + message.contextIds.length : label;
+  }
+  if (message.role === 'assistant' && message.origin === 'resident-twin' && message.residentSpeaker?.name) {
+    return message.residentSpeaker.name;
   }
   if (message.role === 'assistant' && (message.origin === 'local-ai' || message.provider === 'bundled' || message.provider === 'ollama')) {
     return chatText('端末内AI');

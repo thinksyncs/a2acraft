@@ -1,6 +1,15 @@
 import { applyTranslations, getLocale, onLocaleChange, registerMessages, setLocale, t } from './i18n.js';
 
 const english = {
+  "shell.twin.title": "Resident conversations",
+  "shell.twin.hint": "See related work and the chats it led to",
+  "shell.twin.intro": "When participating chats share a topic, their residents discuss it on this device. Each discussion is saved as a new chat.",
+  "shell.twin.results": "Chats from residents",
+  "shell.twin.sources": "Participating chats",
+  "shell.twin.search": "Search by title or resident",
+  "shell.twin.more": "Show more",
+  "shell.twin.pause": "Pause conversations",
+  "shell.twin.run": "Start a conversation now",
   "shell.description": "A2ACraft by Toppy puts your AI conversations, work and results on a town map. Research preview.",
   "shell.window.controls": "Window controls",
   "shell.window.minimize": "Minimize",

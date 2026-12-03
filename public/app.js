@@ -19,6 +19,7 @@ import {initHistory} from './history.js';
 import {initConnectionReadiness} from './connection-readiness.js';
 import {initAdventure} from './adventure.js';
 import {initVillage} from './village.js';
+import {initResidentTwin,renderTwinOrigin} from './resident-twin.js';
 import {createResidentConversation} from './resident-conversation.js';
 import {residentDemoReply} from './resident-demo.js';
 import {residentVisitFor,residentSquadParty,companionRoster,buildResidentContext} from './resident-companions.js';
@@ -53,7 +54,7 @@ const storeKey = demo ? 'chat-ui-demo' : 'chat-ui';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[character]));
 const statusLabels = {idle:'待機中', starting:'開始中', running:'実行中', stopping:'停止待ち', completed:'完了', cancelled:'停止', failed:'エラー'};
 let state = {connected:false, account:null, limits:null, models:[], policy:{ok:false, reason:'Codexに接続してください。'}};
-let chats = [], selected = null, layout = 1, drafts = {}, sendRequests = {}, view = 'town', steerPending = false, sendBlocked = true;
+let chats = [], selected = null, layout = 1, drafts = {}, sendRequests = {}, view = demo ? 'town' : 'chat', steerPending = false, sendBlocked = true;
 const groupSelections=new Map();
 const pendingSends=new Set();
 const conversationModeRequests=new Map();
@@ -224,7 +225,7 @@ function receiveEncounters(value){state.encounters=value;village.render();}
 const village=initVillage({api,demo,encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
-},initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
+},initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenTwin:()=>residentTwin.open(),onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
   teamMessaging:{
     read:id=>({draft:drafts[id]||'',...teamSendStatus(id)}),
     refreshQuota:refreshUsage,
@@ -234,6 +235,9 @@ const village=initVillage({api,demo,encounterActions:{
     },
     send:sendTeamChatMessage
   }});
+const residentTwin=initResidentTwin({api,demo,getState:()=>state,getChats:()=>chats,onOpenChat:openResidentChat,onOpenHistory:()=>history.open({fromVillage:true}),
+  onState:next=>{if(next && next.revision >= (state.residentTwin?.revision ?? 0))state.residentTwin=next;}
+});
 const adventure=initAdventure({api,demo,getState:()=>state,getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onState:applyAdventureState,onProgress:()=>openFacilityView('progress'),onTown:()=>{townSection('town');village.focus();},notify:toast});
 const discoveries=initDiscoverySharing({host:$('#adventure-world'),api,demo,getState:()=>state.discoveries,getAdventure:()=>state.adventure,onState:applyDiscoveryState,notify:toast});
 const projects=initProjects({api,demo,castleRecords,getState:()=>state,getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onChat:openResidentChat,onMap:showProjectMap,onLegacy:()=>{townSection('town');village.focus();},onNavigate:openFacilityView,onState:value=>{state.projects=value;projects.render();updateComposer();},notify:toast});
@@ -292,8 +296,9 @@ const activityView=initActivity({api,demo,storeKey,getState:()=>state,getChats:(
 const localChat=createLocalChatControls({api,onChange:()=>updateComposer()});
 const history=initHistory({api,getDemo:()=>demo,isLocal:()=>state.executionMode!=='online',getPersistenceError:()=>state.persistenceError,onRetrySave:async()=>{await api('history/save');state.persistenceError=null;updateState();history.render();},onImported:result=>{
   for(const chat of result.conversations||[])if(!chats.some(item=>item.id===chat.id))chats.push(chat);
-  applyChatGroups(result.chatGroups);historyLoaded=true;historyLoadError='';renderChats();
+  applyChatGroups(result.chatGroups);historyLoaded=true;historyLoadError='';residentTwin.render();renderChats();
 },getChats:()=>chats,getSelected:()=>selected,isLoaded:()=>historyLoaded,getError:()=>historyLoadError,onSelect:id=>{
+  residentTwin.close();
   offlineBrowsing=true;updateState();
   select(id,'chat',()=>panels.get(id)?.element.focus({preventScroll:true}));
   renderChats();
@@ -323,17 +328,17 @@ function currentChatGroup(){return groupForConversation(state.chatGroups,chats,s
 function chooseChatGroup(group){
   const remembered=groupSelections.get(group.id),id=group.conversationIds.includes(selected)?selected:group.conversationIds.includes(remembered)?remembered:group.conversationIds[0];
   if(!id)return;
-  layout=4;
+  layout=group.conversationIds.length===1?1:4;
   if(selected===id&&view==='chat'&&!pendingView)renderChats();else select(id);
 }
 async function addChatGroup(){
   let result;
   if(demo){
     const groups=chatGroupsFor(state.chatGroups,chats),id=crypto.randomUUID();
-    const conversations=nameDemoChats(Array.from({length:4},(_,index)=>({id:crypto.randomUUID(),title:chatText('チャット {index}',{index:groups.length+1})+' · '+(index+1),status:'idle',messages:[]})));
+    const conversations=nameDemoChats([{id:crypto.randomUUID(),title:chatText('チャット {index}',{index:groups.length+1}),status:'idle',messages:[]}]);
     const group={id,title:chatText('チャット {index}',{index:groups.length+1}),conversationIds:conversations.map(chat=>chat.id)};
     result={group,conversations,chatGroups:{version:1,revision:(state.chatGroups?.revision||0)+1,items:[...groups,group]}};
-  }else result=await api('chat-groups',{locale:getLocale()});
+  }else result=await api('chat-groups',{single:true,locale:getLocale()});
   for(const chat of result.conversations)if(!chats.some(item=>item.id===chat.id))chats.push(chat);
   applyChatGroups(result.chatGroups);chooseChatGroup(result.group);
 }
@@ -697,6 +702,7 @@ function quotaHtml() {
   return output || `<div class="quota-window"><div class="quota-label"><span>${chatText('利用枠')}</span><strong>— <small>${chatText('未取得')}</small></strong></div><div class="bar"></div><div class="quota-reset">${chatText('接続後に実際の残量を表示します')}</div></div>`;
 }
 function updateState() {
+  residentTwin.render();
   projects.render();
   if(!demo&&state.plugins)pluginView.hydrate(state.plugins);else pluginView.render();todoView.hydrate();mediaView.render();
   if(!demo){pluginView.teamsStatusChanged(state.teams);pluginView.teamsDraftsChanged(state.teamsDrafts);}
@@ -780,9 +786,12 @@ function updatePanel(chat, index) {
   const error = element.querySelector('.panel-error');
   error.hidden = !chat.error; error.textContent = chatError(chat.error || '');
   const notice = element.querySelector('.panel-notice');
-  notice.hidden = !chat.threadRecovery&&!chat.migration;
-  notice.querySelector('summary').textContent = chat.migration ? chatText('移行した会話 · 元の作業環境は引き継ぎません') : chatText('保存した履歴から会話を再開しています');
-  notice.querySelector('p').textContent = chat.migration ? (chat.migration.method==='local'?chatText('Codexから移行した会話です。送信すると元の履歴を複製して続けます。'):chatText('ファイルから移行した会話です。最初の送信で過去の本文を新しい会話に渡します。添付の実体・ツール結果は引き継ぎません。'))+chatText(' 作業場所はこのアプリ専用のフォルダです。元のプロジェクトは開きません。') : chat.threadRecovery ? chatText('履歴を引き継いだ新しい接続で続けています。元の会話は保持しています。') : '';
+  if(chat.residentTwin)renderTwinOrigin(notice,chat,openResidentChat);
+  else {
+    notice.hidden = !chat.threadRecovery&&!chat.migration;
+    notice.querySelector('summary').textContent = chat.migration ? chatText('移行した会話 · 元の作業環境は引き継ぎません') : chatText('保存した履歴から会話を再開しています');
+    notice.querySelector('p').textContent = chat.migration ? (chat.migration.method==='local'?chatText('Codexから移行した会話です。送信すると元の履歴を複製して続けます。'):chatText('ファイルから移行した会話です。最初の送信で過去の本文を新しい会話に渡します。添付の実体・ツール結果は引き継ぎません。'))+chatText(' 作業場所はこのアプリ専用のフォルダです。元のプロジェクトは開きません。') : chat.threadRecovery ? chatText('履歴を引き継いだ新しい接続で続けています。元の会話は保持しています。') : '';
+  }
   const localMode = !demo && state.executionMode === 'local';
   element.querySelector('.panel-model').textContent = (localMode ? chat.localModel : chat.model) || chatText('モデル未選択');
   const list = element.querySelector('.messages');
@@ -861,6 +870,7 @@ function queueConversationRender() {
   // imports or streamed tokens together instead of rebuilding all screens.
   if (!conversationRenderTimer) conversationRenderTimer = setTimeout(() => {
     conversationRenderTimer = 0;
+    residentTwin.render();
     renderChats();
   },16);
 }
@@ -1139,6 +1149,7 @@ $('#town-tools-toggle').onclick=()=>{workspaceMenu.showModal();$('#town-tools-to
 $('#chat-navigation').onclick=()=>{workspaceMenu.showModal();$('#chat-navigation').setAttribute('aria-expanded','true');};
 $('#chat-connect').onclick=()=>switchView('settings');
 $('#workspace-menu-close').onclick=()=>workspaceMenu.close();
+$('#workspace-menu-resident-twin').onclick=()=>{workspaceMenu.close();residentTwin.open();};
 $('#workspace-menu-party-map').onclick=()=>{workspaceMenu.close();openPartyMap();};
 $('#workspace-menu-village-preview').onclick=()=>location.assign('/?demo=1&village=sample');
 workspaceMenu.addEventListener('close',()=>{for(const id of ['town-tools-toggle','chat-navigation'])$('#'+id).setAttribute('aria-expanded','false');});
@@ -1157,9 +1168,9 @@ $('#party-world-return').onclick=()=>switchView('town',()=>{townSection('adventu
 function openOfflineWorkspace() {
   if (booting || connectionBusy) return;
   offlineBrowsing=true;updateState();
-  const chat=chats.find(chat=>chat.id===selected);
-  if(chat&&(drafts[chat.id]||chat.messages?.length))select(chat.id,'chat',()=>$('#prompt').focus());
-  else switchView('town',()=>{townSection('town');village.focus();});
+  const chat=chats.find(chat=>chat.id===selected)||chats[0];
+  if(chat)select(chat.id,'chat',()=>$('#prompt').focus());
+  else switchView('chat');
 }
 async function switchToLocal() {
   if(booting||connectionBusy)return false;
@@ -1304,7 +1315,7 @@ async function sendConversationTurn(chat,text,{mapSquadId,localModel}={}) {
   const fromMap=mapSquadId!==undefined;
   const id=chat.id,isSteer=!fromMap&&chat.status==='running',expectedTurnId=chat.turnId;
   const local=Boolean(localModel);
-  const shareImported=!demo&&!isSteer&&chat.migration&&(local||chat.migration.shareApproved!==true);
+  const shareImported=!demo&&!isSteer&&chat.migration&&(local ? !chat.residentTwin : chat.migration.shareApproved!==true);
   const importedContextVersion=shareImported?(chat.migration.sourceDigest||String(chat.migration.importedAt??'')):null;
   if(shareImported){
     const confirmed=local?await confirmCloudAction('この会話を端末のモデルで続けますか？',
@@ -1391,8 +1402,8 @@ async function boot() {
     const response = await fetch('/api/state');
     if (!response.ok) throw Error(chatText('GUIサーバーの状態を取得できません ({status})。', {status:response.status}));
     state = await response.json(); chats = state.conversations || []; contextBoard = state.contextBoard || []; attachments.hydrate(state.attachmentDrafts || []);
-    if (!chats.length) for (const title of ['Main','Prompt 17','Prompt 18','Prompt 19']) {
-      const chat = await api('conversations',{title,locale:getLocale()});
+    if (!chats.length) {
+      const chat = await api('conversations',{initial:true,locale:getLocale()});
       if (!chats.some(item => item.id === chat.id)) chats.push(chat);
     }
   }
@@ -1403,7 +1414,7 @@ async function boot() {
   if (!chats.some(chat => chat.id === selected)) selected = chats[0]?.id;
   $('#prompt').value = drafts[selected] || ''; updateState(); renderChats();
   if(demo&&new URLSearchParams(location.search).get('village')==='sample')switchView('town',()=>{townSection('town');village.focus();});
-  if(state.projects?.items?.length){currentTownSection='projects';showProjectMap();}
+  if(projectSample&&state.projects?.items?.length){currentTownSection='projects';showProjectMap();}
 }
 function subscribeEvents() {
   if (eventStream && eventStream.readyState !== EventSource.CLOSED) return;
@@ -1417,7 +1428,7 @@ function subscribeEvents() {
   eventStream.addEventListener('discoveries',event=>applyDiscoveryState(JSON.parse(event.data)));
   eventStream.addEventListener('adventure',event=>applyAdventureState(JSON.parse(event.data)));
   eventStream.addEventListener('village',event=>applyVillageState(JSON.parse(event.data)));
-  eventStream.addEventListener('projects',event=>{state.projects=JSON.parse(event.data);projects.render();updateComposer();});
+  eventStream.addEventListener('projects',event=>{state.projects=JSON.parse(event.data);projects.render();residentTwin.render();village.render();updateComposer();});
   eventStream.addEventListener('backlog',event=>pluginView.statusChanged(JSON.parse(event.data)));
   eventStream.addEventListener('teams',event=>{state.teams=JSON.parse(event.data);pluginView.teamsStatusChanged(state.teams);town.render();});
   eventStream.addEventListener('teams-drafts',event=>{state.teamsDrafts=JSON.parse(event.data);pluginView.teamsDraftsChanged(state.teamsDrafts);town.render();});

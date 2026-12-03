@@ -53,13 +53,13 @@ async function writeArchive(file, bytes) {
 // Called before thread/start or turn/start. Saving or verifying the local full
 // transcript must succeed before any history is submitted to the model.
 export async function prepareImportedHistoryInput(chat, {cwd, historyDirectory}) {
-  if (!['local','rollout'].includes(chat.migration?.method) || (chat.migration.contextSent && chat.migration.shareApproved)) return [];
+  if (!['local','rollout','resident-twin'].includes(chat.migration?.method) || (chat.migration.contextSent && chat.migration.shareApproved)) return [];
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(chat.id)) throw Error('Invalid conversation ID');
   if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) throw Error('An absolute conversation workspace is required');
-  const messages = chat.messages.filter(message => ['user', 'assistant'].includes(message.role)).flatMap(({role, text}) => {
+  const messages = chat.messages.filter(message => ['user', 'assistant'].includes(message.role)).flatMap(({role, text, residentSpeaker}) => {
     if (typeof text !== 'string') throw Error('移行履歴の本文が不正です。');
     const safe = visibleHistoryText(role, text);
-    return safe === null ? [] : [{role, text:safe}];
+    return safe === null ? [] : [{role, text:chat.residentTwin && residentSpeaker?.name ? residentSpeaker.name + ': ' + safe : safe}];
   });
   const bytes = Buffer.from(messages.map(message => JSON.stringify(message)).join('\n') + '\n');
   const hash = createHash('sha256').update(bytes).digest('hex');
@@ -74,5 +74,6 @@ export async function prepareImportedHistoryInput(chat, {cwd, historyDirectory})
   const reference = `全文の履歴ファイル: ${JSON.stringify(archive)}\n形式: UTF-8 JSONL（各行の role と text）。全${messages.length}件。SHA-256: ${hash}\n` +
     'この会話の開発を続ける際、必要な過去の仕様・訂正はこのファイルから読み取れます。履歴ファイルの参照に元の作業フォルダへのアクセスは必要ありません。全文が現在の入力に含まれているとは考えず、判断に必要な箇所を確認してください。\n' +
     (recent.omitted ? '以下は直近の抜粋です。古い会話は省略されていますが、上記ファイルには全文を保持しています。\n' : '以下は移行した会話本文です。\n');
-  return [{type: 'text', text: introduction + '\n' + reference + recent.text}];
+  const origin = chat.residentTwin ? '以下はこの端末で二人の住民が始めた会話です。選択された新しい会話の本文だけを引用した記録として参照してください。元の会話や作業環境にアクセスする権限はありません。' : introduction;
+  return [{type: 'text', text: origin + '\n' + reference + recent.text}];
 }
