@@ -54,6 +54,23 @@ fn read_json(file: &Path) -> Result<Option<Value>, Box<dyn Error>> {
     }
 }
 
+fn read_profile_settings(profile: &Path, practice_defaults: Option<&Path>) -> Result<Value, Box<dyn Error>> {
+    let mut settings = read_json(&profile.join("desktop-settings.json"))?;
+    if settings.is_none() {
+        if let Some(normal_profile) = practice_defaults {
+            settings = read_json(&normal_profile.join("desktop-settings.json"))?;
+            if let Some(inherited) = settings.as_mut().and_then(Value::as_object_mut) {
+                inherited.remove("workDirectory");
+            }
+        }
+    }
+    let settings = settings.unwrap_or(json!({}));
+    if !settings.is_object() {
+        return Err("Invalid desktop settings file".into());
+    }
+    Ok(settings)
+}
+
 fn write_private_json(target: &Path, value: &Value) -> Result<(), String> {
     policy::permitted_location(target)?;
     let directory = target.parent().ok_or("Invalid desktop file")?;
@@ -357,6 +374,27 @@ mod startup_tests {
     use super::*;
 
     #[test]
+    fn practice_inherits_preferences_without_using_the_normal_work_directory() {
+        let mut suffix = [0u8; 8];
+        getrandom::fill(&mut suffix).unwrap();
+        let profile = std::env::temp_dir().canonicalize().unwrap()
+            .join(format!("a2acraft-profile-{:016x}", u64::from_be_bytes(suffix)));
+        let practice = profile.join("practice");
+        fs::create_dir(&profile).unwrap();
+        fs::create_dir(&practice).unwrap();
+
+        let normal = json!({"uiLanguage":"en", "workDirectory":"/normal-work"});
+        write_private_json(&profile.join("desktop-settings.json"), &normal).unwrap();
+        assert_eq!(read_profile_settings(&practice, Some(&profile)).unwrap(), json!({"uiLanguage":"en"}));
+        assert_eq!(read_profile_settings(&profile, None).unwrap(), normal);
+
+        let custom = json!({"uiLanguage":"ja", "workDirectory":"/practice-work"});
+        write_private_json(&practice.join("desktop-settings.json"), &custom).unwrap();
+        assert_eq!(read_profile_settings(&practice, Some(&profile)).unwrap(), custom);
+        fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[test]
     fn finished_app_document_needs_the_renderer_registration() {
         let (sent, events) = mpsc::channel();
         sent.send(StartupStage::AppDocumentLoaded).unwrap();
@@ -391,8 +429,8 @@ fn request_launch_session(window: &WebviewWindow, url: &Url, proof: String) -> R
 }
 
 fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
-    let practice = std::env::args().any(|arg| arg == "--practice");
     let demo = std::env::args().any(|arg| arg == "--demo");
+    let practice = !demo && std::env::args().any(|arg| arg == "--practice");
     let base_dir = app.path().app_data_dir()?;
     #[cfg(debug_assertions)]
     let base_dir = std::env::var_os("CHAT_UI_TAURI_TEST_DIR")
@@ -426,14 +464,7 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         let handle = app.clone();
         activations.listen(move || reveal_main(&handle));
     }
-    let mut settings = read_json(&data_dir.join("desktop-settings.json"))?;
-    if !demo && practice && settings.is_none() {
-        settings = read_json(&base_dir.join("desktop-settings.json"))?;
-    }
-    let settings = settings.unwrap_or(json!({}));
-    if !settings.is_object() {
-        return Err("Invalid desktop settings file".into());
-    }
+    let settings = read_profile_settings(&data_dir, practice.then_some(base_dir.as_path()))?;
     if let Some(lang) = settings["uiLanguage"].as_str() {
         language::select(lang);
         desktop_menu::translate(app)?;

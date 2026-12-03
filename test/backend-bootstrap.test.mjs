@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {mkdtemp,copyFile,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -69,4 +69,19 @@ test('a stalled dependency is identified as module-load instead of runtime boots
     "setInterval(()=>{},1000);await new Promise(()=>{});");
   await assert.rejects(waitForBackendReady(child,{timeoutMs:1000,stopOptions:{graceMs:100}}),
     /stage=module-load$/);
+});
+
+test('Tauri startup on stdout reports a missing module without exposing its local path', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'a2acraft-tauri-bootstrap-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  await copyFile(source, path.join(root, 'backend-bootstrap.mjs'));
+  const child = spawnSync(process.execPath, ['backend-bootstrap.mjs'], {
+    cwd:root, env:{CHAT_UI_READY_STDOUT:'1', OPENSSL_CONF:'/dev/null'}, encoding:'utf8', timeout:10000,
+  });
+  if (child.error) throw child.error;
+  assert.equal(child.status, 1);
+  assert.deepEqual(child.stdout.trim().split('\n').map(line => JSON.parse(line)), [
+    {type:'startup-progress', stage:'module-load'},
+    {type:'startup-error', code:'ERR_MODULE_NOT_FOUND'},
+  ]);
 });
