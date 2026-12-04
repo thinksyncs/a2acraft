@@ -413,8 +413,8 @@ function toast(message) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => $('#toast').hidden = true, 5500);
 }
-async function api(route, data = {}) {
-  const response = await fetch('/api/' + route, {method:'POST', headers:{'Content-Type':'application/json', 'X-Chat-UI':'1'}, body:JSON.stringify(data)});
+async function api(route, data = {}, signal) {
+  const response = await fetch('/api/' + route, {method:'POST', headers:{'Content-Type':'application/json', 'X-Chat-UI':'1'}, body:JSON.stringify(data), signal});
   const result = await response.json();
   if (!response.ok) {
     const reason=result.error || '操作に失敗しました。';

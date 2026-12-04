@@ -1,6 +1,14 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "鉄道": "Rail",
+  "航路": "Ferry route",
+  "バス路線": "Bus route",
+  "登山道": "Trail",
+  "自転車道": "Cycle route",
+  "{mode} · {name}": "{mode} · {name}",
+  "{route} → {title}": "{route} → {title}",
+  "話題でつながる道 → {title}": "Related chat → {title}",
   "住民の対話": "Resident conversations",
   "情報を読み込み中…": "Loading…",
   "自分の村で会話を選ぶと、ここで住民の対話を始められます。": "Choose chats in your own village to start resident conversations.",

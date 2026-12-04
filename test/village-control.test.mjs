@@ -592,19 +592,22 @@ test('a real village opts in locally then follows a tram departure without movin
   const at=Date.parse('2026-12-01T14:05:00+09:00');
   let now=at-2*60_000, reject=true;
   t.mock.method(Date,'now',()=>now);
-  const chats=['rail','unrelated','busy'].map((id,index)=>({id,characterName:id,title:id,status:id==='busy'?'running':'idle',
-    messages:[{id:'u'+index,role:'user',text:index===1?'夕食を作ろう':'富山駅の電車で移動しよう'}]}));
+  const chats=['rail','unrelated','busy'].map(id=>({id,characterName:id,title:id,status:id==='busy'?'running':'idle',
+    messages:[{role:'user',text:'富山駅で富山市内電車を待つ'}]}));
+  chats[1].messages.push({role:'user',text:'話題を変えて、夕食を作ろう'});
   const schedule={stops:[{id:'t',name:'富山駅'}],departures:[{stopId:'t',routeId:'1',tripId:'7',
     route:'市内軌道線',headsign:'南富山駅前',departureAt:at}],fetchedAt:now,
     sourceUrl:'https://opendata.pref.toyama.jp/dataset/chitetsu_tram_gtfs',sourceName:'富山地方鉄道 市内電車'};
-  const api=async(...args)=>{calls.push(args);if(reject)throw Error('offline');return schedule;};
+  const api=async(route,body,signal)=>{calls.push([route,body]);assert.ok(signal instanceof AbortSignal);if(reject)throw Error('offline');return schedule;};
   const f=fixture(t,{extraChats:chats,api}),flush=()=>new Promise(resolve=>setImmediate(resolve));
   const toggle=f.element('village-rail-enabled'),status=f.element('village-rail-status'),hero=f.hero();
   const roster=()=>f.element('village-residents').querySelectorAll('small').map(el=>el.textContent).filter(s=>s?.includes('時刻表上'));
   const canvas=f.element('village-canvas');
   assert.equal(toggle.checked,false);assert.equal(calls.length,0);
-  f.element('village-open-timetable').click();
-  assert.equal(f.element('village-rail').open,true);assert.equal(calls.length,0);
+  assert.equal(f.element('village-open-timetable'),null);
+  f.element('village-find').click();
+  assert.equal(f.element('village-directory').open,true);
+  assert.equal(f.element('village-rail').hidden,false);assert.equal(calls.length,0);
   toggle.checked=true;toggle.onchange();await flush();
   assert.deepEqual(calls,[['rail/timetable',{}]]);
   assert.equal(JSON.parse(f.storage.get(f.key)).railEnabled,true);assert.match(status.textContent,/取得できません/);
@@ -621,10 +624,78 @@ test('a real village opts in locally then follows a tram departure without movin
   f.hide(true);now+=20*60_000;f.hide(false);assert.equal(calls.length,2);
 });
 
+test('Toyama chats in the party or at work expose the timetable without changing their activities', async t=>{
+  const now=Date.parse('2026-12-01T14:04:00+09:00');
+  t.mock.method(Date,'now',()=>now);
+  const message={role:'user',text:'富山駅で富山市内電車を待つ'};
+  const worker={id:'worker',title:'旅路',status:'running',messages:[message]};
+  let requests=0;
+  const f=fixture(t,{visible:false,extraChats:[worker],api:async()=>{
+    requests++;
+    return {sourceName:'富山地方鉄道',sourceUrl:'https://opendata.pref.toyama.jp/',fetchedAt:now,
+      stops:[{id:'t',name:'富山駅'}],departures:[{stopId:'t',route:'市内軌道線',routeId:'r',tripId:'t',departureAt:now+60_000}]};
+  }});
+  f.chats.find(chat=>chat.id==='a').messages.push(message);
+  f.view.setVisible(true);
+  assert.equal(f.element('village-rail').hidden,false);assert.equal(requests,0);
+  const toggle=f.element('village-rail-enabled');
+  toggle.checked=true;toggle.onchange();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests,1);
+  assert.equal(f.element('village-canvas').railMarkers.length,0);
+  assert.match(f.element('village-rail-status').textContent,/今は発車時刻に連動する村人はいません/);
+  worker.status='idle';f.advance(1,300);f.view.render();
+  assert.match(f.element('village-rail-status').textContent,/1人/);
+  assert.equal(requests,1);
+});
+
+test('a saved timetable preference waits for relevant residents, cancels stale requests and resumes on return', async t=>{
+  const departure=Date.parse('2026-12-01T14:05:00+09:00');
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:departure-2*60_000});
+  const requests=[];
+  const f=fixture(t,{saved:{railEnabled:true},api:(route,body,signal)=>{
+    const pending=Promise.withResolvers();
+    assert.equal(route,'rail/timetable');assert.deepEqual(body,{});
+    requests.push({signal,resolve:pending.resolve});return pending.promise;
+  }});
+  const panel=f.element('village-rail'),toggle=f.element('village-rail-enabled');
+  const status=f.element('village-rail-status'),canvas=f.element('village-canvas');
+  const refresh=()=>{f.advance(1,300);f.view.render();};
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  assert.equal(panel.hidden,true);
+  assert.equal(requests.length,0);
+  const chat={id:'traveler',title:'予定',messages:[{role:'user',text:'Toyama Station: take a tram from Toyama Station.'}]};
+  f.chats.push(chat);refresh();
+  assert.equal(panel.hidden,false);assert.equal(toggle.checked,true);assert.equal(requests.length,1);
+  panel.open=true;
+  chat.messages.push({role:'user',text:'話題を変えて、夕食を作ろう'});refresh();
+  assert.equal(requests[0].signal.aborted,true);
+  assert.equal(panel.hidden,true);assert.equal(panel.open,false);
+  t.mock.timers.tick(20*60_000);
+  assert.equal(requests.length,1);
+
+  chat.messages.push({role:'user',text:'富山駅で富山市内電車を待つ'});refresh();
+  assert.equal(requests.length,2);assert.equal(toggle.checked,true);
+  requests[0].resolve({stops:[],departures:[]});await flush();
+  assert.match(status.textContent,/取得中/);
+  requests[1].resolve({sourceUrl:'https://opendata.pref.toyama.jp/',sourceName:'富山地方鉄道',fetchedAt:Date.now(),
+    stops:[{id:'t',name:'富山駅'}],departures:[{stopId:'t',route:'市内軌道線',
+    departureAt:Date.now()+60_000,tripId:'trip',routeId:'r'}]});await flush();
+  assert.equal(canvas.railMarkers.includes('#f3d28a'),true);
+
+  f.view.setVisible(false);
+  f.chats.pop();t.mock.timers.tick(20*60_000);
+  f.view.setVisible(true);
+  assert.equal(panel.hidden,true);assert.equal(canvas.railMarkers.length,0);
+  assert.equal(requests.length,2,'an old roster must not restart polling when the village reopens');
+  f.view.saveView();assert.equal(JSON.parse(f.storage.get(f.key)).railEnabled,true);
+});
+
 test('the sample village never downloads a timetable, including with a restored preference',t=>{
   let calls=0;
-  const f=fixture(t,{demo:true,saved:{railEnabled:true},api:async()=>{calls++;}});
+  const f=fixture(t,{demo:true,saved:{railEnabled:true},extraChats:[{id:'tram',title:'富山市内電車',messages:[
+    {role:'user',text:'富山駅で路面電車を待つ'}]}],api:async()=>{calls++;}});
   const toggle=f.element('village-rail-enabled');assert.equal(toggle.disabled,true);
+  assert.equal(f.element('village-rail').hidden,false);
   toggle.checked=true;toggle.onchange();
   assert.equal(toggle.checked,false);assert.equal(calls,0);
 });
