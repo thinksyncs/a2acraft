@@ -1,4 +1,5 @@
 import {chatText} from './i18n-chat.js';
+import {t} from './i18n.js';
 
 // A conversation belongs to one four-pane workspace. Legacy conversations remain
 // visible until a saved group is available, without changing the saved records.
@@ -41,6 +42,9 @@ export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,
   const map=document.createElement('button');
   map.type='button';map.id='workspace-map-tab';map.className='workspace-tab workspace-map-tab';
   map.setAttribute('role','tab');map.setAttribute('aria-controls','town-view');map.onclick=()=>onMap();
+  const mapIcon=document.createElement('span'),mapCaption=document.createElement('span');
+  mapIcon.setAttribute('aria-hidden','true');mapIcon.textContent='⌖ ';
+  map.append(mapIcon,mapCaption);
   list.append(map);
   const add=document.createElement('button');
   add.type='button';add.id='workspace-add-chat';add.className='workspace-add-chat';add.textContent='＋';
@@ -72,7 +76,11 @@ export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,
   }
   function announce(message,kind='status'){status.textContent=message;status.hidden=!message;status.dataset.kind=kind;}
   function render(){
-    list.setAttribute('aria-label',chatText('マップとチャット'));map.textContent=chatText('⌖ 街マップ');
+    list.setAttribute('aria-label',chatText('マップとチャット'));
+    const mapLabel=t('shell.nav.town','街マップ');
+    if(mapCaption.textContent!==mapLabel){
+      mapCaption.textContent=mapLabel;map.setAttribute('aria-label',mapLabel);
+    }
     add.title=chatText('新しいチャットを追加');add.setAttribute('aria-label',add.title);
     const groups=chatGroupsFor(getGroups(),getChats()),selected=getSelected(),view=getView();
     // Reuse the same tabs and handlers in the chat's single toolbar. Other

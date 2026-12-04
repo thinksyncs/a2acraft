@@ -389,8 +389,22 @@ final class FirstLaunchTests: XCTestCase {
         composer.typeKey("a", modifierFlags: .command)
         composer.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
 
-        let map = control(.any, in: app, labels: ["⌖ Town map", "⌖ 街マップ"])
-        XCTAssertTrue(map.waitForExistence(timeout: 10), "The chat did not expose the map tab.")
+        let mapLabels = ["workspace-map-tab", "Town map", "街マップ"]
+        let mapControls = app.descendants(matching: .any).matching(matchesFixtureLabels(mapLabels))
+        var map: XCUIElement?
+        let deadline = Date(timeIntervalSinceNow: 10)
+        repeat {
+            let visible = mapControls.allElementsBoundByIndex.filter { $0.elementType != .staticText && $0.isEnabled && $0.isHittable }
+            map = visible.first(where: { $0.identifier == "workspace-map-tab" }) ?? visible.first
+            if map == nil { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)) }
+        } while map == nil && Date() < deadline
+        guard let map else {
+            let webMatches = app.webViews.descendants(matching: .any).matching(matchesFixtureLabels(mapLabels))
+            print("CHAT_MAP appMatches=\(mapControls.count) webMatches=\(webMatches.count) webViews=\(app.webViews.count)")
+            reportNavigationOCR(app, stage: "CHAT_MAP", markers: ["Town map", "街マップ", "Message", "メッセージ"])
+            XCTFail("The returned chat did not expose an actionable Town map tab.")
+            return
+        }
         map.click()
         let explore = control(.button, in: app, labels: exploreLabels)
         XCTAssertTrue(explore.waitForExistence(timeout: 15) && explore.isHittable,
