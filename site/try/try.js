@@ -1,0 +1,106 @@
+import {setLocale} from './shared/i18n.js';
+import {villageDemoChats} from './shared/village-demo.js';
+import {residentDemoReply} from './shared/resident-demo.js';
+
+const text = {
+  ja: {
+    heading: 'サンプルの村', intro: '話したい村人と質問を選ぶと、用意された返事が届きます。',
+    scene: '話しかける村人を選ぶ', languages: '表示言語', you: 'あなた',
+    ask: 'この質問をする', bye: 'ありがとう、またね！', restart: 'もう一度話す', next: '次の村人と話す',
+    own: '自分の会話を始める（Mac版）', names: ['ルカ', 'エマ', 'シオン'],
+  },
+  en: {
+    heading: 'Sample village', intro: 'Choose a resident and a question to hear their scripted reply.',
+    scene: 'Choose a resident to talk to', languages: 'Display language', you: 'You',
+    ask: 'Ask this question', bye: 'Thanks, see you!', restart: 'Talk again', next: 'Meet the next resident',
+    own: 'Start your own chat on Mac', names: ['Luca', 'Emma', 'Shion'],
+  },
+};
+
+const locale = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ja';
+await setLocale(locale);
+const copy = text[locale];
+const el = id => document.getElementById(id);
+const chats = villageDemoChats();
+// These are the hiking, gardening and book-club conversations in the village demo.
+const residents = ['village-demo-27', 'village-demo-22', 'village-demo-19'].map((id, index) => {
+  const chat = chats.find(item => item.id === id);
+  return {chat, topic: chat.title.replace(/ · \d+$/, ''), name: copy.names[index], step: 0};
+});
+let selected = 0;
+
+document.documentElement.lang = locale;
+document.title = `${copy.heading} · A2ACraft`;
+el('heading').textContent = copy.heading;
+el('intro').textContent = copy.intro;
+el('home').href = locale === 'en' ? '../en/' : '../';
+el('own-chat').textContent = copy.own;
+el('own-chat').href = `${el('home').getAttribute('href')}#install`;
+el('languages').setAttribute('aria-label', copy.languages);
+el('languages').querySelector(`[lang="${locale}"]`).setAttribute('aria-current', 'page');
+el('scene').setAttribute('aria-label', copy.scene);
+
+function node(tag, content, className) {
+  const element = document.createElement(tag);
+  if (content) element.textContent = content;
+  if (className) element.className = className;
+  return element;
+}
+function button(label, onClick, className) {
+  const control = node('button', label, className);
+  control.type = 'button';
+  control.addEventListener('click', onClick);
+  return control;
+}
+function line(speaker, message) {
+  const row = node('div', '', 'line');
+  row.append(node('strong', speaker), node('p', message));
+  return row;
+}
+function pick(index) {
+  selected = index;
+  render();
+  el('actions').querySelector('button')?.focus({preventScroll: true});
+}
+
+const pins = residents.map(({name, topic}, index) => {
+  const control = button('', () => pick(index), 'pin');
+  control.dataset.resident = index;
+  control.setAttribute('aria-label', `${name} · ${topic}`);
+  control.setAttribute('aria-controls', 'dialogue');
+  const portrait = node('span', '', 'portrait');
+  portrait.setAttribute('aria-hidden', 'true');
+  control.append(portrait, node('span', name, 'name'));
+  el('residents').append(control);
+  return control;
+});
+
+function render(moveFocus = false) {
+  const current = residents[selected];
+  pins.forEach((pin, index) => pin.setAttribute('aria-pressed', String(index === selected)));
+  el('speaker-portrait').dataset.resident = selected;
+  el('speaker').textContent = current.name;
+  el('topic').textContent = current.topic;
+  const question = current.chat.messages.find(message => message.role === 'user').text;
+  const answer = current.chat.messages.find(message => message.role === 'assistant').text;
+  const dialogue = el('dialogue'), actions = el('actions');
+  dialogue.replaceChildren(); actions.replaceChildren();
+  if (current.step === 0) {
+    const ask = button('', () => { current.step = 1; render(true); }, 'ask');
+    ask.append(node('strong', copy.ask), node('span', question));
+    actions.append(ask);
+  } else {
+    dialogue.append(line(copy.you, question), line(current.name, answer));
+    if (current.step === 1) {
+      actions.append(button(copy.bye, () => { current.step = 2; render(true); }, 'reply'));
+    } else {
+      dialogue.append(line(copy.you, copy.bye), line(current.name, residentDemoReply(current.chat, copy.bye)));
+      actions.append(button(copy.restart, () => { current.step = 0; render(true); }, 'reply'));
+    }
+    actions.append(button(copy.next, () => pick((selected + 1) % residents.length), 'next'));
+  }
+  if (moveFocus) actions.querySelector('button').focus({preventScroll: true});
+}
+
+render();
+el('village').hidden = false;

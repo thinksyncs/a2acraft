@@ -19,7 +19,7 @@ function startup(options = {}) {
     desktop:{isTauri:true}, demo:false, booting:true, connectionBusy:false, offlineBrowsing:false,
     serverUnavailable:false, state:{executionMode:'local'}, chats:[], selected:null, drafts:{},
     connectionError:'', historyLoadError:'', history:{render() {}}, updateState() {},
-    document:{getElementById:() => screen},
+    document:{getElementById:() => screen}, location:{search:''}, URLSearchParams,
     $: id => id === '#connect-screen' ? screen : {focus() {}},
     switchView(view, focus) { views.push(view); focus?.(); },
     townSection(section) { views.push(section); }, village:{focus() {}},
@@ -77,4 +77,52 @@ test('active native authentication, backend errors and other launch modes retain
   assert.equal(failure.context.connectionError, 'Could not load the local state');
   assert.equal(failure.loading.size, 0);
   assert.deepEqual(failure.views, []);
+});
+
+test('returning from a sample reopens the originating personal view after hydration', async () => {
+  for(const [destination, expected] of [['chat',['chat','saved']],['village',['town','town']]]){
+    const launch=startup({location:{search:'?view='+destination},selected:'saved',chats:[{id:'saved'}],drafts:{saved:'unfinished'}});
+    assert.deepEqual(launch.views,[]);
+    launch.finish();await launch.ready;
+    assert.deepEqual(launch.views,expected);
+    assert.equal(launch.context.drafts.saved,'unfinished');
+    assert.equal(launch.context.offlineBrowsing,true);
+  }
+  const unknown=startup({desktop:null,location:{search:'?view=https://example.org/'}});
+  unknown.finish();await unknown.ready;assert.deepEqual(unknown.views,[]);
+});
+
+test('opening a sample waits for personal drafts and map writes before leaving', async () => {
+  for(const from of ['chat','village']){
+    const events=[];
+    let saved;
+    const context=vm.createContext({
+      demo:false,village:{saveView:()=>events.push('saveCamera')},
+      desktopDrafts:{flush:()=>new Promise(resolve=>{saved=resolve;})},mapStorage:{flush(){events.push('map');},resume(){events.push('resume');}},
+      location:{assign:url=>events.push(url)},toast:assert.fail,
+    });
+    vm.runInContext(section('async function openVillageSample(', 'function openOfflineWorkspace()'),context);
+    const leaving=context.openVillageSample(from);
+    assert.deepEqual(events,from==='chat'?['map']:['saveCamera','map']);
+    saved();await leaving;
+    assert.deepEqual(events.slice(-2),['resume','/?demo=1&village=sample&returnTo='+from]);
+  }
+});
+
+test('a village sample uses only its fixtures while the media demo restores demo attachments', async () => {
+  for(const villageSample of [true,false]){
+    const calls=[],hydrated=[];
+    const context=vm.createContext({
+      demo:true,villageSample,desktop:null,URLSearchParams,location:{search:villageSample?'?demo=1&village=sample':'?demo=1'},structuredClone,
+      setText(){},todoView:{demoSnapshot:()=>({})},villageDemoChats:()=>[{id:'sample-resident'}],nameDemoChats:chats=>chats,
+      fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({media:{},attachmentDrafts:[{conversationId:'demo1'},{conversationId:'personal'}]})};},
+      attachments:{hydrate:items=>hydrated.push(...items)},projectSample:false,subagentSample:false,
+      selected:null,drafts:{},$:()=>({}),updateState(){},renderChats(){},switchView(){},
+    });
+    vm.runInContext(section('async function boot() {','function subscribeEvents()'),context);
+    await context.boot();
+    assert.deepEqual(calls,villageSample?[]:['/api/state']);
+    assert.deepEqual(hydrated.map(item=>item.conversationId),villageSample?[]:['demo1']);
+    assert.equal(context.chats.some(item=>item.id==='sample-resident'),villageSample);
+  }
 });

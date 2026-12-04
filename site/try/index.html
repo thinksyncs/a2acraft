@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#192720">
+  <link rel="icon" href="../media/icon.png">
+  <link rel="stylesheet" href="./try.css">
+  <title>A2ACraft · サンプルの村</title>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" id="home" href="../"><img src="../media/icon.png" alt="" width="34" height="34">A2ACraft</a>
+    <nav class="languages" id="languages" aria-label="表示言語"><a href="?lang=ja" lang="ja" hreflang="ja">日本語</a><a href="?lang=en" lang="en" hreflang="en">English</a></nav>
+  </header>
+  <main>
+    <h1 id="heading">サンプルの村</h1>
+    <p id="intro">用意された質問を選んで、村人との会話を試せます。</p>
+    <section class="village" id="village" hidden>
+      <nav class="scene" id="scene" aria-label="話しかける村人を選ぶ">
+        <img class="landscape" src="./assets/arrival-landscape.png" width="420" height="280" alt="">
+        <div id="residents"></div>
+      </nav>
+      <section class="conversation" aria-labelledby="topic">
+        <header class="conversation-head"><span class="portrait" id="speaker-portrait" aria-hidden="true"></span><div><p id="speaker"></p><h2 id="topic"></h2></div></header>
+        <div id="dialogue" role="log" aria-live="polite" aria-relevant="additions"></div>
+        <div id="actions"></div>
+      </section>
+    </section>
+    <a class="own-chat" id="own-chat" href="../#install">自分の会話を始める（Mac版）</a>
+    <noscript><p lang="ja">会話を始めるにはJavaScriptを有効にしてください。</p><p lang="en">Enable JavaScript to talk to the residents.</p></noscript>
+  </main>
+  <script type="module" src="./try.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-"""Build the bilingual Mac download pages with the project's films and captions."""
+"""Build the bilingual landing pages and interactive conversation sample."""
 import argparse
 import re
 import shutil
@@ -15,11 +15,12 @@ RELEASE_URL = f"{REPO}/releases/tag/v{PUBLISHED_MAC_VERSION}-tauri"
 MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraft-{PUBLISHED_MAC_VERSION}-Tauri-mac-arm64-notarized.zip"
 COPY = {
     "ja": {
-        "title": "A2ACraft Mac版",
+        "title": "A2ACraft",
         "summary": "Codexの会話や作業の進み具合を、住人が暮らす街で見渡せるMacアプリです。",
         "language": "日本語", "navigation": "ナビゲーション", "video_label": "A2ACraftの紹介動画（日本語、45秒）",
         "language_choice": "表示言語",
         "download": "動画を保存（MP4）", "captions": "字幕を保存（VTT）",
+        "try_sample": "ブラウザで会話を試す", "sample_hint": "ログイン・インストール不要のサンプルです。",
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース詳細",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
         "film_title": "街の様子を見る", "film_duration": "45秒",
@@ -31,11 +32,12 @@ COPY = {
         "verified": "Apple公証済み。macOS 15・26で初回起動を確認しています。",
     },
     "en": {
-        "title": "A2ACraft for Mac",
+        "title": "A2ACraft",
         "summary": "See your Codex conversations and work progress in a town where each resident brings a conversation to life.",
         "language": "English", "navigation": "Navigation", "video_label": "A2ACraft introduction in English (45 seconds)",
         "language_choice": "Display language",
         "download": "Save film (MP4)", "captions": "Save captions (VTT)",
+        "try_sample": "Try a conversation", "sample_hint": "A browser sample. No sign-in or installation needed.",
         "download_mac": "Download for Mac", "release_notes": "Release details",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
         "film_title": "Explore the town", "film_duration": "45 seconds",
@@ -52,6 +54,15 @@ COPY = {
 def build(output):
     media = output / "media"
     media.mkdir(parents=True, exist_ok=True)
+    sample = output / "try"
+    for folder in (sample / "shared", sample / "assets"):
+        folder.mkdir(parents=True, exist_ok=True)
+    for name in ("index.html", "try.js", "try.css"):
+        shutil.copyfile(SITE / "try" / name, sample / name)
+    for name in ("village-demo.js", "resident-demo.js", "i18n.js", "i18n-world.js"):
+        shutil.copyfile(ROOT / "public" / name, sample / "shared" / name)
+    for name in ("arrival-landscape.png", "resident-portraits.png"):
+        shutil.copyfile(ROOT / "public/assets" / name, sample / "assets" / name)
     template = Template((SITE / "film.html").read_text(encoding="utf-8"))
     shutil.copyfile(SITE / "film.css", output / "film.css")
     shutil.copyfile(ROOT / "assets/mac/A2ACraft.iconset/icon_128x128.png", media / "icon.png")

@@ -60,8 +60,8 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-empty p{margin:4px 0 10px;font:14px/1.55 var(--font-ui);color:#594b33}
 .village-invitation-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .history-village .village-invitation-actions button{min-height:44px;padding:6px 14px;border-radius:5px;font-size:14px}
-.history-village #village-import{background:#344b40;border-color:#344b40;color:#fff6df}
-.history-village #village-explore{background:transparent;border-color:#a78a57;color:#413620}
+.history-village .village-invitation-actions .primary{background:#344b40;border-color:#344b40;color:#fff6df}
+.history-village .village-invitation-actions button:not(.primary){background:transparent;border-color:#a78a57;color:#413620}
 @media(max-height:500px){.village-empty{bottom:66px;padding:8px 12px}.village-empty p{margin:2px 0 4px}}
 .village-map-controls{position:absolute;z-index:5;inset:auto 12px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 .village-camera-controls,.village-district-controls{display:flex;align-items:center;gap:4px;pointer-events:auto;padding:4px;border-radius:9px;background:#122921d9;backdrop-filter:blur(6px)}

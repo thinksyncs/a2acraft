@@ -37,6 +37,7 @@
 #chat-view .empty strong{font-size:18px;color:#f3e8c8}
 #chat-view .empty p{font:600 16px/1.7 var(--font-ui);color:#d2dfd0;margin:0 0 6px}
 #chat-view .empty small{font:14px/1.7 var(--font-ui);color:#afc5b7}
+#chat-try-sample{min-height:44px;margin-top:6px}
 #chat-view .empty::before,#chat-view .empty::after{display:none}
 #chat-view .empty-icon{font-size:28px;color:#8ba78e;text-shadow:none}
 #chat-view .panel-foot{min-height:28px;padding:5px 14px;background:#102128;border-color:#526e6b80;font:13px/1.5 var(--font-ui);color:#b0c6b9;letter-spacing:0;gap:12px}

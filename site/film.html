@@ -28,11 +28,11 @@
       <section aria-labelledby="title">
         <h1 id="title">$title</h1>
         <p class="summary">$summary</p>
-        <a class="cta" href="$mac_download">$download_mac</a>
-        <p class="requirements">v$version · ZIP<br>$requirements</p>
-        <div class="links">
-          <a href="#install">$install_title</a>
-          <a href="$release_url">$release_notes</a>
+        <a class="cta" href="${prefix}try/?lang=$lang">$try_sample</a>
+        <p class="requirements">$sample_hint</p>
+        <div class="links mac-links">
+          <a href="$mac_download">$download_mac</a>
+          <span>$requirements</span>
         </div>
       </section>
       <section class="film" aria-labelledby="film">
@@ -51,6 +51,7 @@
     </div>
     <section class="install" aria-labelledby="install">
       <h2 id="install">$install_title</h2>
+      <div class="links"><a href="$mac_download">$download_mac · v$version (ZIP)</a><a href="$release_url">$release_notes</a></div>
       <ol>
         <li>$unzip</li>
         <li>$move</li>

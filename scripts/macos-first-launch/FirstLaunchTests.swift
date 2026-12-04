@@ -375,6 +375,17 @@ final class FirstLaunchTests: XCTestCase {
         let fullDraft = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
         XCTAssertEqual(XCTWaiter.wait(for: [fullDraft], timeout: 10), .completed,
                        "The composer did not retain the complete typed draft.")
+        let sample = control(.button, in: app, labels: ["Visit the sample village", "サンプルの村へ"], arrow: "→")
+        XCTAssertTrue(sample.waitForExistence(timeout: 10) && sample.isHittable,
+                      "The empty starter chat did not offer the sample village.")
+        sample.click()
+        let backToChat = control(.link, in: app, labels: ["Return to my chat", "自分の会話に戻る"])
+        XCTAssertTrue(backToChat.waitForExistence(timeout: 60) && backToChat.isHittable)
+        backToChat.click()
+        let draftRestored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
+        XCTAssertEqual(XCTWaiter.wait(for: [draftRestored], timeout: 60), .completed,
+                       "Returning from the sample did not restore the personal draft.")
+        composer.click()
         composer.typeKey("a", modifierFlags: .command)
         composer.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
 
@@ -384,6 +395,13 @@ final class FirstLaunchTests: XCTestCase {
         let explore = control(.button, in: app, labels: exploreLabels)
         XCTAssertTrue(explore.waitForExistence(timeout: 15) && explore.isHittable,
                       "The map tab did not open the usable village.")
+        XCTAssertTrue(sample.exists && sample.isHittable, "The empty village did not offer the populated sample.")
+        sample.click()
+        let backToVillage = control(.link, in: app, labels: ["Return to my village", "自分の村に戻る"])
+        XCTAssertTrue(backToVillage.waitForExistence(timeout: 60) && backToVillage.isHittable)
+        backToVillage.click()
+        XCTAssertTrue(explore.waitForExistence(timeout: 60) && explore.isHittable,
+                      "Returning from the sample should reopen the personal village.")
         XCTAssertTrue(localModeIndicator(in: app).exists, "Visiting the village must preserve local mode.")
         explore.click()
         XCTAssertFalse(explore.exists, "The village did not respond to Explore the island.")

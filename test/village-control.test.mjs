@@ -15,7 +15,7 @@ import { villageDemoActivityState, villageDemoChats } from "../public/village-de
 // Run the actual controller, animation and canvas drawing, without a browser,
 // external services or WebGL. Character ground shadows locate the rendered
 // party; real canvas transforms keep viewport culling meaningful in the fixture.
-function fixture(t, { saved, api, demo = false, sampleWalk = false, building = false, visible = true, extraChats = [], withTeams = false, teamMessaging, initiative, meetingOptions } = {}) {
+function fixture(t, { saved, api, demo = false, sampleWalk = false, search, building = false, visible = true, extraChats = [], withTeams = false, teamMessaging, initiative, meetingOptions } = {}) {
   const frames = new Map(), storage = new Map(), navigations = [], openedChats = [];
   const documentListeners = new Map();
   let nextFrame = 0, now = 0, view, root;
@@ -64,7 +64,7 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, building = f
   }
   const body = new Element("body");
   const globals = {
-    location:{search:sampleWalk?'?demo=1&village=sample&walk=resident':''}, devicePixelRatio:1,
+    location:{search:search??(sampleWalk?'?demo=1&village=sample&walk=resident':'')}, devicePixelRatio:1,
     document:{body,hidden:false,activeElement:null,createElement:tag=>new Element(tag),
       createDocumentFragment:()=>new Element('fragment'),createTextNode:text=>Object.assign(new Element('text'),{textContent:text}),
       createElementNS:(_,tag)=>new Element(tag),querySelector:selector=>body.querySelector(selector),
@@ -351,6 +351,28 @@ test('sample outing follows the main footpath and reaches a resident through the
   assert.equal(f.root.dataset.encounterStatus,'talking');
   assert.match(f.root.dataset.speechResident,/^village-demo-\d+$/);
 });
+
+test('an empty personal village offers the sample first and keeps import and solo exploration available',t=>{
+  const visits=[];
+  const f=fixture(t,{meetingOptions:{onOpenSample:()=>visits.push('sample')}});
+  f.chats.splice(0);f.state.party=null;f.advance(1,300);f.view.render();
+  const empty=f.element('village-empty'),sample=f.element('village-try-sample');
+  assert.equal(empty.hidden,false);
+  assert.deepEqual(sample.parentElement.children.map(item=>item.id),['village-try-sample','village-import','village-explore']);
+  assert.equal(sample.className,'primary');
+  sample.click();assert.deepEqual(visits,['sample']);
+  f.chats.push(...villageDemoChats());f.advance(1,300);f.view.render();
+  assert.equal(empty.hidden,true);
+});
+
+for(const [source,destination] of [['chat','chat'],['village','village'],['https://example.org/','village']]){
+  test('the sample returns to a fixed personal view for origin '+source,t=>{
+    const f=fixture(t,{demo:true,search:'?demo=1&village=sample&returnTo='+encodeURIComponent(source),extraChats:villageDemoChats()});
+    assert.equal(f.element('village-preview-return').href,'/?view='+destination);
+    assert.equal(f.element('village-try-sample'),null);
+    assert.ok(Number(f.root.dataset.population)>0);
+  });
+}
 test("A distant resident walk follows the party, survives overview, resumes following and arrives",t=>{
   const f=fixture(t,{extraChats:[distantChat],saved:{hero:{point:{x:-2635,y:2224}}}});const start=f.hero();f.talk(distantChat.id);
   assert.equal(f.root.dataset.encounterStatus,'approaching');assert.equal(f.root.dataset.cameraFollowing,'true');

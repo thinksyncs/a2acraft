@@ -97,6 +97,7 @@ const english = {
   "自分の村": "My village",
   "サンプルの村へ →": "Visit the sample village →",
   "自分の村に戻る": "Return to my village",
+  "自分の会話に戻る": "Return to my chat",
   "村の風景": "Village map",
   "冒険者の村。村人に話しかけ、建物やパーティを確認できます。Enterで名簿、矢印キーで見回す、WASDキーで仲間と歩きます。": "Village map. Talk to residents and explore buildings and parties. Press Enter for the directory, the arrow keys to look around, or WASD to walk.",
   "この地区の建物": "Buildings in this district",

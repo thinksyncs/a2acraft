@@ -1,5 +1,6 @@
 import {chatError, chatText, messageAuthorLabel, messageCount, refreshSampleCopy} from './i18n-chat.js';
 import {getLocale, onLocaleChange, t} from './i18n.js';
+import {setWorldLabel} from './i18n-world.js';
 import {initContextSharing} from './context-sharing.js';
 import {initAttachments} from './attachments.js';
 import {renderMessageMarkdown} from './message-markdown.js';
@@ -228,6 +229,7 @@ const village=initVillage({api,demo,encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
 },initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenTwin:()=>residentTwin.open(),onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
+  onOpenSample:()=>openVillageSample('village'),
   teamMessaging:{
     read:id=>({draft:drafts[id]||'',...teamSendStatus(id)}),
     refreshQuota:refreshUsage,
@@ -869,7 +871,20 @@ function updatePanel(chat, index) {
     list.prepend(empty);
   }
   const empty=list.querySelector('.empty');
-  if(empty){empty.querySelector('p').textContent=chatText('この会話へ入力できます');empty.querySelector('small').textContent=chatText('下の入力欄から相談を始めましょう');}
+  if(empty){
+    empty.querySelector('p').textContent=chatText('この会話へ入力できます');
+    empty.querySelector('small').textContent=chatText('下の入力欄から相談を始めましょう');
+    const sample=empty.querySelector('#chat-try-sample');
+    if(localMode && chats.length===1 && !chat.messages?.length && !chat.residentTwin && !residentView && !active(chat)){
+      if(!sample){
+        const button=document.createElement('button');
+        button.id='chat-try-sample';button.type='button';button.className='text-btn';
+        setWorldLabel(button,'サンプルの村へ →');
+        button.onclick=()=>openVillageSample('chat');
+        empty.append(button);
+      }
+    }else sample?.remove();
+  }
   let progress = list.querySelector('.run-progress');
   if (active(chat)) {
     if (!progress) {
@@ -1250,7 +1265,7 @@ $('#chat-connect').onclick=()=>switchView('settings');
 $('#workspace-menu-close').onclick=()=>closeWorkspaceMenu();
 $('#workspace-menu-resident-twin').onclick=()=>{closeWorkspaceMenu();residentTwin.open();};
 $('#workspace-menu-party-map').onclick=()=>{closeWorkspaceMenu();openPartyMap();};
-$('#workspace-menu-village-preview').onclick=()=>{closeWorkspaceMenu(false);location.assign('/?demo=1&village=sample');};
+$('#workspace-menu-village-preview').onclick=()=>{closeWorkspaceMenu(false);return openVillageSample(view==='chat'?'chat':'village');};
 $('#workspace-menu-open-history').addEventListener('click',()=>closeWorkspaceMenu(),{capture:true});
 $('#workbench-toggle').onclick=()=>{
   closeWorkspaceMenu();
@@ -1263,6 +1278,15 @@ $('#workbench-toggle').onclick=()=>{
   $('#sidebar-toggle').setAttribute('aria-expanded',String(!document.body.classList.contains('sidebar-collapsed')));
 };
 $('#party-world-return').onclick=()=>switchView('town',()=>{townSection('adventure');adventure.focusCurrent();});
+async function openVillageSample(from) {
+  if(!demo){
+    if(from==='village')village.saveView?.();
+    try { await Promise.all([desktopDrafts?.flush(),mapStorage.flush()]); }
+    catch(error){toast(error.message);return;}
+    finally { mapStorage.resume(); }
+  }
+  location.assign('/?demo=1&village=sample&returnTo='+(from==='chat'?'chat':'village'));
+}
 function openOfflineWorkspace() {
   if (booting || connectionBusy) return;
   offlineBrowsing=true;updateState();
@@ -1495,7 +1519,9 @@ async function boot() {
       {id:'demo2',title:'Prompt 17',status:'idle',messages:[]}, {id:'demo3',title:'Prompt 18',status:'idle',messages:[]}, {id:'demo4',title:'Prompt 19',status:'idle',messages:[]},
       ...structuredClone(villageChatSeed)
     ]);
-    try { const response=await fetch('/api/state');if(response.ok){const saved=await response.json();state.media=saved.media;attachments.hydrate((saved.attachmentDrafts||[]).filter(item=>chats.some(chat=>chat.id===item.conversationId)));} } catch {}
+    if(!villageSample){
+      try { const response=await fetch('/api/state');if(response.ok){const saved=await response.json();state.media=saved.media;attachments.hydrate((saved.attachmentDrafts||[]).filter(item=>chats.some(chat=>chat.id===item.conversationId)));} } catch {}
+    }
   } else {
     subscribeEvents();
     const response = await fetch('/api/state');
@@ -1562,8 +1588,12 @@ async function startApp() {
   try {
     await boot();
     booting = false;
-    if (nativeLocalStart && state.executionMode === 'local' && !state.error && !serverUnavailable) {
-      openOfflineWorkspace();
+    if (!state.error && !serverUnavailable && !demo) {
+      const destination=new URLSearchParams(location.search).get('view');
+      if(destination==='village'){
+        offlineBrowsing=true;updateState();
+        switchView('town',()=>{townSection('town');village.focus();});
+      }else if(destination==='chat'||(nativeLocalStart && state.executionMode==='local'))openOfflineWorkspace();
     }
   } catch (error) {
     connectionError = error.displayReason || error.message;

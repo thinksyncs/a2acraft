@@ -42,7 +42,7 @@ const shortLabels={get planned(){return worldText('構想');},get building(){ret
 const iconPaths={find:'M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',history:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',quests:'M5 21V3m0 1h14l-3 5 3 5H5',shop:'m4 4 16 16M7 3 3 7m14 10 4 4M5 19l14-14m-4-2 6 6',tavern:'M4 9h13v11H4zm13 2h3v6h-3M6 3v3m5-3v3m5-3v3',castle:'M3 21V5h4v4h3V3h4v6h3V5h4v16H3m7 0v-6h4v6',board:'M3 4h18v13H3zm4 13v4m10-4v4M7 8h10M7 12h7'};
 function iconButton(node,key,label){setWorldLabel(node,label,'title');setWorldLabel(node,label,'aria-label');node.replaceChildren();const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',iconPaths[key]);icon.append(path);node.append(icon);return node;}
 
-export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat,onOpenHistory,onOpenTwin,onNavigate,onOpenBoard,onOpenQuest,teamMessaging,initiative,encounterActions}){
+export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat,onOpenHistory,onOpenTwin,onOpenSample,onNavigate,onOpenBoard,onOpenQuest,teamMessaging,initiative,encounterActions}){
  const root=document.querySelector('#history-village');if(!root)return {render(){},setVisible(){},focus(){},openSquadRecord(){},getEncounter(){return null;},endEncounter(){},setControlledSquad(){return false;},getControlledSquadId(){return 'protagonist';},getControlledParty(){return null;}};
  root.classList.add('history-village');root.setAttribute('aria-labelledby','village-title');
  let visible=false,disposed=false,projection=projectVillage([],[]),signature='',district=0,selected=null,busy=false;
@@ -62,7 +62,14 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const population=stat('village-population',worldBinding('人')),projectCount=stat('village-project-count',worldBinding('棟')),finished=stat('village-completed-count',worldBinding('完成'));
  headingCopy.append(statistics);
  const previewNote=make('p',undefined,'village-preview-note');previewNote.id='village-preview-note';previewNote.hidden=!demo;
- if(demo){const sample=new URLSearchParams(location.search).get('village')==='sample';previewNote.append(make('span',worldBinding(sample?'サンプル':'自分の村')));if(!sample){const link=make('a',worldBinding('サンプルの村へ →'));link.href='/?demo=1&village=sample';previewNote.append(link);}const back=make('a',worldBinding('自分の村に戻る'));back.id='village-preview-return';back.href='/';previewNote.append(back);}
+ if(demo){
+  const params=new URLSearchParams(location.search),sample=params.get('village')==='sample';
+  previewNote.append(make('span',worldBinding(sample?'サンプル':'自分の村')));
+  if(!sample){const link=make('a',worldBinding('サンプルの村へ →'));link.href='/?demo=1&village=sample';previewNote.append(link);}
+  const fromChat=sample&&params.get('returnTo')==='chat';
+  const back=make('a',worldBinding(fromChat?'自分の会話に戻る':'自分の村に戻る'));
+  back.id='village-preview-return';back.href=fromChat?'/?view=chat':'/?view=village';previewNote.append(back);
+ }
  const mapSection=make('section',undefined,'village-map-section');setWorldLabel(mapSection,'村の風景','aria-label');
  const frame=make('div',undefined,'village-map-frame'),canvas=make('canvas');canvas.id='village-canvas';canvas.tabIndex=0;canvas.setAttribute('role','img');setWorldLabel(canvas,'冒険者の村。村人に話しかけ、建物やパーティを確認できます。Enterで名簿、矢印キーで見回す、WASDキーで仲間と歩きます。','aria-label');canvas.setAttribute('aria-describedby','village-map-help');
  const sites=make('div',undefined,'village-sites');setWorldLabel(sites,'この地区の建物','aria-label');
@@ -77,7 +84,8 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const empty=make('aside',undefined,'village-empty');empty.id='village-empty';
  empty.append(make('strong',worldBinding('最初の村人を迎える')),make('p',worldBinding('会話をひとつ選ぶと、その仲間が島に住み始めます。')));
  const invitationActions=make('div',undefined,'village-invitation-actions');
- invitationActions.append(button('village-import',worldBinding('会話を選ぶ'),()=>onOpenHistory?.(),'primary'),
+ if(!demo)invitationActions.append(button('village-try-sample',worldBinding('サンプルの村へ →'),()=>onOpenSample?.(),'primary'));
+ invitationActions.append(button('village-import',worldBinding('会話を選ぶ'),()=>onOpenHistory?.(),demo?'primary':'outline'),
   button('village-explore',worldBinding('島を歩く'),()=>{invitationDismissed=true;updateEmptyNotice();canvas.focus({preventScroll:true});}));
  empty.append(invitationActions);
  const places=make('div',undefined,'village-places');setWorldLabel(places,'道の先にある施設','aria-label');

@@ -1,5 +1,6 @@
 import {chatText, chatError, messageAuthorLabel, messageCount} from '../public/i18n-chat.js';
 import {getLocale, setLocale} from '../public/i18n.js';
+import {setWorldLabel} from '../public/i18n-world.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -21,11 +22,14 @@ function fixture(){
     }
     setAttribute(name,value){this.attributes.set(name,String(value));}
     querySelector(selector){
-      if(['.empty','.run-progress','.party-message-label'].includes(selector))return null;
+      if(selector==='.empty')return this.children.find(child=>child.className==='empty')||null;
+      if(selector==='#chat-try-sample')return this.children.find(child=>child.id==='chat-try-sample')||null;
+      if(['.run-progress','.party-message-label'].includes(selector))return null;
       if(!this.fields.has(selector))this.fields.set(selector,new Element());
       return this.fields.get(selector);
     }
     append(node){this.insertBefore(node,null);}
+    prepend(node){this.insertBefore(node,this.children[0]);}
     insertBefore(node,next){
       node.remove();node.parent=this;
       const index=this.children.indexOf(next);
@@ -42,7 +46,7 @@ function fixture(){
   const element=new Element(),list=element.querySelector('.messages');
   const panel={element,messages:new Map()};
   const context=vm.createContext({chatText, getLocale, chatError, messageAuthorLabel, messageCount, document,state:{executionMode:'online'},panels:new Map([['imported',panel]]),
-    selected:'imported',demo:false,subagentSample:false,activeEncounter:null,
+    selected:'imported',demo:false,subagentSample:false,activeEncounter:null,chats:[],setWorldLabel,
     active:chat=>['starting','running','stopping'].includes(chat.status),
     statusLabels:{failed:'エラー',completed:'完了'},
     mapTranscriptText, attachments:{renderMessage(el,files){el.files=files;}},equipment:{renderMessage(){},renderPane(){}},party:{renderPane(){}},renderAgentDelegation(){},
@@ -52,6 +56,21 @@ function fixture(){
   vm.runInContext(source.slice(start,end),context);
   return {context,document,element,list,panel};
 }
+
+test('the first empty local chat offers the sample without taking focus or adding it to populated chats',()=>{
+  const f=fixture(),chat={id:'imported',title:'Starter',status:'idle',messages:[]},visits=[];
+  f.context.state.executionMode='local';f.context.chats=[chat];f.context.openVillageSample=from=>visits.push(from);
+  const composer=f.document.createElement();composer.focus();
+  const sample=()=>f.list.querySelector('.empty')?.querySelector('#chat-try-sample');
+  f.context.updatePanel(chat,0);
+  const first=sample();assert.ok(first);first.onclick();assert.deepEqual(visits,['chat']);
+  assert.equal(f.document.activeElement,composer);
+  f.context.updatePanel(chat,0);assert.equal(sample(),first);
+  f.context.chats.push({id:'second'});f.context.updatePanel(chat,0);assert.equal(sample(),null);
+  f.context.chats.pop();f.context.demo=true;f.context.updatePanel(chat,0);assert.equal(sample(),null);
+  f.context.demo=false;chat.messages.push({id:'own',role:'user',text:'Personal project'});
+  f.context.updatePanel(chat,0);assert.equal(f.list.querySelector('.empty'),null);
+});
 
 test('a long imported transcript stays keyboard-addressable through an error and a later response',()=>{
   const f=fixture(),chat={id:'imported',title:'Imported development',status:'failed',error:'Quota stopped',
