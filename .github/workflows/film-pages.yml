@@ -4,6 +4,12 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'public/village-demo.js'
+      - 'public/resident-demo.js'
+      - 'public/i18n.js'
+      - 'public/i18n-world.js'
+      - 'public/assets/arrival-landscape.png'
+      - 'public/assets/resident-portraits.png'
       - 'media/*.mp4'
       - 'media/poster-*.jpg'
       - 'subtitles/*.srt'
@@ -45,6 +51,11 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
           tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
       - run: python3 site/build.py _site
+      - name: Check the published conversation sample in Japanese and English
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sample-check"
+          "$RUNNER_TEMP/sample-check/bin/pip" install --disable-pip-version-check playwright==1.62.0
+          CHROMIUM_PATH="$(command -v google-chrome)" "$RUNNER_TEMP/sample-check/bin/python" site/try/test_sample.py _site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site

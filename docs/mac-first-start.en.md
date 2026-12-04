@@ -6,17 +6,17 @@ Download the notarized Tauri 0.4.28 ZIP for Apple Silicon from the [Mac download
 
 ## Choose your language
 
-Starting with 0.4.25, the Connect screen follows your preferred supported language. Choose **English** or **日本語** in the language menu. You can change it later in **Settings → Language**. The choice is saved for the next launch. Your conversations, imported messages, project names, and unsent drafts keep their original text.
+The app opens to a local chat in your preferred supported language. Choose **English** or **日本語** in **Settings → Language**. The choice is saved for the next launch. Your conversations, imported messages, project names, and unsent drafts keep their original text.
 
 ## Talk to Codex and create a file
 
-1. Select **Connect** and finish signing in to ChatGPT in your browser. Return to A2ACraft and open a new chat.
+1. In the first local chat, select **Sign in with ChatGPT**, continue and finish signing in using your browser. Return to the same chat in A2ACraft.
 2. Send “Say hello in one sentence.” Check that a reply appears.
 3. In the same chat, open **＋ → Work scope → Work (dedicated folder)**.
 4. Send “Create `hello.txt` in this chat’s dedicated folder. Write just one line, `Hello from A2ACraft`, and tell me its absolute path.”
 5. In Finder press **⇧⌘G** and paste the folder path from the reply. Open `hello.txt` and check its contents.
 
-You can explore the sample village using **Open offline**. Live Codex replies and file creation require a connection. If the connection check reports a managed policy error, its diagnostic identifies the failed check. A dedicated workspace can be selected in Settings.
+You can also [try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en), or open the village demo from the Mac app’s menu. Live Codex replies and file creation require a connection. If the connection check reports a managed policy error, its diagnostic identifies the failed check. A dedicated workspace can be selected in Settings.
 
 ## Record a sample walk
 

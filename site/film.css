@@ -49,6 +49,8 @@ p, li { line-height: 1.7; }
 .requirements { margin-top: .8rem; font-size: .95rem; color: var(--muted); }
 .links { flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .8rem; font-size: .95rem; }
 .links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.mac-links { margin-top: 1.25rem; }
+.mac-links span { color: var(--muted); font-size: .85rem; }
 .film-heading { justify-content: space-between; gap: 1rem; margin-bottom: .8rem; }
 .film-heading h2 { font-size: 1.3rem; }
 .film-heading span, .film-links a { color: var(--muted); font-size: .9rem; }
