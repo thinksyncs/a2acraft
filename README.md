@@ -6,6 +6,8 @@
 
 In A2ACraft, your conversations become people you can meet in the village. A chance remark can introduce you to a new companion or spark an idea for an invention. When your party takes on a quest, each companion automatically receives the findings and ideas of those who went before.
 
+[Try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en). Choose a question for a resident and read the scripted reply. No account or installation required.
+
 [![A2ACraft — watch the gameplay film in English](media/poster-en.jpg)](https://thinksyncs.github.io/a2acraft/en/)
 
 [Watch in English · 45 seconds](https://thinksyncs.github.io/a2acraft/en/) · [Watch in Japanese](https://thinksyncs.github.io/a2acraft/)
@@ -14,7 +16,7 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 ## Try A2ACraft on Mac
 
-Starting with 0.4.25, choose **English** or **日本語** on the Connect screen or under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.
+The Mac app opens directly to a local chat. Choose **English** or **日本語** under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.
 
 [Download A2ACraft 0.4.28 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.28-tauri)
 
@@ -22,7 +24,7 @@ The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled 
 
 1. Double-click the ZIP in Finder, then drag `A2ACraft.app` to **Applications**.
 2. Open **A2ACraft** from Applications. The app in this ZIP is signed with Developer ID and notarized by Apple.
-3. Choose **Connect**, sign in to ChatGPT when prompted, then return to A2ACraft. Open a chat and send a message to see the Codex reply.
+3. Type your first message in the chat. To use online Codex, select **Sign in with ChatGPT** in that chat, finish in your browser and return to A2ACraft.
 4. To try file creation, start a new chat, open **＋**, and choose **Work scope → Work (dedicated folder)**. Ask Codex to create `hello.txt` containing `Hello from A2ACraft` and give you its path. Open that file in Finder and check the text.
 
 To verify the ZIP, compare its SHA-256 with the digest listed for `A2ACraft-0.4.28-Tauri-mac-arm64-notarized.zip` under **Assets** in the [0.4.28 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.28-tauri).

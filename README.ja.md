@@ -6,6 +6,8 @@
 
 A2ACraft（エーツーエークラフト）では、これまでの会話が村の住民の姿で現れます。何気ない一言が、新しい仲間との出会いや発明のきっかけになるかもしれません。パーティで依頼を始めると、一人が調べたことや考えた案は、次の担当に自動で引き継がれます。
 
+[ブラウザでサンプルの会話を試す](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。住民への質問を選ぶと、その場で用意された返事が読めます。ログインやインストールは不要です。
+
 [![A2ACraft — 日本語のプレイ映像を見る](media/poster-ja.jpg)](https://thinksyncs.github.io/a2acraft/)
 
 [日本語で見る · 45秒](https://thinksyncs.github.io/a2acraft/) · [英語で見る](https://thinksyncs.github.io/a2acraft/en/)
@@ -14,7 +16,7 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 ## Macで試す
 
-0.4.25以降は、起動時の **Connect** か **設定 → 言語** で **English / 日本語** を切り替えられます。[英語の初回起動ガイド](docs/mac-first-start.en.md)にも、Codexへの接続と専用フォルダへのファイル作成の手順を載せています。
+Mac版は初回からローカルの会話画面が開きます。**設定 → 言語** で **English / 日本語** を切り替えられます。[英語の初回起動ガイド](docs/mac-first-start.en.md)にも、Codexへの接続と専用フォルダへのファイル作成の手順を載せています。
 
 [Apple Silicon用のA2ACraft 0.4.28をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.28-tauri)
 
@@ -22,7 +24,7 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 1. FinderでZIPをダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」に移します。
 2. 「アプリケーション」から **A2ACraft** を開きます。このZIPに含まれるアプリはDeveloper IDで署名され、Appleの公証を受けています。
-3. **Connect** を選び、案内に従ってChatGPTにログインします。A2ACraftに戻り、会話を開いてメッセージを送ると、Codexの返信が表示されます。
+3. 入力欄に最初のメッセージを書けます。オンラインのCodexを使うときは、その会話の **ChatGPTでログイン** を選び、ブラウザで認証してA2ACraftに戻ります。
 4. ファイル作成を試すには、新しい会話で入力欄の **＋** を開き、実行範囲を **作業（専用フォルダ内）** にします。「`hello.txt` に `Hello from A2ACraft` と書いて、保存場所を教えて」と送ります。Finderでそのファイルを開き、本文を確認します。
 
 ZIPのSHA-256は、[0.4.28のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.28-tauri)の **Assets** で `A2ACraft-0.4.28-Tauri-mac-arm64-notarized.zip` に表示される値と照合できます。
