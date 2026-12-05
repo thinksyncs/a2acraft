@@ -70,6 +70,15 @@ npm ci
 npm test
 ```
 
+画面操作を変えたPRでは、GitHub Actionsの `visual-ux` 成果物でスクリーンショットと計測値を確認できます。公開ページから最初の返事を読む操作と、デスクトップの会話からサンプルの村を訪ねて戻る操作が対象です。クリック数、その時点で画面内で操作できる項目数、続けて押すボタンの中心間の距離（CSSピクセル）を記録します。デスクトップの計測にはChromiumとテスト用のモデル一覧を使い、Macアプリの起動と操作はmacOS上の別のジョブで確認します。
+
+PythonのPlaywrightとChromiumがある環境では、次のコマンドで同じ操作を再現できます。
+
+```sh
+UX_OUTPUT_DIR=artifacts/visual-ux/web python3 site/try/test_sample.py
+python3 scripts/measure-desktop-ux.py --check --output artifacts/visual-ux/desktop
+```
+
 Apple Silicon MacとNode.js 22以降で、Tauri版は `npm run tauri:build`、Electron版は `npm run dist:mac:arm64` でビルドします。Tauri版にはRust、Cargo、Xcode Command Line Toolsも必要です。
 
 - [Rust/Tauri版をビルドする](docs/tauri.md)

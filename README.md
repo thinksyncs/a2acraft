@@ -70,6 +70,15 @@ npm ci
 npm test
 ```
 
+For PRs that change the UI, the `visual-ux` GitHub Actions artifact includes screenshots and measurements for reaching the first reply from the website and returning to the desktop chat after visiting the sample village. The tests record clicks, visible actionable controls, and the distance between consecutive target centers in CSS pixels. Desktop measurements use Chromium and a fixture for model discovery. Separate macOS jobs exercise the packaged application.
+
+With Python Playwright and Chromium installed, you can run both journeys locally.
+
+```sh
+UX_OUTPUT_DIR=artifacts/visual-ux/web python3 site/try/test_sample.py
+python3 scripts/measure-desktop-ux.py --check --output artifacts/visual-ux/desktop
+```
+
 On an Apple Silicon Mac with Node.js 22 or later, run `npm run tauri:build` for Tauri or `npm run dist:mac:arm64` for Electron. The Tauri build also requires Rust, Cargo and Xcode Command Line Tools.
 
 - [Build the Rust/Tauri app](docs/tauri.md)

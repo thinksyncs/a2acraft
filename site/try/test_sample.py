@@ -1,6 +1,13 @@
-"""Run with python site/try/test_sample.py, Playwright and Chromium installed."""
+"""Run with python site/try/test_sample.py. Set UX_OUTPUT_DIR for screenshots and JSON.
+
+To measure a previous site build with the same journey, pass its output directory
+and --measure-only. Requires Playwright and Chromium.
+"""
+import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+from math import dist
 import os
 from pathlib import Path
 import re
@@ -19,9 +26,67 @@ class StaticFiles(SimpleHTTPRequestHandler):
         pass
 
 
-def exercise(browser, origin, lang, width):
+def visible_choices(page):
+    # Count authored controls whose center can actually receive a click.
+    # Count a video player once. Its platform-specific controls are browser UI.
+    controls = "a[href], button, input, select, textarea, summary, video[controls], [role=button], [role=link]"
+    return page.locator(controls).evaluate_all("""elements =>
+        elements.filter(el => {
+            if (el.matches(':disabled') || el.closest('[inert], [aria-disabled=true]')) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 &&
+                el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }).map(el => el.getAttribute('aria-label') || el.textContent.trim())""")
+
+
+def first_reply(page, landing, lang, width, height):
+    output = os.environ.get("UX_OUTPUT_DIR")
+    prefix = None
+    if output:
+        Path(output).mkdir(parents=True, exist_ok=True)
+        prefix = Path(output) / f"web-{lang}-{width}x{height}"
+    steps = []
+
+    def activate(target, step):
+        rect = target.bounding_box()
+        assert 0 <= rect["x"] <= rect["x"] + rect["width"] <= width
+        assert 0 <= rect["y"] <= rect["y"] + rect["height"] <= height
+        choices = visible_choices(page)
+        steps.append({"screen": step, "visible_choices": choices,
+                      "center_css_px": [rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2]})
+        if prefix:
+            page.screenshot(path=f"{prefix}-{step}.png")
+        if width == 390:
+            target.tap()
+        else:
+            target.click()
+
+    page.goto(landing)
+    activate(page.locator("a.cta"), "landing")
+    page.locator("#village").wait_for()
+    if page.locator("button.ask").count():  # The previous version needed a second click.
+        activate(page.locator("button.ask"), "question")
+    answer = page.locator("#dialogue .line p").nth(1)
+    expect(answer).to_contain_text("横ポケット" if lang == "ja" else "water")
+    rect = answer.bounding_box()
+    assert 0 <= rect["y"] <= rect["y"] + rect["height"] <= height
+    assert page.evaluate("scrollY === 0")
+    # Inter-target distance excludes the unknown initial cursor position.
+    travel = sum(dist(a["center_css_px"], b["center_css_px"]) for a, b in zip(steps, steps[1:]))
+    metrics = {"language": lang, "viewport": [width, height], "activations": len(steps), "steps": steps,
+               "inter_target_css_px": round(travel), "reply_visible_choices": visible_choices(page)}
+    if prefix:
+        page.screenshot(path=f"{prefix}-reply.png")
+        Path(f"{prefix}.json").write_text(json.dumps(metrics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{lang} {width}×{height}: {len(steps)} activation(s), {len(steps[0]['visible_choices'])} landing choices, "
+          f"{round(travel)} CSS px between targets")
+    return metrics
+
+
+def exercise(browser, origin, lang, width, measure_only):
     mobile = width == 390
-    context = browser.new_context(viewport={"width": width, "height": 844},
+    height = 844 if mobile else 800
+    context = browser.new_context(viewport={"width": width, "height": height},
                                   locale="en-US" if lang == "ja" else "ja-JP", has_touch=mobile)
     page = context.new_page()
     failures, requests = [], []
@@ -30,12 +95,43 @@ def exercise(browser, origin, lang, width):
     page.on("request", lambda request: requests.append((request.method, request.url)))
     try:
         landing = f"{origin}/a2acraft/" + ("en/" if lang == "en" else "")
+        metrics = first_reply(page, landing, lang, width, height)
+        if measure_only:
+            return
+        assert metrics["activations"] == 1
+        assert len(metrics["steps"][0]["visible_choices"]) <= (7 if mobile else 9)
+        expect(page.locator("#conversation")).to_be_focused()
+        other = "en" if lang == "ja" else "ja"
+        page.locator(f".languages a[lang={other}]").click()
+        expect(page.locator("#dialogue .line p").last).to_contain_text("water" if other == "en" else "横ポケット")
+        page.locator(".next").click()
+        expect(page.locator(f".languages a[lang={lang}]")).to_have_attribute("href", f"?lang={lang}")
+        if not mobile:
+            page.goto(landing)
+            # A fresh keyboard user reaches the sample after the brand and language links.
+            for _ in range(4):
+                page.keyboard.press("Tab")
+                if page.locator("a.cta").evaluate("el => el === document.activeElement"):
+                    break
+            expect(page.locator("a.cta")).to_be_focused()
+            page.keyboard.press("Enter")
+            expect(page.locator("#conversation")).to_be_focused()
+            page.keyboard.press("Tab")
+            expect(page.locator(".reply")).to_be_focused()
+            page.keyboard.press("Enter")
+            expect(page.locator("#dialogue .line")).to_have_count(4)
         page.goto(landing)
-        page.locator("a.cta").click()
-        expect(page).to_have_url(f"{origin}/a2acraft/try/?lang={lang}")
+        downloads = page.locator(".film-links a[download]")
+        expect(downloads.first).to_be_hidden()
+        summary = page.locator(".film-links summary")
+        summary.focus()
+        page.keyboard.press("Enter")
+        expect(downloads.first).to_be_visible()
+        expect(downloads.nth(1)).to_be_visible()
+        page.goto(f"{origin}/a2acraft/try/?lang={lang}")
         ask = page.locator("button.ask")
         expect(ask).to_be_visible()
-        assert ask.bounding_box()["y"] + ask.bounding_box()["height"] < 844
+        assert ask.bounding_box()["y"] + ask.bounding_box()["height"] < height
         expect(page.locator("html")).to_have_attribute("lang", lang)
         expect(page.locator(".languages [aria-current]")).to_have_attribute("lang", lang)
         expected = {
@@ -62,7 +158,8 @@ def exercise(browser, origin, lang, width):
             expect(messages).to_have_count(4)
             if not mobile:
                 scene = page.locator(".scene").bounding_box()
-                assert scene["x"] + scene["width"] <= page.locator(".conversation").bounding_box()["x"] + 1
+                conversation = page.locator(".conversation").bounding_box()
+                assert conversation["x"] + conversation["width"] <= scene["x"] + 1
             expect(messages.last).to_have_text("うん、また道で会おうね。" if lang == "ja" else "See you on the trail!")
             activate(page.locator(".next"))
             expect(page.locator(".pin").nth((index + 1) % len(expected))).to_have_attribute("aria-pressed", "true")
@@ -83,10 +180,14 @@ def exercise(browser, origin, lang, width):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", nargs="?", help="path to a built Pages site")
+    parser.add_argument("--measure-only", action="store_true", help="record the journey without enforcing the current UX")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp) / "a2acraft"
-        if len(sys.argv) == 2:
-            project.symlink_to(Path(sys.argv[1]).resolve(strict=True), target_is_directory=True)
+        if args.build:
+            project.symlink_to(Path(args.build).resolve(strict=True), target_is_directory=True)
         else:
             subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "build.py"),
                             str(project)], check=True)
@@ -98,6 +199,6 @@ if __name__ == "__main__":
                     with playwright.chromium.launch(executable_path=chromium) as browser:
                         for lang in ("ja", "en"):
                             for width in (390, 1280):
-                                exercise(browser, f"http://127.0.0.1:{server.server_port}", lang, width)
+                                exercise(browser, f"http://127.0.0.1:{server.server_port}", lang, width, args.measure_only)
             finally:
                 server.shutdown()

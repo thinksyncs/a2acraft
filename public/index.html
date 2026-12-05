@@ -280,13 +280,16 @@
         <div id="grid" class="chat-grid layout-4"></div>
         <form id="composer" class="composer">
           <div id="local-chat-controls" hidden>
-            <div class="local-chat-toolbar"><label id="local-chat-model-label" for="local-chat-model" data-i18n="shell.chat.localModel">端末のモデル</label>
-              <select id="local-chat-model"></select><button class="outline" id="local-chat-reload" type="button" data-i18n="shell.chat.localReload">モデルを再読み込み</button>
-              <span id="local-chat-status" role="status"></span>
-            </div>
-            <details id="local-chat-setup"><summary data-i18n="shell.chat.localSetup">追加のモデルを使う</summary>
-              <p data-i18n="shell.chat.installOllama">同梱モデルはそのまま選べます。別のモデルを使う場合やモデルが一覧にない場合は、Ollama をインストールして起動し、端末で下のコマンドを実行して「モデルを再読み込み」を押してください。</p>
-              <code>ollama pull qwen2.5:0.5b</code> · <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer" data-i18n="shell.chat.ollamaDownload">Ollama 公式サイト</a>
+            <span id="local-chat-status" role="status"></span>
+            <details id="local-chat-settings">
+              <summary><span data-i18n="shell.chat.localModel">端末のモデル</span> <strong id="local-chat-current"></strong></summary>
+              <div class="local-chat-toolbar"><label id="local-chat-model-label" for="local-chat-model" data-i18n="shell.chat.model">モデル</label>
+                <select id="local-chat-model"></select><button class="outline" id="local-chat-reload" type="button" data-i18n="shell.chat.localReload">モデルを再読み込み</button>
+              </div>
+              <details id="local-chat-setup"><summary data-i18n="shell.chat.localSetup">追加のモデルを使う</summary>
+                <p data-i18n="shell.chat.installOllama">同梱モデルはそのまま選べます。別のモデルを使う場合やモデルが一覧にない場合は、Ollama をインストールして起動し、端末で下のコマンドを実行して「モデルを再読み込み」を押してください。</p>
+                <code>ollama pull qwen2.5:0.5b</code> · <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer" data-i18n="shell.chat.ollamaDownload">Ollama 公式サイト</a>
+              </details>
             </details>
           </div>
           <div id="attachment-list" class="attachment-list" aria-label="添付ファイル" data-i18n-aria-label="shell.chat.attachments" hidden></div>

@@ -21,8 +21,11 @@ test('model discovery only runs when the local composer is opened and selects an
   form.render({visible:false});assert.equal(calls,0);
   form.render({visible:true});await setImmediate();
   assert.equal(form.controls.model,'local-b');assert.equal(calls,1);
+  assert.ok(!form.element('local-chat-settings').open);
+  assert.equal(form.element('local-chat-current').textContent,'local-b');
   assert.equal(form.controls.labelFor('local-a'),'Fixture built-in');
   const select=form.element('local-chat-model');assert.equal(select.children[0].textContent,'Fixture built-in');select.value='local-a';select.onchange();
+  assert.equal(form.element('local-chat-current').textContent,'Fixture built-in');
   form.render({chat:{id:'other'}});assert.equal(form.controls.model,'local-b');
   form.render({chat:{id:'conversation'}});assert.equal(form.controls.model,'local-a');
   assert.equal(form.element('local-chat-setup').hidden,false);
@@ -35,7 +38,14 @@ test('unavailable and empty runtimes expose setup and a local retry',async()=>{
   });
   form.render({visible:true});await setImmediate();
   assert.equal(form.controls.model,'');assert.equal(form.element('local-chat-setup').hidden,false);
+  const settings=form.element('local-chat-settings');
+  assert.equal(settings.open,true);
+  settings.open=false;
+  form.render({});
+  assert.equal(settings.open,false);
   assert.match(form.element('local-chat-status').textContent,/読み込めません/);
   form.element('local-chat-reload').onclick();await setImmediate();assert.equal(form.controls.model,'');
+  assert.equal(settings.open,true);
   form.element('local-chat-reload').onclick();await setImmediate();assert.equal(form.controls.model,'on-device');
+  assert.equal(form.element('local-chat-current').textContent,'on-device');
 });

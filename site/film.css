@@ -28,7 +28,7 @@ nav { min-height: 4.5rem; justify-content: space-between; gap: 1rem; }
 .languages a[aria-current="page"] { color: #18231d; background: var(--ink); font-weight: 650; }
 a { color: var(--gold); text-underline-offset: .25em; }
 a:hover { color: white; }
-a:focus-visible, video:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+a:focus-visible, video:focus-visible, summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
 .intro {
   display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
   align-items: center; gap: clamp(2rem, 5vw, 5rem);
@@ -53,12 +53,14 @@ p, li { line-height: 1.7; }
 .mac-links span { color: var(--muted); font-size: .85rem; }
 .film-heading { justify-content: space-between; gap: 1rem; margin-bottom: .8rem; }
 .film-heading h2 { font-size: 1.3rem; }
-.film-heading span, .film-links a { color: var(--muted); font-size: .9rem; }
+.film-heading span, .film-links { color: var(--muted); font-size: .9rem; }
 video {
   display: block; width: 100%; height: auto; aspect-ratio: 16 / 9;
   background: #0b100d; border: 1px solid #67705c; border-radius: .45rem;
 }
 .film-links { margin-top: .15rem; }
+.film-links summary { width: fit-content; min-height: 2.75rem; padding-block: .65rem; cursor: pointer; }
+.film-links .links { margin-top: 0; }
 .install { border-top: 1px solid var(--line); padding-block: 2rem 3rem; }
 .install ol { padding-left: 1.65rem; margin: 1.15rem 0; }
 .install li { padding-left: .25rem; margin: .3rem 0; }
