@@ -8,6 +8,7 @@ on:
       - '*.mjs'
       - 'package*.json'
       - 'scripts/measure-desktop-ux.py'
+      - 'scripts/resident_switch_check.py'
       - 'test/fake-codex.mjs'
       - 'media/*.mp4'
       - 'media/poster-*.jpg'

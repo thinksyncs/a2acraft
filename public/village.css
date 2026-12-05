@@ -103,7 +103,8 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-resident-copy strong{font-size:16px;color:#f0e6bf;overflow-wrap:anywhere}
 .village-resident-copy>span{font-size:14px;line-height:1.5;color:#d3dfd1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .village-resident-copy small{font-size:12px;color:#b7cdb9;overflow-wrap:anywhere}
-.history-village .village-resident-talk{width:48px;flex:none;padding:4px;font-size:14px}
+.village-resident-actions{display:grid;align-content:center;gap:3px;flex:none}
+.history-village .village-resident-actions button{min-height:44px;padding:4px 8px;font-size:14px}
 .village-resident-portrait{flex:none;width:36px;height:36px}
 #village-more{display:block;margin:16px auto 0;min-width:180px}
 .village-list-empty{font-size:16px;color:#c4d3c4}
@@ -156,7 +157,8 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 .village-detail-header button{flex:none}
 .village-detail-chat{margin:18px 22px 8px;font-size:17px;line-height:1.7;color:#e1e9d8;overflow-wrap:anywhere;white-space:pre-wrap}
 .village-detail-stage{margin:8px 22px 18px;padding:10px 14px;border-left:3px solid #e9cd8e;background:#e9cd8e0b;color:#e9dbb2}
-#village-open-chat{display:block;width:calc(100% - 44px);margin:0 22px 18px}
+.village-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 22px 18px}
+.village-detail-actions button{flex:1;min-height:44px}
 .village-evidence{margin:0 22px 20px;padding:8px 14px;border:1px solid #667c6a;border-radius:8px;background:#10282a}
 .village-evidence summary{min-height:44px;padding:8px 0;font-size:16px;color:#dfdfbc;cursor:pointer}
 .village-evidence ul{padding-left:22px;margin:8px 0;max-height:220px;overflow:auto;font-size:16px;overflow-wrap:anywhere}
@@ -196,7 +198,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
  .village-detail-header{padding:14px 16px;gap:10px}
  .village-detail-header h2{font-size:22px}
  .village-detail-chat,.village-detail-stage,.village-evidence{margin-left:16px;margin-right:16px}
- #village-open-chat{width:calc(100% - 32px);margin-inline:16px}
+ .village-detail-actions{margin-inline:16px}
  .village-correction{padding:18px 16px}
 }
 @media(max-width:360px){.village-heading>div:first-child{min-width:155px}.village-statistics{gap:9px}.village-heading h2{font-size:15px}.village-header-actions{flex-direction:column}.village-district-controls{margin-left:auto}#village-district-label{position:absolute;width:1px;height:1px;min-width:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}

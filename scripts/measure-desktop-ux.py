@@ -19,6 +19,8 @@ import tempfile
 
 from playwright.sync_api import expect, sync_playwright
 
+from resident_switch_check import check_resident_switch, switch_fixture
+
 
 # Rendering the full sample map can take several seconds on software-rendered CI.
 expect.set_options(timeout=45000)
@@ -59,11 +61,13 @@ VISIBLE_ACTIONS = """() => {
 
 
 @contextmanager
-def server(root):
+def server(root, prepare=None):
     with tempfile.TemporaryDirectory() as tmp:
         token = secrets.token_hex(32)
         env = dict(os.environ, PORT="0", CHAT_UI_DESKTOP="1", CHAT_UI_SESSION_TOKEN=token,
                    CHAT_UI_DATA_DIR=tmp, CODEX_BIN=str(root / "test/fake-codex.mjs"))
+        if prepare:
+            env.update(prepare(Path(tmp)))
         process = subprocess.Popen(["node", "server.mjs"], cwd=root, env=env, text=True,
                                    stdout=subprocess.PIPE)
         try:
@@ -185,6 +189,13 @@ if __name__ == "__main__":
             for width, height, locale in [(1024, 646, "ja-JP"), (1280, 800, "en-US")]:
                 results.append(exercise(browser, args.root.resolve(), args.output / locale,
                                         width, height, locale))
+            if args.check:
+                with server(args.root.resolve(), prepare=switch_fixture) as (origin, token), browser.new_context(
+                    viewport={"width": 1024, "height": 646}, locale="ja-JP"
+                ) as context:
+                    context.add_cookies([{"name": "chat_ui_session", "value": token, "url": origin}])
+                    context.add_init_script(BRIDGE)
+                    check_resident_switch(context.new_page(), origin, args.output / "resident-switch")
     output = json.dumps(results, ensure_ascii=False, indent=2) + "\n"
     (args.output / "metrics.json").write_text(output, encoding="utf-8")
     print(output)

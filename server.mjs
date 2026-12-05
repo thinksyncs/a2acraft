@@ -498,7 +498,7 @@ function residentTurnContext(visit,conversation){
   getVillageState:currentVillageState});
 }
 function currentVillageState(){
- return {party:parties.public(),todos:todos.public(),boardDispatch:boardPublic()};
+ return {party:parties.public(),todos:todos.public(),boardDispatch:boardPublic(),village:village.public()};
 }
 function assertMapChatRecipient(squadId,conversation){
  if(squadId===undefined)return;

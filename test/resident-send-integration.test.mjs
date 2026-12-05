@@ -35,7 +35,7 @@ async function fixture({running = false, executionMode = 'online'} = {}) {
   const todos = {public: () => ({items: [alternate]})};
   const calls = [], saves = [], released = [];
   const context = vm.createContext({
-    buildResidentContext, deliverSend, projectVillageActivities, villageControlTarget, teamChatRecipient, randomUUID, conversations, parties, todos, boardPublic: () => ({}), c: recipient,
+    buildResidentContext, deliverSend, projectVillageActivities, villageControlTarget, teamChatRecipient, randomUUID, conversations, parties, todos, boardPublic: () => ({}), village: {public: () => ({overrides: []})}, c: recipient,
     historyImportIds: new Set(), conversationWorkspaces: {snapshot: () => ({turn: {sandboxPolicy: {type: 'readOnly'}}})},
     projects: {active: new Map()}, assertBoardAvailable() {}, hasScheduledRun: () => false,
     scheduledStarting: null, generationWaiter: null, teamsWaiter: null, startingTodo: false,
@@ -153,6 +153,22 @@ test('an unknown or no longer available squad cannot send using another roster o
   assert.equal(f.recipient.messages.length, 0);
 });
 
+test('a transferred resident visits another chat with only their own identity and current eligibility', async () => {
+  const f = await fixture();
+  f.alternate.status = 'done';
+  const actor = f.context.conversations.find(chat => chat.id === 'other');
+  const visit = {source:'village', squadId:'resident:other', partyKey:residentPartyKey({leaderId:'other',members:[{conversationId:'other',role:'村人'}]})};
+  const input = {...f.body, residentVisit:visit};
+  actor.status = 'running';
+  await assert.rejects(f.dispatch('/api/send', input), /隊の操作権限/);
+  actor.status = 'idle';
+  await assert.rejects(f.dispatch('/api/send', {...input, residentVisit:{...visit, partyKey:f.body.residentVisit.partyKey}}), /仲間が変わりました/);
+  assert.equal(f.calls.length, 0);
+  await f.dispatch('/api/send', input);
+  assert.deepEqual(f.recipient.messages[0].residentContext.companions, [{id:'other',name:'無関係',role:'村人'}]);
+  assert.doesNotMatch(f.calls[0].params.input[0].text, /UNSELECTED_SECRET|下書きを保持する|起動失敗時/);
+});
+
 async function mapFixture() {
   const f = await fixture(), {residentVisit, ...message} = f.body;
   f.alternate.assignee.conversationId = f.recipient.id;
@@ -183,7 +199,7 @@ test('live map send targets the current team, stays read-only and replays after 
 
 test('stale or unknown map team, record, work mode, attachments and steering cannot dispatch', async () => {
   const f = await mapFixture();
-  for (const mapSquadId of ['', null, 'todo:absent', 'protagonist']) {
+  for (const mapSquadId of ['', null, 'todo:absent', 'protagonist', 'resident:other']) {
     await assert.rejects(f.dispatch('/api/send',{...f.message,mapSquadId}), /担当者/);
   }
   f.recipient.project = {id:'project-record'};

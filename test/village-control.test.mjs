@@ -229,6 +229,58 @@ test('switching at a map flag gives the selected leader the walk and encounter a
   assert.deepEqual(f.state, workBefore, 'map control leaves the saved roster, task and run unchanged');
 });
 
+test('switching directly to a resident parks the leader, opens the matching chat and keeps control when the map reopens', t => {
+  const {f,inspect}=teamFixture(t);
+  const paused='todo:village-sample-pause', originalState=structuredClone(f.state);
+  const residentButton=id=>f.root.querySelectorAll('button').find(item=>item.dataset.villageSwitch===id);
+  inspect(paused).click();
+  const previousPosition=f.hero();
+  f.element('village-find').click();
+  const switchButton=residentButton(distantChat.id);
+  assert.equal(switchButton.disabled,false);
+  assert.match(switchButton.getAttribute('aria-label'),new RegExp(distantChat.characterName));
+  switchButton.click();
+  assert.equal(f.root.dataset.controlledLeader,distantChat.id);
+  assert.equal(f.view.getControlledParty().members.length,1);
+  assert.equal(f.view.getEncounter(),null);
+  assert.deepEqual(f.openedChats,[{id:distantChat.id,encounter:undefined}]);
+  f.view.setVisible(false);
+  const index=f.chats.findIndex(chat=>chat.id===distantChat.id);
+  f.chats[index]={...f.chats[index],status:'running'};
+  f.view.setVisible(true);
+  assert.equal(f.view.getControlledSquadId(),'resident:'+distantChat.id,'an ordinary reply in the new chat keeps the chosen resident');
+  f.chats[index].status='idle';
+  assert.equal(residentButton(distantChat.id).disabled,true);
+  f.element('village-find').click();residentButton('village-demo-6').click();
+  assert.equal(f.view.getControlledSquadId(),paused);
+  assert.equal(f.openedChats.at(-1).id,'village-demo-6');
+  assert.deepEqual(f.hero(),previousPosition);
+  assert.deepEqual(f.state,originalState);
+});
+
+test('switch from an encounter releases the old visit and rechecks the selected resident on click', t => {
+  const {f,inspect}=teamFixture(t);
+  inspect('todo:village-sample-pause').click();
+  f.talk(distantChat.id);
+  for(let i=0;i<240&&f.root.dataset.encounterStatus==='approaching';i++)f.advance(1,300);
+  assert.equal(f.view.getEncounter()?.status,'talking');
+  const swap=f.element('village-speech-switch');
+  assert.equal(swap.disabled,false);
+  const index=f.chats.findIndex(chat=>chat.id===distantChat.id),person={...f.chats[index],status:'running'};
+  f.chats[index]=person;swap.click();
+  assert.equal(f.openedChats.length,0);
+  assert.equal(f.view.getControlledSquadId(),'todo:village-sample-pause');
+  assert.equal(swap.disabled,true);
+  person.status='idle';f.advance(1,300);f.view.render();
+  assert.equal(swap.disabled,false);
+  swap.click();
+  assert.deepEqual(f.openedChats,[{id:distantChat.id,encounter:undefined}]);
+  assert.equal(f.root.dataset.controlledLeader,distantChat.id);
+  assert.equal(f.view.getEncounter(),null);
+  f.chats.splice(f.chats.indexOf(person),1);f.advance(1,300);f.view.render();
+  assert.equal(f.view.getControlledSquadId(),'protagonist');
+});
+
 test('the map rejects a working team and rechecks changed permissions on use and refresh', t => {
   const { f, inspect } = teamFixture(t);
   const work = 'todo:village-sample-work', paused = 'todo:village-sample-pause';
