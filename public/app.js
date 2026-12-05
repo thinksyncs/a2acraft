@@ -1599,6 +1599,21 @@ onLocaleChange(() => {
   renderChats();
 });
 let pendingLocalStart = null;
+async function focusReturnedChat() {
+  const prompt = $('#prompt'), chatId = selected;
+  if (!prompt || !chatId || document.hidden || prompt.readOnly || prompt.disabled) return;
+  try {
+    if (!await desktop.focusReturnedChat()) return;
+  } catch { return; }
+  if (view !== 'chat' || selected !== chatId || document.hidden ||
+      prompt.closest('[hidden], [inert]') || (document.activeElement !== prompt && document.activeElement !== document.body)) return;
+  // WebKit may retain DOM focus after navigation while AppKit has a different
+  // first responder. Re-establish the editor once that responder is our webview.
+  const {selectionStart, selectionEnd, selectionDirection} = prompt;
+  if (document.activeElement === prompt) prompt.blur();
+  prompt.focus({preventScroll:true});
+  prompt.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+}
 function openInitialView(destination) {
   if (!destination || offlineBrowsing || connectionRequested || connectionBusy || connectionError || state.error || state.login) return;
   if (serverUnavailable) {
@@ -1609,7 +1624,10 @@ function openInitialView(destination) {
   if (destination === 'village') {
     offlineBrowsing = true; updateState();
     switchView('town',()=>{townSection('town');village.focus();});
-  } else openOfflineWorkspace();
+  } else {
+    openOfflineWorkspace();
+    if (desktop?.focusReturnedChat && location.search === '?view=chat') void focusReturnedChat();
+  }
 }
 async function startApp() {
   try {

@@ -420,7 +420,12 @@ final class FirstLaunchTests: XCTestCase {
         let draftRestored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
         guard require(XCTWaiter.wait(for: [draftRestored], timeout: 60) == .completed,
                       "returnToChat", "Returning from the sample did not restore the personal draft.") else { return }
-        composer.click()
+        // Click the text line itself, using the accessible textarea's current screen geometry.
+        composer.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).click()
+        if hostedDiagnostics {
+            let focus = focusedSelection(in: bundle)
+            print("DRAFT_EDIT focusedRole=\(focus.role) start=\(focus.range?.location ?? -1) length=\(focus.range?.length ?? -1)")
+        }
         app.typeText("!")
         let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "!"), object: composer)
         guard require(XCTWaiter.wait(for: [typed], timeout: 10) == .completed,

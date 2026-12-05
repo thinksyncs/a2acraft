@@ -17,6 +17,8 @@ if (window.top === window && location.protocol === "http:" && location.hostname 
     minimize: () => invoke('minimize'), toggleMaximize: () => invoke('toggleMaximize'), close: () => invoke('close'),
     openExternal: url => invoke('openExternal', url), getSettings: () => invoke('settingsRead'),
     ...(__CHAT_UI_PLATFORM__ === 'darwin' ? {openLoginInSafari: url => invoke('openLoginInSafari', url)} : {}),
+    ...(__CHAT_UI_PLATFORM__ === 'darwin' && location.href === location.origin + '/?view=chat' && __CHAT_UI_NORMAL_PROFILE__
+      ? {focusReturnedChat: () => invoke('focusReturnedChat')} : {}),
     setLocale: lang => invoke('settingsSetLanguage', lang), useLocale: lang => invoke('useLanguage', lang),
     getUiState: () => invoke('uiRead'), saveUiState: state => invoke('uiSave', state),
     getMapState: mode => invoke('mapRead', mode), saveMapState: state => invoke('mapSave', state),

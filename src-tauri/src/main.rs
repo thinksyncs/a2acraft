@@ -34,6 +34,8 @@ mod sample_snapshot;
 
 struct Desktop {
     origin: String,
+    #[cfg(target_os = "macos")]
+    normal_profile: bool,
     awaiting_app_navigation: AtomicBool,
     startup_events: mpsc::Sender<StartupStage>,
     data_dir: PathBuf,
@@ -171,6 +173,22 @@ async fn open_browser_login(url: Url, use_safari: bool) -> Result<(), String> {
     }
 }
 
+#[cfg(target_os = "macos")]
+async fn focus_returned_chat(window: &WebviewWindow, url: &Url) -> Result<bool, String> {
+    use std::ffi::{c_char, c_void, CString};
+    extern "C" {
+        fn a2acraft_focus_returned_chat(view: *mut c_void, expected_url: *const c_char) -> bool;
+    }
+    let expected = CString::new(url.as_str()).map_err(|_| "Invalid return URL")?;
+    let (send, mut result) = tauri::async_runtime::channel(1);
+    window.with_webview(move |webview| {
+        // AppKit checks the current document and window again on its main thread.
+        let focused = unsafe { a2acraft_focus_returned_chat(webview.inner().cast(), expected.as_ptr()) };
+        let _ = send.try_send(focused);
+    }).map_err(|e| e.to_string())?;
+    result.recv().await.ok_or_else(|| "Webview closed".into())
+}
+
 #[tauri::command]
 async fn desktop_request(
     window: WebviewWindow,
@@ -196,6 +214,13 @@ async fn desktop_request(
         }
     }
     match action.as_str() {
+        #[cfg(target_os = "macos")]
+        "focusReturnedChat" => {
+            if !state.normal_profile || !policy::is_first_app_url(&url, &state.origin, "?view=chat") {
+                return Err("Desktop request rejected".into());
+            }
+            return Ok(Value::Bool(focus_returned_chat(&window, &url).await?));
+        }
         #[cfg(debug_assertions)]
         "qaReport" if state.smoke => {
             println!("TAURI_QA {}", value);
@@ -485,8 +510,10 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     } else {
         "linux"
     };
+    let normal_profile = !practice && !demo && !recording;
     let script = include_str!("../bridge.js")
         .replace("__CHAT_UI_PLATFORM__", &serde_json::to_string(platform)?)
+        .replace("__CHAT_UI_NORMAL_PROFILE__", if normal_profile { "true" } else { "false" })
         .replace(
             "__CHAT_UI_PRACTICE__",
             if practice { "true" } else { "false" },
@@ -575,6 +602,8 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     let (backend, origin, credential, backend_exit) = backend::start(app, &data_dir, &settings, practice, demo, launch_mode)?;
     app.manage(Desktop {
         origin: origin.clone(),
+        #[cfg(target_os = "macos")]
+        normal_profile,
         awaiting_app_navigation: AtomicBool::new(true),
         startup_events,
         data_dir,

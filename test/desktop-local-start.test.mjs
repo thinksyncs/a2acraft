@@ -97,6 +97,42 @@ test('returning from a sample reopens the originating personal view after hydrat
   unknown.finish();await unknown.ready;assert.deepEqual(unknown.views,[]);
 });
 
+test('only the explicit personal chat return requests native editor focus',()=>{
+  for(const [search,view,requests] of [['','chat',0],['?view=chat','chat',1],['?view=village','village',0]]){
+    let calls=0;
+    const context=vm.createContext({
+      state:{executionMode:'local'},serverUnavailable:false,offlineBrowsing:false,
+      connectionRequested:false,connectionBusy:false,connectionError:'',location:{search},
+      desktop:{focusReturnedChat(){}},focusReturnedChat(){calls++;},openOfflineWorkspace(){},updateState(){},switchView(){},
+    });
+    vm.runInContext(section('function openInitialView(destination)', 'async function startApp()'),context);
+    context.openInitialView(view);
+    assert.equal(calls,requests);
+  }
+});
+
+test('native focus restoration preserves the caret and respects a later user focus change',async()=>{
+  for(const result of ['focused','denied','moved','background','differentChat']){
+    const events=[], doc={body:{},hidden:false,hasFocus:()=>false};
+    const prompt={selectionStart:2,selectionEnd:7,selectionDirection:'backward',closest:()=>null,
+      blur(){events.push('blur');doc.activeElement=doc.body;},
+      focus(){events.push('focus');doc.activeElement=prompt;},
+      setSelectionRange(...range){events.push(range);}
+    };
+    doc.activeElement=prompt;
+    let resolve;
+    const context=vm.createContext({document:doc,view:'chat',selected:'saved',$:()=>prompt,
+      desktop:{focusReturnedChat:()=>new Promise(done=>{resolve=done;})}});
+    vm.runInContext(section('async function focusReturnedChat()', 'function openInitialView(destination)'),context);
+    const finished=context.focusReturnedChat();
+    if(result==='moved')doc.activeElement={};
+    if(result==='background')doc.hidden=true;
+    if(result==='differentChat')context.selected='other';
+    resolve(result!=='denied');await finished;
+    assert.deepEqual(events,result==='focused'?['blur','focus',[2,7,'backward']]:[]);
+  }
+});
+
 test('a healthy state resumes the hydrated local startup view once after an interrupted event stream', async () => {
   for (const [search,expected] of [['',['chat','saved']],['?view=chat',['chat','saved']],['?view=village',['town','town']]]) {
     const launch=startup({location:{search},selected:'saved',chats:[{id:'saved'}],drafts:{saved:'unfinished'}});
