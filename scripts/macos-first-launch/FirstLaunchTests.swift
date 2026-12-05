@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import XCTest
 import Vision
 
@@ -27,6 +28,28 @@ final class FirstLaunchTests: XCTestCase {
         app.webViews.descendants(matching: .any).matching(
             NSPredicate(format: "label IN %@ OR title IN %@ OR value IN %@", localModeLabels, localModeLabels, localModeLabels)
         ).firstMatch
+    }
+
+    // Read only the focused control's role and the range length. Direct AX access is
+    // optional on hosted runners, while the actual typing and deletion are always tested.
+    @MainActor
+    private func focusedSelection(in app: XCUIApplication) -> (role: String, range: CFRange?) {
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        let application = AXUIElementCreateApplication(app.processID)
+        guard let raw = attribute(application, kAXFocusedUIElementAttribute),
+              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return ("unavailable", nil) }
+        let focus = raw as! AXUIElement
+        let role = attribute(focus, kAXRoleAttribute) as? String ?? "unknown"
+        guard role == kAXTextAreaRole || role == kAXTextFieldRole,
+              let selection = attribute(focus, kAXSelectedTextRangeAttribute),
+              CFGetTypeID(selection) == AXValueGetTypeID() else { return (role, nil) }
+        let value = selection as! AXValue
+        var range = CFRange(location: 0, length: 0)
+        guard AXValueGetType(value) == .cfRange, AXValueGetValue(value, .cfRange, &range) else { return (role, nil) }
+        return (role, range)
     }
 
     @MainActor
@@ -394,8 +417,23 @@ final class FirstLaunchTests: XCTestCase {
         guard require(XCTWaiter.wait(for: [draftRestored], timeout: 60) == .completed,
                       "returnToChat", "Returning from the sample did not restore the personal draft.") else { return }
         composer.click()
-        composer.typeKey("a", modifierFlags: .command)
-        composer.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+        app.typeText("!")
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "!"), object: composer)
+        guard require(XCTWaiter.wait(for: [typed], timeout: 10) == .completed,
+                      "editRestoredDraft", "Typing in the focused app did not edit the restored draft.") else { return }
+        let edited = composer.value as? String ?? ""
+        guard require(edited.count == draft.count + 1 && edited.replacingOccurrences(of: "!", with: "") == draft,
+                      "editRestoredDraft", "Typing replaced some of the restored draft.") else { return }
+        app.typeKey("a", modifierFlags: .command)
+        let selection = focusedSelection(in: app)
+        if hostedDiagnostics {
+            print("DRAFT_SELECT focusedRole=\(selection.role) start=\(selection.range?.location ?? -1) length=\(selection.range?.length ?? -1) expected=\(edited.utf16.count)")
+        }
+        if let range = selection.range {
+            guard require(range.location == 0 && range.length == edited.utf16.count,
+                          "selectRestoredDraft", "Select All did not select the complete edited draft.") else { return }
+        }
+        app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
         let cleared = XCTNSPredicateExpectation(predicate: emptyComposer, object: composer)
         guard require(XCTWaiter.wait(for: [cleared], timeout: 10) == .completed,
                       "clearDraft", "Deleting the restored draft did not leave an empty editable chat on screen.") else { return }
