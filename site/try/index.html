@@ -17,15 +17,15 @@
     <h1 id="heading">サンプルの村</h1>
     <p id="intro">用意された質問を選んで、村人との会話を試せます。</p>
     <section class="village" id="village" hidden>
-      <nav class="scene" id="scene" aria-label="話しかける村人を選ぶ">
-        <img class="landscape" src="./assets/arrival-landscape.png" width="420" height="280" alt="">
-        <div id="residents"></div>
-      </nav>
-      <section class="conversation" aria-labelledby="topic">
+      <section class="conversation" id="conversation" tabindex="-1" aria-labelledby="topic">
         <header class="conversation-head"><span class="portrait" id="speaker-portrait" aria-hidden="true"></span><div><p id="speaker"></p><h2 id="topic"></h2></div></header>
         <div id="dialogue" role="log" aria-live="polite" aria-relevant="additions"></div>
         <div id="actions"></div>
       </section>
+      <nav class="scene" id="scene" aria-label="話しかける村人を選ぶ">
+        <img class="landscape" src="./assets/arrival-landscape.png" width="420" height="280" alt="">
+        <div id="residents"></div>
+      </nav>
     </section>
     <a class="own-chat" id="own-chat" href="../#install">自分の会話を始める（Mac版）</a>
     <noscript><p lang="ja">会話を始めるにはJavaScriptを有効にしてください。</p><p lang="en">Enable JavaScript to talk to the residents.</p></noscript>

@@ -54,7 +54,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const headerActions=make('div',undefined,'village-header-actions');
  const find=iconButton(button('village-find',undefined,()=>{closeQuestPeek(false);directory.open=true;questDrawer.hidden=true;search.focus();}), 'find','村人を探す');find.setAttribute('aria-expanded','false');
  const history=iconButton(button('village-history',undefined,()=>onOpenHistory?.()),'history','履歴を取り込む');
- const questButton=iconButton(button('village-quests',undefined,()=>{questDrawer.hidden=!questDrawer.hidden;if(!questDrawer.hidden){closeQuestPeek(false);directory.open=false;questClose.focus();}questButton.setAttribute('aria-expanded',String(!questDrawer.hidden));}),'quests','依頼とパーティを見る');questButton.setAttribute('aria-expanded','false');headerActions.append(find,history,questButton);heading.append(headingCopy,headerActions);
+ const questButton=iconButton(button('village-quests',undefined,()=>{questDrawer.hidden=!questDrawer.hidden;if(!questDrawer.hidden){closeQuestPeek(false);directory.open=false;questClose.focus();}questButton.setAttribute('aria-expanded',String(!questDrawer.hidden));}),'quests','依頼とパーティを見る');questButton.setAttribute('aria-expanded','false');headerActions.append(find,history,questButton);
  const twinLink=button('village-resident-twin',worldBinding('住民の対話'),()=>onOpenTwin?.());
  twinLink.setAttribute('aria-haspopup','dialog');twinLink.setAttribute('aria-controls','resident-twin-dialog');headerActions.append(twinLink);
  const statistics=make('div',undefined,'village-statistics');setWorldLabel(statistics,'村の成長','aria-label');
@@ -64,6 +64,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const previewNote=make('p',undefined,'village-preview-note');previewNote.id='village-preview-note';previewNote.hidden=!demo;
  if(demo){
   const params=new URLSearchParams(location.search),sample=params.get('village')==='sample';
+  if(sample&&params.get('walk')!=='resident')previewNote.classList.add('village-sample-navigation');
   previewNote.append(make('span',worldBinding(sample?'サンプル':'自分の村')));
   if(!sample){const link=make('a',worldBinding('サンプルの村へ →'));link.href='/?demo=1&village=sample';previewNote.append(link);}
   const fromChat=sample&&params.get('returnTo')==='chat';
@@ -75,6 +76,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   };
   previewNote.append(back);
  }
+ heading.append(headingCopy,previewNote,headerActions);
  const mapSection=make('section',undefined,'village-map-section');setWorldLabel(mapSection,'村の風景','aria-label');
  const frame=make('div',undefined,'village-map-frame'),canvas=make('canvas');canvas.id='village-canvas';canvas.tabIndex=0;canvas.setAttribute('role','img');setWorldLabel(canvas,'冒険者の村。村人に話しかけ、建物やパーティを確認できます。Enterで名簿、矢印キーで見回す、WASDキーで仲間と歩きます。','aria-label');canvas.setAttribute('aria-describedby','village-map-help');
  const sites=make('div',undefined,'village-sites');setWorldLabel(sites,'この地区の建物','aria-label');
@@ -183,7 +185,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  for(const place of VILLAGE_PLACES){const guide=button('village-travel-'+place.id,place.shortName,()=>travelTo(place.id),'village-waypoint');guide.dataset.destination=place.id;setWorldLabel(guide,place.shortLabel);guide.setAttribute('aria-label',worldText("{name}へ向かう",{name:place.name}));wayfinding.append(guide);}
  const journey=make('p',undefined,'village-journey');journey.id='village-journey';journey.setAttribute('role','status');journey.hidden=true;
  const neighborhoodContext=createVillageContext({onTalk:id=>openSpeech(id),getTransit:chat=>chatCache.get(chat?.id)?.transit});
- root.replaceChildren(mapSection,heading,previewNote,services,wayfinding,journey,directory,questDrawer,questPeek,neighborhoodContext.element,note);
+ root.replaceChildren(mapSection,heading,services,wayfinding,journey,directory,questDrawer,questPeek,neighborhoodContext.element,note);
 
  const detail=make('dialog',undefined,'village-detail');detail.id='village-detail';detail.setAttribute('aria-labelledby','village-detail-title');
  const detailHeader=make('div',undefined,'village-detail-header'),detailTitle=make('h2');detailTitle.id='village-detail-title';

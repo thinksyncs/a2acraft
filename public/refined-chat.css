@@ -511,6 +511,9 @@ body[data-view="chat"] #workspace-tabs .workspace-add-chat {
 }
 
 #local-chat-controls:not([hidden]){display:block;grid-column:1/-1;width:100%;box-sizing:border-box;padding:6px 10px;border-bottom:1px solid var(--line,#546356);font-size:12px;line-height:1.5}
+#local-chat-settings>summary{box-sizing:border-box;width:fit-content;max-width:100%;min-height:44px;align-content:center;padding:4px 8px;overflow-wrap:anywhere;color:#d4dfd2;cursor:pointer}
+#local-chat-current{margin-inline-start:4px;color:#f2dfb2}
+#local-chat-settings summary:focus-visible{outline:2px solid #e9cd8e;outline-offset:1px}
 .local-chat-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px}
 .local-chat-toolbar :is(label,button,select){font-size:12px}
 .local-chat-toolbar select{width:auto;max-width:100%;min-width:100px}

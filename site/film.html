@@ -28,7 +28,7 @@
       <section aria-labelledby="title">
         <h1 id="title">$title</h1>
         <p class="summary">$summary</p>
-        <a class="cta" href="${prefix}try/?lang=$lang">$try_sample</a>
+        <a class="cta" href="${prefix}try/?lang=$lang&amp;ask=hike">$try_sample</a>
         <p class="requirements">$sample_hint</p>
         <div class="links mac-links">
           <a href="$mac_download">$download_mac</a>
@@ -43,10 +43,13 @@
           <track kind="captions" src="${prefix}media/$lang.vtt" srclang="$lang" label="$language">
           <a href="${prefix}media/a2acraft-$lang-45s.mp4">$download</a>
         </video>
-        <div class="links film-links">
-          <a href="${prefix}media/a2acraft-$lang-45s.mp4" download>$download</a>
-          <a href="${prefix}media/$lang.vtt" download>$captions</a>
-        </div>
+        <details class="film-links">
+          <summary>$film_downloads</summary>
+          <div class="links">
+            <a href="${prefix}media/a2acraft-$lang-45s.mp4" download>$download</a>
+            <a href="${prefix}media/$lang.vtt" download>$captions</a>
+          </div>
+        </details>
       </section>
     </div>
     <section class="install" aria-labelledby="install">

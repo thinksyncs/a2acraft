@@ -1,5 +1,19 @@
 name: Publish gameplay film
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'public/**'
+      - '*.mjs'
+      - 'package*.json'
+      - 'scripts/measure-desktop-ux.py'
+      - 'test/fake-codex.mjs'
+      - 'media/*.mp4'
+      - 'media/poster-*.jpg'
+      - 'subtitles/*.srt'
+      - 'assets/mac/A2ACraft.iconset/icon_128x128.png'
+      - '.github/workflows/film-pages.yml'
   push:
     branches: [main]
     paths:
@@ -21,7 +35,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: film-pages
+  group: film-pages-${{ github.event.pull_request.number || 'publish' }}
   cancel-in-progress: false
 
 jobs:
@@ -52,15 +66,36 @@ jobs:
           tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
       - run: python3 site/build.py _site
       - name: Check the published conversation sample in Japanese and English
+        env:
+          UX_OUTPUT_DIR: ${{ runner.temp }}/visual-ux/web
         run: |
           python3 -m venv "$RUNNER_TEMP/sample-check"
           "$RUNNER_TEMP/sample-check/bin/pip" install --disable-pip-version-check playwright==1.62.0
           CHROMIUM_PATH="$(command -v google-chrome)" "$RUNNER_TEMP/sample-check/bin/python" site/try/test_sample.py _site
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Measure the first desktop chat and sample village round trip
+        if: github.event_name == 'pull_request'
+        run: |
+          npm ci --omit=dev --ignore-scripts
+          CHROMIUM_PATH="$(command -v google-chrome)" "$RUNNER_TEMP/sample-check/bin/python" scripts/measure-desktop-ux.py --check --output "$RUNNER_TEMP/visual-ux/desktop"
+      - name: Save UX screenshots and measurements
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-ux
+          path: ${{ runner.temp }}/visual-ux
+          retention-days: 14
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.event_name != 'pull_request'
         with:
           path: _site
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -38,9 +38,15 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-statistics>div{display:flex;align-items:baseline;gap:4px}
 .village-statistics strong{font-size:17px;line-height:1.5;color:#f3dda6;font-weight:600;font-variant-numeric:tabular-nums}
 .village-statistics span{font-size:12px;white-space:nowrap}
-.village-preview-note{position:absolute;z-index:5;top:82px;left:12px;max-width:calc(100% - 24px);margin:0;padding:2px 7px;border-radius:4px;background:#152d25d9;color:#e1cd9e;font-size:12px;display:flex;gap:8px;flex-wrap:wrap}
+.village-preview-note{position:absolute;pointer-events:auto;z-index:5;top:70px;left:0;max-width:calc(100% - 24px);margin:0;padding:2px 7px;border-radius:4px;background:#152d25d9;color:#e1cd9e;font-size:12px;display:flex;gap:8px;flex-wrap:wrap}
 .village-preview-note:has(#village-walk-sample){align-items:center}
 .village-preview-note a{color:#ffe4aa;text-underline-offset:3px}
+.history-village:has(.village-sample-navigation){container-type:inline-size;--village-legend-top:136px}
+.village-sample-navigation{align-items:center;gap:4px;padding:0 0 0 9px;border-radius:8px}
+.village-sample-navigation a{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:5px 10px;border:1px solid #79947a;border-radius:8px;background:#142c28;color:#ffe4aa;font-size:14px}
+@container (min-width:840px){
+ .village-sample-navigation{top:0;left:50%;transform:translateX(-50%)}
+}
 .village-sites,.village-quest-sites{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .history-village button.village-building{position:absolute;pointer-events:auto;display:flex;align-items:flex-end;justify-content:center;min-height:44px;min-width:44px;padding:0 0 2px;border:1px solid transparent;border-radius:8px;background:transparent;box-shadow:none}
 .history-village button.village-building:hover,.history-village button.village-building:focus-visible{background:#fff6b718;border-color:#ffedac;outline-offset:0;box-shadow:0 0 14px #fff6b72b}
@@ -167,13 +173,14 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 @media(max-width:700px){
  .history-village{--village-hud-left:8px;--village-legend-top:101px;--village-context-bottom:132px;height:calc(100dvh - var(--app-toolbar,48px) - var(--app-bottom,72px) - 16px);min-height:360px;border-radius:9px}
  .history-village:has(#village-walk-sample){--village-legend-top:129px}
+ .history-village:has(.village-sample-navigation){--village-legend-top:126px}
  .village-heading{inset:8px 8px auto;gap:8px}
  .village-heading>div:first-child{min-width:174px;min-height:62px;padding:5px 9px}
  .village-heading h2{font-size:16px}
  .village-header-actions{gap:3px}
  .village-statistics{gap:10px}
  .village-statistics strong{font-size:16px}
- .village-preview-note{top:75px;left:8px;font-size:11px}
+ .village-preview-note{top:67px;font-size:11px}
  .village-legend{font-size:10px;gap:7px}
  .village-map-controls{inset:auto 8px 8px;gap:4px}
  .village-camera-controls,.village-district-controls{gap:2px;padding:3px}
@@ -323,6 +330,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
   html:lang(en) .village-header-actions{flex-direction:column}
   html:lang(en) .village-statistics{gap:7px}
   html:lang(en) .history-village,
+  html:lang(en) .history-village:has(.village-sample-navigation),
   html:lang(en) .history-village:has(#village-walk-sample){
     --village-legend-top:156px;
     --village-map-access-top:calc(var(--village-legend-top) + 44px);

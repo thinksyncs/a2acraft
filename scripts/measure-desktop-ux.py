@@ -1,0 +1,198 @@
+"""Measure the first desktop chat → sample village → chat round trip.
+
+From an npm-installed checkout, run python scripts/measure-desktop-ux.py --output /tmp/ux.
+Requires Python Playwright and Chromium (optionally set CHROMIUM_PATH). Use --root
+to measure another checkout with the same instrument. Add --check to enforce the
+first-use interaction budgets in CI. Output is JSON plus screenshots.
+"""
+import argparse
+from contextlib import contextmanager
+import json
+import math
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+
+from playwright.sync_api import expect, sync_playwright
+
+
+# Rendering the full sample map can take several seconds on software-rendered CI.
+expect.set_options(timeout=45000)
+ROOT = Path(__file__).resolve().parents[1]
+MODEL = "a2acraft-builtin:qwen2.5-0.5b"
+# Model availability and native persisted window state are fixtures. All screens,
+# sample data, navigation, and the desktop-session backend come from the checkout.
+BRIDGE = """window.desktop = {
+    isTauri: true, platform: 'darwin', version: 'fixture', getSettings: async () => ({}),
+    getUiState: async () => JSON.parse(sessionStorage.getItem('ux-draft') || '{}'),
+    saveUiState: async state => sessionStorage.setItem('ux-draft', JSON.stringify(state)),
+    getMapState: async ({demo}) => ({version: 1, items: JSON.parse(sessionStorage.getItem('ux-map-' + demo) || '{}')}),
+    saveMapState: async ({demo, items}) => sessionStorage.setItem('ux-map-' + demo, JSON.stringify(items)),
+    setLocale: async () => {}, onBeforeClose: () => {}
+};
+document.addEventListener('click', event => {
+    if (!event.isTrusted || event.detail === 0) return;
+    const clicks = JSON.parse(sessionStorage.getItem('ux-clicks') || '[]');
+    clicks.push({x: event.clientX, y: event.clientY, target: event.target.closest('a,button')?.id});
+    sessionStorage.setItem('ux-clicks', JSON.stringify(clicks));
+}, true);"""
+# Include the visible portion of a partially clipped control. For nested actions
+# attribute a hit to its nearest control, not to a containing panel as well.
+VISIBLE_ACTIONS = """() => {
+    const selector = 'a[href],button,input:not([type=hidden]),select,textarea,summary,canvas[tabindex],[role=button],[role=tab],[role=link],[contenteditable=true]';
+    return Array.from(document.querySelectorAll(selector)).filter(el => {
+        if (el.matches(':disabled') || el.closest('[inert],[aria-disabled=true]') ||
+            !el.checkVisibility({checkOpacity:true, checkVisibilityCSS:true})) return false;
+        const rect = el.getBoundingClientRect();
+        const left = Math.max(0, rect.left), top = Math.max(0, rect.top);
+        const width = Math.min(innerWidth, rect.right) - left, height = Math.min(innerHeight, rect.bottom) - top;
+        if (width <= 0 || height <= 0) return false;
+        return [.5,.1,.9].some(x => [.5,.1,.9].some(y =>
+            document.elementFromPoint(left + x * width, top + y * height)?.closest(selector) === el));
+    }).map(el => el.id || el.getAttribute('aria-label') || el.getAttribute('title') ||
+                 el.innerText?.trim().slice(0, 70) || el.tagName);
+}"""
+
+
+@contextmanager
+def server(root):
+    with tempfile.TemporaryDirectory() as tmp:
+        token = secrets.token_hex(32)
+        env = dict(os.environ, PORT="0", CHAT_UI_DESKTOP="1", CHAT_UI_SESSION_TOKEN=token,
+                   CHAT_UI_DATA_DIR=tmp, CODEX_BIN=str(root / "test/fake-codex.mjs"))
+        process = subprocess.Popen(["node", "server.mjs"], cwd=root, env=env, text=True,
+                                   stdout=subprocess.PIPE)
+        try:
+            for line in process.stdout:
+                match = re.search(r"http://127\.0\.0\.1:\d+", line)
+                if match:
+                    yield match.group(), token
+                    return
+            raise RuntimeError(f"Server exited before startup (code {process.wait()})")
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+
+
+def click_target(page, selector):
+    target = page.locator(selector)
+    expect(target).to_be_visible()
+    rect = target.bounding_box()
+    center = [rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2]
+    assert target.evaluate("(el,[x,y]) => el.contains(document.elementFromPoint(x,y))", center), selector
+    page.mouse.click(*center)
+    return {"center": center, "size": [rect["width"], rect["height"]]}
+
+
+def tabs_to(page, selector, key):
+    # Native keyboard events also catch panel/document focus traps.
+    for presses in range(61):
+        if page.locator(selector).evaluate("el => el === document.activeElement"):
+            return presses
+        page.keyboard.press(key)
+    raise AssertionError(f"Could not reach {selector} with {key}")
+
+
+def snapshot(page, output, name):
+    # CSS backgrounds can still be decoding after the prompt has received focus.
+    page.evaluate(r"""async () => {
+        await document.fonts.ready;
+        const chat = document.querySelector('#chat-view');
+        if (chat?.checkVisibility()) {
+            const css = getComputedStyle(chat).backgroundImage;
+            for (const match of css.matchAll(/url\("([^"]+)"\)/g)) {
+                const image = new Image();
+                image.src = match[1];
+                await image.decode();
+            }
+        }
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }""")
+    page.screenshot(path=output / (name + ".png"))
+    return {"visible_actions": page.evaluate(VISIBLE_ACTIONS),
+            "focus": page.evaluate("document.activeElement.id"),
+            "page_scroll": page.evaluate("[window.scrollX,window.scrollY]")}
+
+
+def exercise(browser, root, output, width, height, locale):
+    output.mkdir(parents=True, exist_ok=True)
+    with server(root) as (origin, token), browser.new_context(
+        viewport={"width": width, "height": height}, locale=locale
+    ) as context:
+        context.add_cookies([{"name": "chat_ui_session", "value": token, "url": origin,
+                              "httpOnly": True, "sameSite": "Strict"}])
+        context.add_init_script(BRIDGE)
+        context.route("**/api/local/models", lambda route: route.fulfill(json={
+            "models": [{"name": MODEL, "label": "Qwen2.5 0.5B（内蔵）"}], "selectedModel": MODEL
+        }))
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(origin + "/?desktop=1", wait_until="domcontentloaded")
+        prompt = page.locator("#prompt")
+        expect(prompt).to_be_focused()
+        expect(page.locator("#local-chat-model")).to_have_value(MODEL)
+        result = {"viewport": [width, height], "locale": locale,
+                  "chat": snapshot(page, output, "chat")}
+        original_chat = page.locator("#mobile-chat").input_value()
+        # Type into the initially focused field, without adding a mouse click.
+        draft = "UX sample"
+        page.keyboard.type(draft)
+        open_target = click_target(page, "#chat-try-sample")
+        expect(page.locator("#village-population")).to_have_text(re.compile(r"^[1-9]\d+$"))
+        result["sample"] = snapshot(page, output, "sample")
+        back_target = click_target(page, "#village-preview-return")
+        expect(prompt).to_have_value(draft)
+        expect(prompt).to_be_focused()
+        assert original_chat and page.locator("#mobile-chat").input_value() == original_chat
+        expect(page.locator("#local-chat-model")).to_have_value(MODEL)
+        result["restored"] = snapshot(page, output, "restored")
+        clicks = page.evaluate("JSON.parse(sessionStorage.getItem('ux-clicks'))")
+        assert [click["target"] for click in clicks] == ["chat-try-sample", "village-preview-return"]
+        result.update(targets=[open_target, back_target], clicks=len(clicks),
+                      center_distance_px=round(math.dist(open_target["center"], back_target["center"]), 1))
+        assert all(result[s]["page_scroll"] == [0, 0] for s in ("chat", "sample", "restored"))
+
+        # Repeat using only the keyboard, starting at the restored draft.
+        to_sample = tabs_to(page, "#chat-try-sample", "Shift+Tab")
+        page.keyboard.press("Enter")
+        expect(page.locator("#village-population")).to_have_text(re.compile(r"^[1-9]\d+$"))
+        expect(page.locator("#village-title")).to_be_focused()
+        to_chat = tabs_to(page, "#village-preview-return", "Tab")
+        page.keyboard.press("Enter")
+        expect(prompt).to_be_focused()
+        expect(prompt).to_have_value(draft)
+        result["keyboard"] = {"shift_tabs_from_prompt_to_sample": to_sample,
+                              "tabs_from_village_title_to_return": to_chat}
+        assert not errors, errors
+        return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    results = []
+    with sync_playwright() as pw:
+        chromium = os.environ.get("CHROMIUM_PATH") or shutil.which("chromium")
+        with pw.chromium.launch(executable_path=chromium) as browser:
+            for width, height, locale in [(1024, 646, "ja-JP"), (1280, 800, "en-US")]:
+                results.append(exercise(browser, args.root.resolve(), args.output / locale,
+                                        width, height, locale))
+    output = json.dumps(results, ensure_ascii=False, indent=2) + "\n"
+    (args.output / "metrics.json").write_text(output, encoding="utf-8")
+    print(output)
+    if args.check:
+        for result in results:
+            # Keep a margin for system fonts and subpixel layout in Chrome CI.
+            assert len(result["chat"]["visible_actions"]) <= 13, result["chat"]
+            assert result["center_distance_px"] <= result["viewport"][1] * 0.43, result["targets"]
+            assert all(min(target["size"]) >= 44 for target in result["targets"]), result["targets"]
+            assert result["keyboard"]["shift_tabs_from_prompt_to_sample"] <= 2, result["keyboard"]
+            assert result["keyboard"]["tabs_from_village_title_to_return"] <= 1, result["keyboard"]

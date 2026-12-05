@@ -4,20 +4,21 @@ import {residentDemoReply} from './shared/resident-demo.js';
 
 const text = {
   ja: {
-    heading: 'サンプルの村', intro: '話したい村人と質問を選ぶと、用意された返事が届きます。',
+    heading: 'サンプルの村', intro: '返事はサンプル用です。地図からほかの村人にも話しかけられます。',
     scene: '話しかける村人を選ぶ', languages: '表示言語', you: 'あなた',
     ask: 'この質問をする', bye: 'ありがとう、またね！', restart: 'もう一度話す', next: '次の村人と話す',
     own: '自分の会話を始める（Mac版）', names: ['ルカ', 'エマ', 'シオン'],
   },
   en: {
-    heading: 'Sample village', intro: 'Choose a resident and a question to hear their scripted reply.',
+    heading: 'Sample village', intro: 'Replies are scripted. Choose another resident on the map to hear their story.',
     scene: 'Choose a resident to talk to', languages: 'Display language', you: 'You',
     ask: 'Ask this question', bye: 'Thanks, see you!', restart: 'Talk again', next: 'Meet the next resident',
     own: 'Start your own chat on Mac', names: ['Luca', 'Emma', 'Shion'],
   },
 };
 
-const locale = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ja';
+const params = new URLSearchParams(location.search);
+const locale = params.get('lang') === 'en' ? 'en' : 'ja';
 await setLocale(locale);
 const copy = text[locale];
 const el = id => document.getElementById(id);
@@ -60,7 +61,7 @@ function line(speaker, message) {
 function pick(index) {
   selected = index;
   render();
-  el('actions').querySelector('button')?.focus({preventScroll: true});
+  el('actions').querySelector('button').focus();
 }
 
 const pins = residents.map(({name, topic}, index) => {
@@ -77,6 +78,9 @@ const pins = residents.map(({name, topic}, index) => {
 
 function render(moveFocus = false) {
   const current = residents[selected];
+  for (const link of el('languages').querySelectorAll('[lang]')) {
+    link.href = `?lang=${link.lang}${selected === 0 && current.step === 1 ? '&ask=hike' : ''}`;
+  }
   pins.forEach((pin, index) => pin.setAttribute('aria-pressed', String(index === selected)));
   el('speaker-portrait').dataset.resident = selected;
   el('speaker').textContent = current.name;
@@ -102,5 +106,8 @@ function render(moveFocus = false) {
   if (moveFocus) actions.querySelector('button').focus({preventScroll: true});
 }
 
+const askedFromLanding = params.get('ask') === 'hike';
+if (askedFromLanding) residents[0].step = 1;
 render();
 el('village').hidden = false;
+if (askedFromLanding) el('conversation').focus({preventScroll: true});
