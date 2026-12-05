@@ -33,12 +33,16 @@ final class FirstLaunchTests: XCTestCase {
     // Read only the focused control's role and the range length. Direct AX access is
     // optional on hosted runners, while the actual typing and deletion are always tested.
     @MainActor
-    private func focusedSelection(in app: XCUIApplication) -> (role: String, range: CFRange?) {
+    private func focusedSelection(in appBundle: URL) -> (role: String, range: CFRange?) {
         func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
             var value: CFTypeRef?
             return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
         }
-        let application = AXUIElementCreateApplication(app.processID)
+        guard let bundleID = Bundle(url: appBundle)?.bundleIdentifier,
+              let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first(where: { $0.isActive }) else {
+            return ("unavailable", nil)
+        }
+        let application = AXUIElementCreateApplication(running.processIdentifier)
         guard let raw = attribute(application, kAXFocusedUIElementAttribute),
               CFGetTypeID(raw) == AXUIElementGetTypeID() else { return ("unavailable", nil) }
         let focus = raw as! AXUIElement
@@ -425,7 +429,7 @@ final class FirstLaunchTests: XCTestCase {
         guard require(edited.count == draft.count + 1 && edited.replacingOccurrences(of: "!", with: "") == draft,
                       "editRestoredDraft", "Typing replaced some of the restored draft.") else { return }
         app.typeKey("a", modifierFlags: .command)
-        let selection = focusedSelection(in: app)
+        let selection = focusedSelection(in: bundle)
         if hostedDiagnostics {
             print("DRAFT_SELECT focusedRole=\(selection.role) start=\(selection.range?.location ?? -1) length=\(selection.range?.length ?? -1) expected=\(edited.utf16.count)")
         }
