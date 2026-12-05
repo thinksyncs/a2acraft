@@ -369,10 +369,21 @@ for(const [source,destination] of [['chat','chat'],['village','village'],['https
   test('the sample returns to a fixed personal view for origin '+source,t=>{
     const f=fixture(t,{demo:true,search:'?demo=1&village=sample&returnTo='+encodeURIComponent(source),extraChats:villageDemoChats()});
     assert.equal(f.element('village-preview-return').href,'/?view='+destination);
+    assert.equal(f.element('village-preview-return').onclick,undefined);
     assert.equal(f.element('village-try-sample'),null);
     assert.ok(Number(f.root.dataset.population)>0);
   });
 }
+
+test('the desktop sample return replaces its entry on ordinary activation',t=>{
+  const f=fixture(t,{demo:true,search:'?demo=1&village=sample&returnTo=chat',meetingOptions:{replaceSampleHistory:true}});
+  const back=f.element('village-preview-return'),events=[];
+  location.replace=url=>events.push(url);
+  back.dispatch('click',{button:0,metaKey:true,preventDefault:assert.fail});
+  assert.deepEqual(events,[]);
+  back.dispatch('click',{button:0,preventDefault:()=>events.push('prevented')});
+  assert.deepEqual(events,['prevented','/?view=chat']);
+});
 test("A distant resident walk follows the party, survives overview, resumes following and arrives",t=>{
   const f=fixture(t,{extraChats:[distantChat],saved:{hero:{point:{x:-2635,y:2224}}}});const start=f.hero();f.talk(distantChat.id);
   assert.equal(f.root.dataset.encounterStatus,'approaching');assert.equal(f.root.dataset.cameraFollowing,'true');

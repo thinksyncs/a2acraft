@@ -371,6 +371,11 @@ final class FirstLaunchTests: XCTestCase {
                         "Conversation history for ", "Conversation history for ", "の会話履歴", "の会話履歴")
         )
         XCTAssertEqual(transcripts.count, 1, "The fresh chat should display one conversation history.")
+        // Some WebKit versions expose the placeholder as the AX value of an empty textarea.
+        let initialValue = (composer.value as? String) ?? ""
+        guard require(initialValue.isEmpty || initialValue == composer.placeholderValue,
+                      "emptyStarter", "The initial personal chat already contained a draft.") else { return }
+        let emptyComposer = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES AND (value == nil OR value == '' OR value == %@)", initialValue)
         let draft = "Local draft"
         composer.click()
         composer.typeText(draft)
@@ -388,6 +393,12 @@ final class FirstLaunchTests: XCTestCase {
         let draftRestored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
         guard require(XCTWaiter.wait(for: [draftRestored], timeout: 60) == .completed,
                       "returnToChat", "Returning from the sample did not restore the personal draft.") else { return }
+        composer.click()
+        composer.typeKey("a", modifierFlags: .command)
+        composer.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+        let cleared = XCTNSPredicateExpectation(predicate: emptyComposer, object: composer)
+        guard require(XCTWaiter.wait(for: [cleared], timeout: 10) == .completed,
+                      "clearDraft", "Deleting the restored draft did not leave an empty editable chat on screen.") else { return }
 
         let mapLabels = ["workspace-map-tab", "Town map", "街マップ"]
         let mapControls = app.descendants(matching: .any).matching(matchesFixtureLabels(mapLabels))
@@ -423,9 +434,9 @@ final class FirstLaunchTests: XCTestCase {
         guard require(chat.waitForExistence(timeout: 10) && chat.isHittable,
                       "villageChatAction", "The personal village did not expose the chat navigation button.") else { return }
         chat.click()
-        let finalDraft = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
-        _ = require(XCTWaiter.wait(for: [finalDraft], timeout: 15) == .completed,
-                    "personalDraft", "The personal draft changed after the village sample round trip.")
+        let stillEmpty = XCTNSPredicateExpectation(predicate: emptyComposer, object: composer)
+        _ = require(XCTWaiter.wait(for: [stillEmpty], timeout: 15) == .completed,
+                    "personalDraft", "The deleted draft reappeared after the village sample round trip.")
     }
 
     @MainActor

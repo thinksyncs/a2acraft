@@ -229,7 +229,7 @@ const village=initVillage({api,demo,encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
 },initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenTwin:()=>residentTwin.open(),onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
-  onOpenSample:()=>openVillageSample('village'),
+  onOpenSample:()=>openVillageSample('village'),replaceSampleHistory:Boolean(desktop),
   teamMessaging:{
     read:id=>({draft:drafts[id]||'',...teamSendStatus(id)}),
     refreshQuota:refreshUsage,
@@ -1289,7 +1289,9 @@ async function openVillageSample(from) {
     catch(error){toast(error.message);return;}
     finally { mapStorage.resume(); }
   }
-  location.assign('/?demo=1&village=sample&returnTo='+(from==='chat'?'chat':'village'));
+  const destination='/?demo=1&village=sample&returnTo='+(from==='chat'?'chat':'village');
+  if(desktop)location.replace(destination);
+  else location.assign(destination);
 }
 function openOfflineWorkspace() {
   if (booting || connectionBusy) return;

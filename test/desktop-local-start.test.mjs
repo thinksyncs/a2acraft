@@ -144,22 +144,24 @@ test('reconnecting during an explicit cloud choice keeps that choice and its can
   assert.equal(launch.context.connectionRequested,false);
 });
 
-test('opening a sample waits for personal drafts and map writes before leaving', async () => {
-  for(const from of ['chat','village']){
-    const events=[];
-    let saved;
-    const context=vm.createContext({
-      demo:false,village:{saveView:()=>events.push('saveCamera')},
-      desktopDrafts:{flush:()=>new Promise(resolve=>{saved=resolve;})},mapStorage:{flush(){events.push('map');},resume(){events.push('resume');}},
-      location:{assign:url=>events.push(url)},toast:assert.fail,
-    });
-    vm.runInContext(section('async function openVillageSample(', 'function openOfflineWorkspace()'),context);
-    const leaving=context.openVillageSample(from);
-    assert.deepEqual(events,from==='chat'?['map']:['saveCamera','map']);
-    saved();await leaving;
-    assert.deepEqual(events.slice(-2),['resume','/?demo=1&village=sample&returnTo='+from]);
-  }
-});
+for(const desktop of [false,true]){
+  test('opening a sample saves personal changes and '+(desktop?'replaces desktop history':'preserves browser Back'), async () => {
+    for(const from of ['chat','village']){
+      const events=[];
+      let saved;
+      const context=vm.createContext({
+        demo:false,desktop,village:{saveView:()=>events.push('saveCamera')},
+        desktopDrafts:{flush:()=>new Promise(resolve=>{saved=resolve;})},mapStorage:{flush(){events.push('map');},resume(){events.push('resume');}},
+        location:{assign:url=>events.push(['assign',url]),replace:url=>events.push(['replace',url])},toast:assert.fail,
+      });
+      vm.runInContext(section('async function openVillageSample(', 'function openOfflineWorkspace()'),context);
+      const leaving=context.openVillageSample(from);
+      assert.deepEqual(events,from==='chat'?['map']:['saveCamera','map']);
+      saved();await leaving;
+      assert.deepEqual(events.slice(-2),['resume',[desktop?'replace':'assign','/?demo=1&village=sample&returnTo='+from]]);
+    }
+  });
+}
 
 test('a village sample uses only its fixtures while the media demo restores demo attachments', async () => {
   for(const villageSample of [true,false]){
