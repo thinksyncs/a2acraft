@@ -23,12 +23,15 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-context>summary{cursor:pointer;font-size:13px;font-weight:600;color:#f7e6ba}
 .village-context>p{margin:7px 0;color:#becdbb;font-size:11px;line-height:1.5}
 .village-context-list{display:grid;gap:7px}
+.village-context-stop{display:grid;min-width:0}
+.history-village .village-context-road{justify-self:start;padding:5px 8px;text-align:left;white-space:normal;overflow-wrap:anywhere;color:#f7e6ba;background:transparent;border:0;box-shadow:none;text-decoration:underline;text-underline-offset:3px;font:inherit}
+@media(pointer:coarse){.history-village .village-context-road{min-height:44px}}
 .history-village .village-context-row{display:flex;flex-direction:column;gap:3px;min-width:0;text-align:left;padding:8px;background:#284338;border:1px solid #809a7955;border-radius:6px;box-shadow:none;white-space:normal}
 .village-context-row strong{font-size:13px;line-height:1.4;color:#fff0c9;overflow-wrap:anywhere}
 .village-context-row small{font-size:11px;color:#c3d5bd}
 .village-context-row>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;line-height:1.55;color:#e0e7d9}
 .history-village:has(.village-context[open]:not([hidden])) .village-wayfinding{visibility:hidden}
-@media(max-height:620px),(max-width:600px){.village-context{width:min(250px,calc(100% - 24px))}.village-context-row:nth-child(n+2){display:none}.village-context>p{display:none}}
+@media(max-height:620px),(max-width:600px){.village-context{width:min(250px,calc(100% - 24px))}.village-context-stop:nth-child(n+2){display:none}.village-context>p{display:none}}
 .village-header-actions{display:flex;gap:5px;pointer-events:auto}
 .history-village .village-header-actions button{display:grid;place-items:center;width:44px;height:44px;padding:0}
 .village-statistics{display:flex;gap:15px;color:#d8dfc4;pointer-events:none}
@@ -57,8 +60,8 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-empty p{margin:4px 0 10px;font:14px/1.55 var(--font-ui);color:#594b33}
 .village-invitation-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .history-village .village-invitation-actions button{min-height:44px;padding:6px 14px;border-radius:5px;font-size:14px}
-.history-village #village-import{background:#344b40;border-color:#344b40;color:#fff6df}
-.history-village #village-explore{background:transparent;border-color:#a78a57;color:#413620}
+.history-village .village-invitation-actions .primary{background:#344b40;border-color:#344b40;color:#fff6df}
+.history-village .village-invitation-actions button:not(.primary){background:transparent;border-color:#a78a57;color:#413620}
 @media(max-height:500px){.village-empty{bottom:66px;padding:8px 12px}.village-empty p{margin:2px 0 4px}}
 .village-map-controls{position:absolute;z-index:5;inset:auto 12px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 .village-camera-controls,.village-district-controls{display:flex;align-items:center;gap:4px;pointer-events:auto;padding:4px;border-radius:9px;background:#122921d9;backdrop-filter:blur(6px)}
@@ -346,7 +349,6 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 .village-directory .village-rail label {display:flex;gap:8px;align-items:center;margin:8px 0;cursor:pointer;font-size:14px}
 .village-rail input {width:auto;flex:none}
 .village-rail a {color:#ffe6a6}
-.history-village #village-open-timetable {min-height:30px;width:auto;margin-top:6px;padding:3px 8px;font-size:12px}
 .village-resident-copy .village-rail-label {color:#f2d78e}
 
 .history-village #village-resident-twin{width:auto;padding-inline:12px;color:#f4dda7;font-weight:700}

@@ -6,10 +6,11 @@ import {projectModel} from './world-model-descriptors.js';
 import {mapStorage} from './map-storage.js';
 import {mapWheelCamera,createMapInputFrame} from './map-camera-input.js';
 import {buildConversationAffinity} from './conversation-affinity.js';
+import {conversationTransit} from './conversation-transit.js';
 import {buildVillageSemanticLayout} from './village-semantic-layout.js';
 import {buildResidentPatrols,residentPatrolPosition} from './village-resident-motion.js';
 import {createVillageRail,drawRailMarkers,railActivityLabel,railResidentPose} from './village-rail.js';
-import {createVillageContext} from './village-context.js';
+import {createVillageContext,conversationRoadSigns,drawConversationRoadSigns} from './village-context.js';
 import {invitationsForVillage} from './village-initiative.js';
 import {createAmbientNotice} from './village-ambient.js';
 import {createVillageEncounters} from './village-encounters.js';
@@ -41,7 +42,7 @@ const shortLabels={get planned(){return worldText('構想');},get building(){ret
 const iconPaths={find:'M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',history:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',quests:'M5 21V3m0 1h14l-3 5 3 5H5',shop:'m4 4 16 16M7 3 3 7m14 10 4 4M5 19l14-14m-4-2 6 6',tavern:'M4 9h13v11H4zm13 2h3v6h-3M6 3v3m5-3v3m5-3v3',castle:'M3 21V5h4v4h3V3h4v6h3V5h4v16H3m7 0v-6h4v6',board:'M3 4h18v13H3zm4 13v4m10-4v4M7 8h10M7 12h7'};
 function iconButton(node,key,label){setWorldLabel(node,label,'title');setWorldLabel(node,label,'aria-label');node.replaceChildren();const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',iconPaths[key]);icon.append(path);node.append(icon);return node;}
 
-export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat,onOpenHistory,onOpenTwin,onNavigate,onOpenBoard,onOpenQuest,teamMessaging,initiative,encounterActions}){
+export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat,onOpenHistory,onOpenTwin,onOpenSample,replaceSampleHistory=false,onNavigate,onOpenBoard,onOpenQuest,teamMessaging,initiative,encounterActions}){
  const root=document.querySelector('#history-village');if(!root)return {render(){},setVisible(){},focus(){},openSquadRecord(){},getEncounter(){return null;},endEncounter(){},setControlledSquad(){return false;},getControlledSquadId(){return 'protagonist';},getControlledParty(){return null;}};
  root.classList.add('history-village');root.setAttribute('aria-labelledby','village-title');
  let visible=false,disposed=false,projection=projectVillage([],[]),signature='',district=0,selected=null,busy=false;
@@ -61,7 +62,19 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const population=stat('village-population',worldBinding('人')),projectCount=stat('village-project-count',worldBinding('棟')),finished=stat('village-completed-count',worldBinding('完成'));
  headingCopy.append(statistics);
  const previewNote=make('p',undefined,'village-preview-note');previewNote.id='village-preview-note';previewNote.hidden=!demo;
- if(demo){const sample=new URLSearchParams(location.search).get('village')==='sample';previewNote.append(make('span',worldBinding(sample?'サンプル':'自分の村')));if(!sample){const link=make('a',worldBinding('サンプルの村へ →'));link.href='/?demo=1&village=sample';previewNote.append(link);}const back=make('a',worldBinding('自分の村に戻る'));back.id='village-preview-return';back.href='/';previewNote.append(back);}
+ if(demo){
+  const params=new URLSearchParams(location.search),sample=params.get('village')==='sample';
+  previewNote.append(make('span',worldBinding(sample?'サンプル':'自分の村')));
+  if(!sample){const link=make('a',worldBinding('サンプルの村へ →'));link.href='/?demo=1&village=sample';previewNote.append(link);}
+  const fromChat=sample&&params.get('returnTo')==='chat';
+  const back=make('a',worldBinding(fromChat?'自分の会話に戻る':'自分の村に戻る'));
+  back.id='village-preview-return';back.href=fromChat?'/?view=chat':'/?view=village';
+  if(sample&&replaceSampleHistory)back.onclick=event=>{
+   if(event.defaultPrevented||event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+   event.preventDefault();location.replace(back.href);
+  };
+  previewNote.append(back);
+ }
  const mapSection=make('section',undefined,'village-map-section');setWorldLabel(mapSection,'村の風景','aria-label');
  const frame=make('div',undefined,'village-map-frame'),canvas=make('canvas');canvas.id='village-canvas';canvas.tabIndex=0;canvas.setAttribute('role','img');setWorldLabel(canvas,'冒険者の村。村人に話しかけ、建物やパーティを確認できます。Enterで名簿、矢印キーで見回す、WASDキーで仲間と歩きます。','aria-label');canvas.setAttribute('aria-describedby','village-map-help');
  const sites=make('div',undefined,'village-sites');setWorldLabel(sites,'この地区の建物','aria-label');
@@ -76,7 +89,8 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const empty=make('aside',undefined,'village-empty');empty.id='village-empty';
  empty.append(make('strong',worldBinding('最初の村人を迎える')),make('p',worldBinding('会話をひとつ選ぶと、その仲間が島に住み始めます。')));
  const invitationActions=make('div',undefined,'village-invitation-actions');
- invitationActions.append(button('village-import',worldBinding('会話を選ぶ'),()=>onOpenHistory?.(),'primary'),
+ if(!demo)invitationActions.append(button('village-try-sample',worldBinding('サンプルの村へ →'),()=>onOpenSample?.(),'primary'));
+ invitationActions.append(button('village-import',worldBinding('会話を選ぶ'),()=>onOpenHistory?.(),demo?'primary':'outline'),
   button('village-explore',worldBinding('島を歩く'),()=>{invitationDismissed=true;updateEmptyNotice();canvas.focus({preventScroll:true});}));
  empty.append(invitationActions);
  const places=make('div',undefined,'village-places');setWorldLabel(places,'道の先にある施設','aria-label');
@@ -111,7 +125,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const searchLabel=make('label',worldBinding('名前や会話のタイトルで探す'));searchLabel.htmlFor='village-search';
  const search=make('input');search.id='village-search';search.type='search';setWorldLabel(search,'探したい会話の言葉','placeholder');
  let railEnabled=false;
- const rail=createVillageRail({api,demo,chats:railChats,
+ const rail=createVillageRail({api,demo,
   saveEnabled:value=>{railEnabled=value;saveView();},
   onChange:()=>{renderDirectory();updateRailLabel(detailRail,selected);updateRailLabel(speechRail,speechId);draw();}});
  directory.append(rail.element);
@@ -168,10 +182,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const wayfinding=make('nav',undefined,'village-wayfinding');setWorldLabel(wayfinding,'道の先へ','aria-label');
  for(const place of VILLAGE_PLACES){const guide=button('village-travel-'+place.id,place.shortName,()=>travelTo(place.id),'village-waypoint');guide.dataset.destination=place.id;setWorldLabel(guide,place.shortLabel);guide.setAttribute('aria-label',worldText("{name}へ向かう",{name:place.name}));wayfinding.append(guide);}
  const journey=make('p',undefined,'village-journey');journey.id='village-journey';journey.setAttribute('role','status');journey.hidden=true;
- const neighborhoodContext=createVillageContext({onTalk:id=>openSpeech(id)});
- const railShortcut=button('village-open-timetable',worldBinding('市内電車の時刻表'),()=>{
-  closeQuestPeek(false);questDrawer.hidden=true;directory.open=true;rail.element.open=true;rail.summary.focus();
- });neighborhoodContext.element.append(railShortcut);
+ const neighborhoodContext=createVillageContext({onTalk:id=>openSpeech(id),getTransit:chat=>chatCache.get(chat?.id)?.transit});
  root.replaceChildren(mapSection,heading,previewNote,services,wayfinding,journey,directory,questDrawer,questPeek,neighborhoodContext.element,note);
 
  const detail=make('dialog',undefined,'village-detail');detail.id='village-detail';detail.setAttribute('aria-labelledby','village-detail-title');
@@ -231,6 +242,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const layoutKey=demo?'chat-ui-demo-village-layout':'chat-ui-village-layout';
  let assignments=new Map(),projectSlots=[],shownResidents=[],positions=[],frameId=0,lastFrame=0,lastPaint=0,elapsed=0,lastProjection=0,projectionTimer=0,overlaySignature='';
  let semanticLayout=null,semanticSignature='',residentCameraCell='',contextKey='';
+ let roadSigns=[];
  let residentPatrols=new Map(),patrolLayout=null;
  let activities={protagonist:null,squads:[],allSquads:[],stats:{}},activitySignature='',activityReferences=[],squadScenes=[],heroScene=null,selectedSquadId=null,peekSignature='';
  let invitations=new Map(),reviewedIdea=null,pendingIdea=null,ideaFeedback='';
@@ -338,7 +350,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
    // Bulk state snapshots can replace objects without changing their contents.
    // Compare strings cheaply, and only run transcript analysis for changed chats.
    const sameMessages=entry&&entry.key===key&&(entry.chat===chat||(entry.chat.messages||[]).length===messages.length&&messages.every((message,index)=>{const before=entry.chat.messages[index];return before?.id===message?.id&&before?.role===message?.role&&before?.text===message?.text&&before?.createdAt===message?.createdAt;}));
-   if(!sameMessages){entry={key,chat,value:projectVillage([chat],override?[override]:[])};chatCache.set(chat.id,entry);changed=true;}else entry.chat=chat;
+   if(!sameMessages){entry={key,chat,value:projectVillage([chat],override?[override]:[]),transit:conversationTransit(chat)};chatCache.set(chat.id,entry);changed=true;}else entry.chat=chat;
    const value=entry.value;if(value.residents.length)seen.add(chat.id);result.residents.push(...value.residents);result.projects.push(...value.projects);result.stats.working+=value.stats.working;
    for(const item of VILLAGE_STAGES)result.stats.stages[item.id]+=value.stats.stages[item.id];
   }
@@ -353,7 +365,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   if(recheckActivities||cached.changed||references.some((value,index)=>value!==activityReferences[index])||!activitySignature){activityReferences=references;const next=projectVillageActivities(state,chats);invitations=initiative?invitationsForVillage(state,next.allSquads,dismissedIdeas):new Map();const key=JSON.stringify([next,[...invitations.values()]]);if(key!==activitySignature){activities=next;activitySignature=key;activityChanged=true;}}
   if(activityChanged&&controlledSquadId!==homeSquadId&&!villageControlTarget(activities,controlledSquadId))switchParty(homeSquadId);
   if(activityChanged)for(const id of parkedPoses.keys())if(id!==homeSquadId&&!villageControlTarget(activities,id))parkedPoses.delete(id);
-  if(!cached.changed&&!activityChanged&&signature){syncAnimation();return;}signature='ready';projection=cached.value;rail.update();
+  if(!cached.changed&&!activityChanged&&signature){syncAnimation();return;}signature='ready';projection=cached.value;
   // A streaming delta never moves somebody's home underneath the player.
   // Recompute after settled content changes and preserve the current camera.
   if(!semanticLayout||!chats.some(chat=>['starting','running','stopping'].includes(chat.status))){
@@ -364,6 +376,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
      terrain:base,obstacles:sceneBuildingObstacles(base),biomes:villageBiomes()});semanticSignature=key;
    }
   }
+  roadSigns=conversationRoadSigns(semanticLayout.roads,id=>chatCache.get(id)?.transit);
   const previousAssignments=JSON.stringify([...assignments]);
   const ids=new Set(projection.projects.map(item=>item.conversationId));for(const id of assignments.keys())if(!ids.has(id))assignments.delete(id);
   const used=new Set(assignments.values());for(const project of [...projection.projects].sort((a,b)=>a.seed-b.seed||a.conversationId.localeCompare(b.conversationId))){if(assignments.has(project.conversationId))continue;let index=0;while(used.has(index))index++;assignments.set(project.conversationId,index);used.add(index);}
@@ -379,6 +392,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  }
  function districtCount(){return Math.max(1,semanticLayout?.neighborhoods.length||1);}
  function syncDistrict(){
+  rail.setContext(railContext());
   projectSlots=(semanticLayout?.projects||[]).map(item=>({...item,...projection.projects.find(p=>p.conversationId===item.conversationId),x:item.x,y:item.y}));
   if(semanticLayout&&patrolLayout!==semanticLayout){
    const terrain=village3DScene({projects:projectSlots,population:projection.residents.length});
@@ -602,11 +616,18 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   more.hidden=matches.length<=listLimit;more.textContent=worldText("さらに{count}人を見る", {count:Math.min(LIST_PAGE,Math.max(0,matches.length-listLimit))});
   if(focused)residentList.querySelectorAll('[data-village-resident]').forEach(item=>{if(item.dataset.villageResident===focused)item.focus({preventScroll:true});});
  }
- function railChats(){
+ function railContext(){
   const unavailable=new Set([...(activities.protagonist?.members||[]),...visibleSquads().flatMap(squad=>squad.members),
    ...activities.allSquads.filter(squad=>['working','gathering'].includes(squad.motion)).flatMap(squad=>squad.members)].map(member=>member.conversationId));
-  const available=new Set(projection.residents.filter(person=>person.activity!=='working'&&!unavailable.has(person.conversationId)).map(person=>person.conversationId));
-  return (getChats()||[]).filter(chat=>available.has(chat.id));
+  const availableChats=[];
+  let hasToyama=false;
+  for(const resident of projection.residents){
+   const entry=chatCache.get(resident.conversationId);
+   if(!entry?.transit?.toyamaTimetable)continue;
+   hasToyama=true;
+   if(resident.activity!=='working'&&!unavailable.has(resident.conversationId))availableChats.push(entry.chat);
+  }
+  return {hasToyama,availableChats};
  }
  function updateRailLabel(node,id){
   const activity=rail.get(id);node.hidden=!activity;
@@ -762,7 +783,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   updateEmptyNotice();
   root.dataset.cameraX=camera.x.toFixed(1);root.dataset.cameraY=camera.y.toFixed(1);root.dataset.zoom=zoom.toFixed(2);
   const nextContextKey=[Math.floor(camera.x/160),Math.floor(camera.y/160),encounter?.status||'',signature].join(':');
-  if(contextKey!==nextContextKey){contextKey=nextContextKey;neighborhoodContext.update({residents:projection.residents,homes:semanticLayout?.homes,point:camera,chats:getChats(),hidden:Boolean(encounter),revision:signature});}
+  if(contextKey!==nextContextKey){contextKey=nextContextKey;neighborhoodContext.update({residents:projection.residents,homes:semanticLayout?.homes,roads:semanticLayout?.roads,point:camera,chats:getChats(),hidden:Boolean(encounter),revision:signature});}
   transform={scale,x:width/2-camera.x*scale,y:height/2-camera.y*scale};
   context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';context.fillStyle=island.seaColor;context.fillRect(0,0,width,height);context.save();context.translate(transform.x,transform.y);context.scale(scale,scale);
   const viewport={left:-transform.x/scale,right:(width-transform.x)/scale,top:-transform.y/scale,bottom:(height-transform.y)/scale,zoom:scale};
@@ -787,6 +808,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   if(encounter?.status==='talking')latestScene=villageEncounterSightline(latestScene,encounter.conversationId);
   if(encounter&&actors.person){root.dataset.encounterPersonHeading=String(actors.person.heading);root.dataset.encounterLeaderHeading=String(latestScene.leader.heading);root.dataset.encounterPose=JSON.stringify({person:{id:'resident:'+encounter.conversationId,x:actors.person.x,y:actors.person.y,heading:actors.person.heading},leader:latestScene.leader});root.dataset.encounterCamera=JSON.stringify(world3D?.getCameraState()||null);}
   if(insetVisible&&world3D)world3D.update(latestScene);drawVillageWorld(context,{time:elapsed,residents:positions,projects:projectSlots,population:projection.residents.length,selectedId:speechId||selected,squads:squadScenes,protagonist:heroScene,selectedSquadId,motion:canAnimate(),terrainVisible:!distant,delegates,roads:latestScene.roads,clearings:semanticLayout?.clearings||[]});
+  drawConversationRoadSigns(context,roadSigns,scale,viewport);
   drawRailMarkers(context,positions,scale);
   if(heroGoal&&Math.hypot(heroGoal.x-heroPoint.x,heroGoal.y-heroPoint.y)>3){context.strokeStyle='#ffe8a0';context.lineWidth=2;context.beginPath();context.ellipse(heroGoal.x,heroGoal.y,10,5,0,0,Math.PI*2);context.stroke();}context.restore();drawIslandCoast(context,island);context.restore();
   const nextOverlay=[scale,transform.x,transform.y].join(':');if(overlaySignature!==nextOverlay){overlaySignature=nextOverlay;for(const [index,control]of Array.from(sites.children).entries()){const bounds=mapBuildingBounds(projectModel(projectSlots[index])),w=Math.max(48,(bounds.right-bounds.left)*scale),h=Math.max(52,(bounds.bottom-bounds.top)*scale);control.style.left=transform.x+(bounds.left+bounds.right)/2*scale-w/2+'px';control.style.top=transform.y+(bounds.top+bounds.bottom)/2*scale-h/2+'px';control.style.width=w+'px';control.style.height=h+'px';}}
@@ -864,7 +886,12 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const modalObserver=new MutationObserver(syncAnimation);modalObserver.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','inert']});
  const navigationMenu=document.querySelector('#workspace-menu');
  if(navigationMenu)modalObserver.observe(navigationMenu,{attributes:true,attributeFilter:['hidden']});
- const motionChanged=()=>{rail.setActive(visible&&!document.hidden);meetings?.setActive(visible&&!document.hidden);world3D?.setVisible(visible&&insetVisible&&!document.hidden);if(visible&&!document.hidden&&reducedMotion()&&!locallyPaused)travel?.engine.advance(Infinity);syncAnimation();};media.addEventListener('change',motionChanged);addEventListener('chat-ui-motion',motionChanged);document.addEventListener('visibilitychange',motionChanged);
+ function syncVisibleActivities(){
+  const active=visible&&!document.hidden;
+  if(active)updateProjection();
+  rail.setActive(active);meetings?.setActive(active);world3D?.setVisible(active&&insetVisible);
+ }
+ const motionChanged=()=>{syncVisibleActivities();if(visible&&!document.hidden&&reducedMotion()&&!locallyPaused)travel?.engine.advance(Infinity);syncAnimation();};media.addEventListener('change',motionChanged);addEventListener('chat-ui-motion',motionChanged);document.addEventListener('visibilitychange',motionChanged);
  function render(){
   if(!visible||disposed)return;
   meetings?.render();
@@ -874,7 +901,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   if(performance.now()-lastProjection>220){clearTimeout(projectionTimer);projectionTimer=0;updateProjection();}
   else if(!projectionTimer)projectionTimer=setTimeout(()=>{projectionTimer=0;if(visible)updateProjection();},230);
  }
- function setVisible(value,{preserveEncounter=false}={}){const next=Boolean(value);root.hidden=!next;if(next===visible){if(next)render();else if(!preserveEncounter)endEncounter({redraw:false});return;}visible=next;rail.setActive(visible&&!document.hidden);meetings?.setActive(visible&&!document.hidden);world3D?.setVisible(visible&&insetVisible&&!document.hidden);if(!visible){saveView();cancelTravel();clearTimeout(projectionTimer);projectionTimer=0;if(detail.open)detail.close();closeSpeech(false,{preserveEncounter});syncAnimation();return;}updateProjection();if(!insetInitialized)setInsetVisible(insetVisible);resize();syncAnimation();}
+ function setVisible(value,{preserveEncounter=false}={}){const next=Boolean(value);root.hidden=!next;if(next===visible){if(next)render();else if(!preserveEncounter)endEncounter({redraw:false});return;}visible=next;syncVisibleActivities();if(!visible){saveView();cancelTravel();clearTimeout(projectionTimer);projectionTimer=0;if(detail.open)detail.close();closeSpeech(false,{preserveEncounter});syncAnimation();return;}if(!insetInitialized)setInsetVisible(insetVisible);resize();syncAnimation();}
  function focus(){title.focus({preventScroll:true});root.scrollIntoView({block:'start'});}
  // Optional sample itinerary. Each leg uses the same travel controller and
  // encounter as selecting ground or a resident on the map.

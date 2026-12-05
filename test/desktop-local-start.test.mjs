@@ -16,10 +16,11 @@ function startup(options = {}) {
   const loading = new Set();
   const screen = {setAttribute: name => loading.add(name), removeAttribute: name => loading.delete(name)};
   const context = vm.createContext({
-    desktop:{isTauri:true}, demo:false, booting:true, connectionBusy:false, offlineBrowsing:false,
+    desktop:{isTauri:true}, demo:false, booting:true, connectionBusy:false, connectionRequested:false, offlineBrowsing:false,
     serverUnavailable:false, state:{executionMode:'local'}, chats:[], selected:null, drafts:{},
-    connectionError:'', historyLoadError:'', history:{render() {}}, updateState() {},
-    document:{getElementById:() => screen},
+    connectionError:'', historyLoadError:'', history:{render() {}}, updateState() {}, chatText:text=>text,
+    eventStream:null, EventSource:class extends EventTarget {},
+    document:{getElementById:() => screen}, location:{search:''}, URLSearchParams,
     $: id => id === '#connect-screen' ? screen : {focus() {}},
     switchView(view, focus) { views.push(view); focus?.(); },
     townSection(section) { views.push(section); }, village:{focus() {}},
@@ -29,10 +30,14 @@ function startup(options = {}) {
   let finish, fail;
   context.boot = () => new Promise((resolve, reject) => { finish = resolve; fail = reject; });
   vm.runInContext(section('const nativeLocalStart =', '// The map and draft snapshots') +
+    section('function backendError()', 'function updateConnectionScreen()') +
     section('function openOfflineWorkspace()', 'async function switchToLocal()') +
-    section('async function startApp()', 'void startApp();'), context);
+    section('function subscribeEvents()', 'onLocaleChange(() =>') +
+    section('let pendingLocalStart =', 'void startApp();'), context);
   const ready = context.startApp();
-  return {context, views, loading, ready, finish, fail};
+  context.subscribeEvents();
+  const receive=state=>context.eventStream.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(state)}));
+  return {context, views, loading, ready, finish, fail, receive};
 }
 
 test('fresh native startup opens the hydrated initial local chat without sign-in', async () => {
@@ -77,4 +82,137 @@ test('active native authentication, backend errors and other launch modes retain
   assert.equal(failure.context.connectionError, 'Could not load the local state');
   assert.equal(failure.loading.size, 0);
   assert.deepEqual(failure.views, []);
+});
+
+test('returning from a sample reopens the originating personal view after hydration', async () => {
+  for(const [destination, expected] of [['chat',['chat','saved']],['village',['town','town']]]){
+    const launch=startup({location:{search:'?view='+destination},selected:'saved',chats:[{id:'saved'}],drafts:{saved:'unfinished'}});
+    assert.deepEqual(launch.views,[]);
+    launch.finish();await launch.ready;
+    assert.deepEqual(launch.views,expected);
+    assert.equal(launch.context.drafts.saved,'unfinished');
+    assert.equal(launch.context.offlineBrowsing,true);
+  }
+  const unknown=startup({desktop:null,location:{search:'?view=https://example.org/'}});
+  unknown.finish();await unknown.ready;assert.deepEqual(unknown.views,[]);
+});
+
+test('only the explicit personal chat return requests native editor focus',()=>{
+  for(const [search,view,requests] of [['','chat',0],['?view=chat','chat',1],['?view=village','village',0]]){
+    let calls=0;
+    const context=vm.createContext({
+      state:{executionMode:'local'},serverUnavailable:false,offlineBrowsing:false,
+      connectionRequested:false,connectionBusy:false,connectionError:'',location:{search},
+      desktop:{focusReturnedChat(){}},focusReturnedChat(){calls++;},openOfflineWorkspace(){},updateState(){},switchView(){},
+    });
+    vm.runInContext(section('function openInitialView(destination)', 'async function startApp()'),context);
+    context.openInitialView(view);
+    assert.equal(calls,requests);
+  }
+});
+
+test('native focus restoration preserves the caret and respects a later user focus change',async()=>{
+  for(const result of ['focused','denied','moved','background','differentChat']){
+    const events=[], doc={body:{},hidden:false,hasFocus:()=>false};
+    const prompt={selectionStart:2,selectionEnd:7,selectionDirection:'backward',closest:()=>null,
+      blur(){events.push('blur');doc.activeElement=doc.body;},
+      focus(){events.push('focus');doc.activeElement=prompt;},
+      setSelectionRange(...range){events.push(range);}
+    };
+    doc.activeElement=prompt;
+    let resolve;
+    const context=vm.createContext({document:doc,view:'chat',selected:'saved',$:()=>prompt,
+      desktop:{focusReturnedChat:()=>new Promise(done=>{resolve=done;})}});
+    vm.runInContext(section('async function focusReturnedChat()', 'function openInitialView(destination)'),context);
+    const finished=context.focusReturnedChat();
+    if(result==='moved')doc.activeElement={};
+    if(result==='background')doc.hidden=true;
+    if(result==='differentChat')context.selected='other';
+    resolve(result!=='denied');await finished;
+    assert.deepEqual(events,result==='focused'?['blur','focus',[2,7,'backward']]:[]);
+  }
+});
+
+test('a healthy state resumes the hydrated local startup view once after an interrupted event stream', async () => {
+  for (const [search,expected] of [['',['chat','saved']],['?view=chat',['chat','saved']],['?view=village',['town','town']]]) {
+    const launch=startup({location:{search},selected:'saved',chats:[{id:'saved'}],drafts:{saved:'unfinished'}});
+    launch.context.eventStream.onerror();
+    assert.equal(launch.context.state.error,undefined);
+    launch.finish();await launch.ready;
+    assert.deepEqual(launch.views,[]);
+    launch.receive({executionMode:'local'});
+    launch.receive({executionMode:'local'});
+    assert.deepEqual(launch.views,expected);
+    assert.equal(launch.context.drafts.saved,'unfinished');
+  }
+});
+
+test('stream recovery respects a failed boot, authentication, backend errors and intervening choices', async () => {
+  const local={executionMode:'local'};
+  for (const {initial=local,received=local,intervening={},failed=false} of [
+    {failed:true}, {initial:{...local,error:'invalid session'}}, {received:{...local,error:'backend error'}},
+    {received:{executionMode:'online',login:{loginId:'active'}}}, {intervening:{offlineBrowsing:true}},
+    {intervening:{connectionRequested:true}}, {intervening:{connectionBusy:true}},
+  ]) {
+    const launch=startup({state:{...initial},location:{search:'?view=village'}});
+    launch.context.eventStream.onerror();
+    if(failed)launch.fail(Error('history request failed'));else launch.finish();
+    await launch.ready;
+    Object.assign(launch.context,intervening);
+    launch.receive(received);
+    launch.receive(local);
+    assert.deepEqual(launch.views,[]);
+  }
+});
+
+test('reconnecting during an explicit cloud choice keeps that choice and its cancellation in control',async()=>{
+  let decide;
+  const launch=startup({connectionReadiness:null,confirmCloudAction:()=>new Promise(resolve=>{decide=resolve;}),api:assert.fail});
+  vm.runInContext(section('async function connect(login', 'function applyMotion()'),launch.context);
+  launch.context.eventStream.onerror();
+  launch.finish();await launch.ready;
+  const choice=launch.context.connect();
+  launch.receive({executionMode:'local'});
+  assert.deepEqual(launch.views,[]);
+  decide(false);await choice;
+  launch.receive({executionMode:'local'});
+  assert.deepEqual(launch.views,[]);
+  assert.equal(launch.context.connectionRequested,false);
+});
+
+for(const desktop of [false,true]){
+  test('opening a sample saves personal changes and '+(desktop?'replaces desktop history':'preserves browser Back'), async () => {
+    for(const from of ['chat','village']){
+      const events=[];
+      let saved;
+      const context=vm.createContext({
+        demo:false,desktop,village:{saveView:()=>events.push('saveCamera')},
+        desktopDrafts:{flush:()=>new Promise(resolve=>{saved=resolve;})},mapStorage:{flush(){events.push('map');},resume(){events.push('resume');}},
+        location:{assign:url=>events.push(['assign',url]),replace:url=>events.push(['replace',url])},toast:assert.fail,
+      });
+      vm.runInContext(section('async function openVillageSample(', 'function openOfflineWorkspace()'),context);
+      const leaving=context.openVillageSample(from);
+      assert.deepEqual(events,from==='chat'?['map']:['saveCamera','map']);
+      saved();await leaving;
+      assert.deepEqual(events.slice(-2),['resume',[desktop?'replace':'assign','/?demo=1&village=sample&returnTo='+from]]);
+    }
+  });
+}
+
+test('a village sample uses only its fixtures while the media demo restores demo attachments', async () => {
+  for(const villageSample of [true,false]){
+    const calls=[],hydrated=[];
+    const context=vm.createContext({
+      demo:true,villageSample,desktop:null,URLSearchParams,location:{search:villageSample?'?demo=1&village=sample':'?demo=1'},structuredClone,
+      setText(){},todoView:{demoSnapshot:()=>({})},villageDemoChats:()=>[{id:'sample-resident'}],nameDemoChats:chats=>chats,
+      fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({media:{},attachmentDrafts:[{conversationId:'demo1'},{conversationId:'personal'}]})};},
+      attachments:{hydrate:items=>hydrated.push(...items)},projectSample:false,subagentSample:false,
+      selected:null,drafts:{},$:()=>({}),updateState(){},renderChats(){},switchView(){},
+    });
+    vm.runInContext(section('async function boot() {','function subscribeEvents()'),context);
+    await context.boot();
+    assert.deepEqual(calls,villageSample?[]:['/api/state']);
+    assert.deepEqual(hydrated.map(item=>item.conversationId),villageSample?[]:['demo1']);
+    assert.equal(context.chats.some(item=>item.id==='sample-resident'),villageSample);
+  }
 });

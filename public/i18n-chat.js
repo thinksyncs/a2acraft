@@ -290,7 +290,6 @@ const english = {
   " {count}ファイルを取り込めませんでした。": " Files that could not be imported: {count}.",
   "ファイルを取り込んでいます（{index}/{total}）: {name}": "Importing file {index} of {total}: {name}",
   "マップとチャット": "Map and chats",
-  "⌖ 街マップ": "⌖ Town map",
   "新しいチャットを追加": "Add a new chat",
   "{title} · {count}チャット": "{title} · {count} chats",
   "新しいチャットを追加しています…": "Adding a new chat…",

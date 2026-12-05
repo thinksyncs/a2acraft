@@ -46,7 +46,7 @@ export function drawRailMarkers(context,residents,scale) {
   }
 }
 
-export function createVillageRail({api,demo,chats,onChange,saveEnabled,now=Date.now}) {
+export function createVillageRail({api,demo,onChange,saveEnabled,now=Date.now}) {
   const panel=document.createElement('details'); panel.className='village-rail'; panel.id='village-rail';
   const summary=document.createElement('summary'); setWorldLabel(summary,'市内電車の時刻表');
   const hint=document.createElement('p'); setWorldLabel(hint,'富山市内電車の時刻表を取得し、会話に登場する停留場の発車時刻に合わせて村人が動きます。会話と停留場の照合はこの端末で行います。');
@@ -57,11 +57,13 @@ export function createVillageRail({api,demo,chats,onChange,saveEnabled,now=Date.
   link.target='_blank'; link.rel='noopener noreferrer'; source.append(details,link);
   const retry=document.createElement('button'); retry.id='village-rail-retry'; retry.type='button'; setWorldLabel(retry,'もう一度取得');
   panel.append(summary,hint,label,status,next,source,retry);
-  let enabled=false,active=false,timer,version=0,loading=false,failed=false,schedule=null,nextFetch=0;
+  let enabled=false,active=false,timer,request=null,failed=false,schedule=null,nextFetch=0;
+  let context={hasToyama:false,availableChats:[]};
   let matches=new Map(),signature='[]';
 
   function paint() {
-    toggle.checked=enabled; retry.hidden=!enabled||!failed||loading;
+    panel.hidden=!context.hasToyama;
+    toggle.checked=enabled; retry.hidden=!enabled||!failed||Boolean(request);
     source.hidden=!enabled||!schedule;
     if (!source.hidden) {
       details.textContent=worldText('取得 {time}（日本時間） · 出典 ',{time:time(schedule.fetchedAt,true)});
@@ -74,13 +76,13 @@ export function createVillageRail({api,demo,chats,onChange,saveEnabled,now=Date.
     next.textContent=nearest?railActivityLabel(nearest):'';
     const message=demo?'実際の時刻表は自分の村で利用できます。':
       !enabled?'':failed?(schedule?'更新できませんでした。前回取得した時刻表を表示しています。':'時刻表を取得できませんでした。'):
-      !schedule&&loading?'時刻表を取得中…':
+      !schedule&&request?'時刻表を取得中…':
       schedule?(matches.size?'時刻表上の活動 · {count}人（日本時間）':'今は発車時刻に連動する村人はいません。'):'';
     status.hidden=!message; status.textContent=message?worldText(message,{count:matches.size}):'';
   }
 
   function update() {
-    const rows=enabled&&active&&schedule?buildRailActivities(chats(),schedule,now()):[];
+    const rows=enabled&&active&&schedule?buildRailActivities(context.availableChats,schedule,now()):[];
     const key=JSON.stringify(rows);
     if (key!==signature) {
       signature=key; matches=new Map(rows.map(item=>[item.conversationId,item]));
@@ -89,43 +91,53 @@ export function createVillageRail({api,demo,chats,onChange,saveEnabled,now=Date.
     paint();
   }
   async function fetchSchedule() {
-    if (!enabled||!active||loading) return;
-    const current=++version; loading=true; failed=false; nextFetch=now()+REFRESH_MS; paint();
+    if (!enabled||!active||!context.hasToyama||request) return;
+    const current=new AbortController();
+    request=current; failed=false; nextFetch=now()+REFRESH_MS; paint();
     try {
-      const result=await api('rail/timetable',{});
-      if (version!==current) return;
+      const result=await api('rail/timetable',{},current.signal);
+      if (request!==current) return;
       if (!Array.isArray(result?.stops)||!Array.isArray(result?.departures)) throw Error('timetable');
       schedule=result;
     } catch {
-      if (version===current) failed=true;
+      if (request===current) failed=true;
     } finally {
-      if (version===current) { loading=false; update(); }
+      if (request===current) { request=null; update(); }
     }
   }
   function tick() {
     clearTimeout(timer);
-    if (!active||!enabled) return;
+    if (!active||!enabled||!context.hasToyama) {
+      if (request) { request.abort(); request=null; nextFetch=0; }
+      if (!enabled||!context.hasToyama) { schedule=null; failed=false; nextFetch=0; }
+      update();
+      return;
+    }
     update();
     if (now()>=nextFetch) void fetchSchedule();
     timer=setTimeout(tick,60_000-(now()%60_000)+20);
   }
   toggle.onchange=()=>{
-    enabled=toggle.checked&&!demo; version++; loading=false; failed=false; nextFetch=0;
-    if (!enabled) schedule=null;
-    saveEnabled(enabled); update(); tick();
+    if (!context.hasToyama||demo) { paint(); return; }
+    enabled=toggle.checked;
+    saveEnabled(enabled); tick();
   };
   retry.onclick=()=>void fetchSchedule();
   paint();
   return {
-    element:panel, summary, get:id=>matches.get(id),
-    restore(value) { enabled=!demo&&value===true; paint(); },
+    element:panel, get:id=>matches.get(id),
+    restore(value) { enabled=!demo&&value===true; tick(); },
     update,
+    setContext(value) {
+      context=value;
+      if (!context.hasToyama) panel.open=false;
+      tick();
+    },
     setActive(value) {
       if (active===value) return;
       active=value;
-      if (!active) { clearTimeout(timer); if (loading) nextFetch=0; version++; loading=false; }
-      else tick();
+      tick();
     },
-    dispose() { active=false; version++; clearTimeout(timer); }
+    dispose() { active=false; clearTimeout(timer); request?.abort(); request=null; }
   };
 }

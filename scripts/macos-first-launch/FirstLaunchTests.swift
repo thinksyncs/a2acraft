@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import XCTest
 import Vision
 
@@ -27,6 +28,32 @@ final class FirstLaunchTests: XCTestCase {
         app.webViews.descendants(matching: .any).matching(
             NSPredicate(format: "label IN %@ OR title IN %@ OR value IN %@", localModeLabels, localModeLabels, localModeLabels)
         ).firstMatch
+    }
+
+    // Read only the focused control's role and the range length. Direct AX access is
+    // optional on hosted runners, while the actual typing and deletion are always tested.
+    @MainActor
+    private func focusedSelection(in appBundle: URL) -> (role: String, range: CFRange?) {
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        guard let bundleID = Bundle(url: appBundle)?.bundleIdentifier,
+              let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first(where: { $0.isActive }) else {
+            return ("unavailable", nil)
+        }
+        let application = AXUIElementCreateApplication(running.processIdentifier)
+        guard let raw = attribute(application, kAXFocusedUIElementAttribute),
+              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return ("unavailable", nil) }
+        let focus = raw as! AXUIElement
+        let role = attribute(focus, kAXRoleAttribute) as? String ?? "unknown"
+        guard role == kAXTextAreaRole || role == kAXTextFieldRole,
+              let selection = attribute(focus, kAXSelectedTextRangeAttribute),
+              CFGetTypeID(selection) == AXValueGetTypeID() else { return (role, nil) }
+        let value = selection as! AXValue
+        var range = CFRange(location: 0, length: 0)
+        guard AXValueGetType(value) == .cfRange, AXValueGetValue(value, .cfRange, &range) else { return (role, nil) }
+        return (role, range)
     }
 
     @MainActor
@@ -353,45 +380,115 @@ final class FirstLaunchTests: XCTestCase {
         // No preliminary click, login, or submitted work is needed to start typing locally.
         let composer = control(.textView, in: app, labels: ["Message", "メッセージ"])
         let localSend = control(.button, in: app, labels: ["Send on this device", "この端末で送信"])
+        let hostedDiagnostics = FileManager.default.fileExists(atPath: testDirectory.appendingPathComponent("hosted-diagnostics").path)
+        func require(_ condition: Bool, _ stage: String, _ failure: String,
+                     file: StaticString = #filePath, line: UInt = #line) -> Bool {
+            if condition { return true }
+            if hostedDiagnostics { reportFirstLaunchFailure(app, stage: stage, composer: composer, localSend: localSend) }
+            XCTFail(failure, file: file, line: line)
+            return false
+        }
         let usable = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES")
         let composerReady = XCTNSPredicateExpectation(predicate: usable, object: composer)
         let sendVisible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == YES"), object: localSend)
-        guard XCTWaiter.wait(for: [composerReady, sendVisible], timeout: 60) == .completed else {
-            let diagnostics = testDirectory.appendingPathComponent("hosted-diagnostics")
-            if FileManager.default.fileExists(atPath: diagnostics.path) {
-                reportFirstLaunchFailure(app, composer: composer, localSend: localSend)
-            }
-            XCTFail("The fresh app did not open a writable local work chat.")
-            return
-        }
+        guard require(XCTWaiter.wait(for: [composerReady, sendVisible], timeout: 60) == .completed,
+                      "localWorkChat", "The fresh app did not open a writable local work chat.") else { return }
         let transcripts = app.webViews.descendants(matching: .any).matching(
             NSPredicate(format: "label BEGINSWITH %@ OR title BEGINSWITH %@ OR label ENDSWITH %@ OR title ENDSWITH %@",
                         "Conversation history for ", "Conversation history for ", "の会話履歴", "の会話履歴")
         )
         XCTAssertEqual(transcripts.count, 1, "The fresh chat should display one conversation history.")
+        // Some WebKit versions expose the placeholder as the AX value of an empty textarea.
+        let initialValue = (composer.value as? String) ?? ""
+        guard require(initialValue.isEmpty || initialValue == composer.placeholderValue,
+                      "emptyStarter", "The initial personal chat already contained a draft.") else { return }
+        let emptyComposer = NSPredicate(format: "exists == YES AND enabled == YES AND hittable == YES AND (value == nil OR value == '' OR value == %@)", initialValue)
         let draft = "Local draft"
         composer.click()
         composer.typeText(draft)
         let fullDraft = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
         XCTAssertEqual(XCTWaiter.wait(for: [fullDraft], timeout: 10), .completed,
                        "The composer did not retain the complete typed draft.")
-        composer.typeKey("a", modifierFlags: .command)
-        composer.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+        let sample = control(.button, in: app, labels: ["Visit the sample village", "サンプルの村へ"], arrow: "→")
+        guard require(sample.waitForExistence(timeout: 10) && sample.isHittable,
+                      "chatSampleAction", "The empty starter chat did not offer the sample village.") else { return }
+        sample.click()
+        let backToChat = control(.link, in: app, labels: ["Return to my chat", "自分の会話に戻る"])
+        guard require(backToChat.waitForExistence(timeout: 60) && backToChat.isHittable,
+                      "sampleFromChat", "The sample did not expose a return to the personal chat.") else { return }
+        backToChat.click()
+        let draftRestored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft), object: composer)
+        guard require(XCTWaiter.wait(for: [draftRestored], timeout: 60) == .completed,
+                      "returnToChat", "Returning from the sample did not restore the personal draft.") else { return }
+        // Click the text line itself, using the accessible textarea's current screen geometry.
+        composer.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).click()
+        if hostedDiagnostics {
+            let focus = focusedSelection(in: bundle)
+            print("DRAFT_EDIT focusedRole=\(focus.role) start=\(focus.range?.location ?? -1) length=\(focus.range?.length ?? -1)")
+        }
+        app.typeText("!")
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "!"), object: composer)
+        guard require(XCTWaiter.wait(for: [typed], timeout: 10) == .completed,
+                      "editRestoredDraft", "Typing in the focused app did not edit the restored draft.") else { return }
+        let edited = composer.value as? String ?? ""
+        guard require(edited.count == draft.count + 1 && edited.replacingOccurrences(of: "!", with: "") == draft,
+                      "editRestoredDraft", "Typing replaced some of the restored draft.") else { return }
+        app.typeKey("a", modifierFlags: .command)
+        let selection = focusedSelection(in: bundle)
+        if hostedDiagnostics {
+            print("DRAFT_SELECT focusedRole=\(selection.role) start=\(selection.range?.location ?? -1) length=\(selection.range?.length ?? -1) expected=\(edited.utf16.count)")
+        }
+        if let range = selection.range {
+            guard require(range.location == 0 && range.length == edited.utf16.count,
+                          "selectRestoredDraft", "Select All did not select the complete edited draft.") else { return }
+        }
+        app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+        let cleared = XCTNSPredicateExpectation(predicate: emptyComposer, object: composer)
+        guard require(XCTWaiter.wait(for: [cleared], timeout: 10) == .completed,
+                      "clearDraft", "Deleting the restored draft did not leave an empty editable chat on screen.") else { return }
 
-        let map = control(.any, in: app, labels: ["⌖ Town map", "⌖ 街マップ"])
-        XCTAssertTrue(map.waitForExistence(timeout: 10), "The chat did not expose the map tab.")
+        let mapLabels = ["workspace-map-tab", "Town map", "街マップ"]
+        let mapControls = app.descendants(matching: .any).matching(matchesFixtureLabels(mapLabels))
+        var map: XCUIElement?
+        let deadline = Date(timeIntervalSinceNow: 10)
+        repeat {
+            let visible = mapControls.allElementsBoundByIndex.filter { $0.elementType != .staticText && $0.isEnabled && $0.isHittable }
+            map = visible.first(where: { $0.identifier == "workspace-map-tab" }) ?? visible.first
+            if map == nil { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)) }
+        } while map == nil && Date() < deadline
+        guard let map else {
+            let webMatches = app.webViews.descendants(matching: .any).matching(matchesFixtureLabels(mapLabels))
+            print("CHAT_MAP appMatches=\(mapControls.count) webMatches=\(webMatches.count) webViews=\(app.webViews.count)")
+            _ = require(false, "chatMapAction", "The returned chat did not expose an actionable Town map tab.")
+            return
+        }
         map.click()
         let explore = control(.button, in: app, labels: exploreLabels)
-        XCTAssertTrue(explore.waitForExistence(timeout: 15) && explore.isHittable,
-                      "The map tab did not open the usable village.")
-        XCTAssertTrue(localModeIndicator(in: app).exists, "Visiting the village must preserve local mode.")
+        guard require(explore.waitForExistence(timeout: 15) && explore.isHittable,
+                      "personalVillage", "The map tab did not open the usable village."),
+              require(sample.exists && sample.isHittable, "villageSampleAction", "The empty village did not offer the populated sample.") else { return }
+        sample.click()
+        let backToVillage = control(.link, in: app, labels: ["Return to my village", "自分の村に戻る"])
+        guard require(backToVillage.waitForExistence(timeout: 60) && backToVillage.isHittable,
+                      "sampleFromVillage", "The sample did not expose a return to the personal village.") else { return }
+        backToVillage.click()
+        guard require(explore.waitForExistence(timeout: 60) && explore.isHittable,
+                      "returnToVillage", "Returning from the sample should reopen the personal village."),
+              require(localModeIndicator(in: app).exists, "localVillage", "Visiting the village must preserve local mode.") else { return }
         explore.click()
-        XCTAssertFalse(explore.exists, "The village did not respond to Explore the island.")
+        guard require(!explore.exists, "exploreVillage", "The village did not respond to Explore the island.") else { return }
+        let chat = control(.button, in: app, labels: ["town-nav-chat", "Chat", "会話"])
+        guard require(chat.waitForExistence(timeout: 10) && chat.isHittable,
+                      "villageChatAction", "The personal village did not expose the chat navigation button.") else { return }
+        chat.click()
+        let stillEmpty = XCTNSPredicateExpectation(predicate: emptyComposer, object: composer)
+        _ = require(XCTWaiter.wait(for: [stillEmpty], timeout: 15) == .completed,
+                    "personalDraft", "The deleted draft reappeared after the village sample round trip.")
     }
 
     @MainActor
-    private func reportFirstLaunchFailure(_ app: XCUIApplication, composer: XCUIElement, localSend: XCUIElement) {
-        print("FIRST_LAUNCH stage=localWorkChat appState=\(app.state.rawValue)")
+    private func reportFirstLaunchFailure(_ app: XCUIApplication, stage: String, composer: XCUIElement, localSend: XCUIElement) {
+        print("FIRST_LAUNCH stage=\(stage) appState=\(app.state.rawValue)")
         guard app.state == .runningForeground || app.state == .runningBackground else { return }
         func status(_ element: XCUIElement) -> String {
             guard element.exists else { return "absent" }
@@ -405,12 +502,16 @@ final class FirstLaunchTests: XCTestCase {
                        "A2ACraft could not start", "A2ACraft を起動できませんでした",
                        "Open locally (no AI fees)", "ローカルで開く（AI利用料なし）", "Sign in with ChatGPT", "ChatGPTでログイン", "準備中",
                        "Message", "メッセージ", "Send on this device", "この端末で送信", "Town map", "街マップ",
+                       "Visit the sample village", "サンプルの村へ", "Return to my chat", "自分の会話に戻る",
+                       "Return to my village", "自分の村に戻る", "Welcome your first resident", "最初の村人を迎える",
+                       "Open all features", "すべての機能", "Chat 1", "チャット 1", "Local draft",
                        "LaunchRequested", "BootstrapNavigation", "BootstrapLoaded",
                        "AppNavigation", "AppDocumentLoaded", "RendererReady"] + localModeLabels + exploreLabels
         let matches = markers.filter { hierarchy.contains($0) }.joined(separator: " | ")
         print("FIRST_LAUNCH windows=\(app.windows.count) webViews=\(app.webViews.count) alerts=\(app.alerts.count) buttons=\(app.webViews.buttons.count) composer=\(status(composer)) localSend=\(status(localSend)) markers=[\(matches)]")
         let window = app.windows.firstMatch
         guard window.exists, !window.frame.isEmpty else { return }
+        print("FIRST_LAUNCH window=\(window.frame) web=\(app.webViews.firstMatch.exists ? app.webViews.firstMatch.frame : .zero) composerFrame=\(composer.exists ? composer.frame : .zero)")
         let png = window.screenshot().pngRepresentation
         let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
         attachment.name = "A2ACraftFirstLaunchWindow"

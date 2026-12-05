@@ -1,6 +1,14 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "鉄道": "Rail",
+  "航路": "Ferry route",
+  "バス路線": "Bus route",
+  "登山道": "Trail",
+  "自転車道": "Cycle route",
+  "{mode} · {name}": "{mode} · {name}",
+  "{route} → {title}": "{route} → {title}",
+  "話題でつながる道 → {title}": "Related chat → {title}",
   "住民の対話": "Resident conversations",
   "情報を読み込み中…": "Loading…",
   "自分の村で会話を選ぶと、ここで住民の対話を始められます。": "Choose chats in your own village to start resident conversations.",
@@ -89,6 +97,7 @@ const english = {
   "自分の村": "My village",
   "サンプルの村へ →": "Visit the sample village →",
   "自分の村に戻る": "Return to my village",
+  "自分の会話に戻る": "Return to my chat",
   "村の風景": "Village map",
   "冒険者の村。村人に話しかけ、建物やパーティを確認できます。Enterで名簿、矢印キーで見回す、WASDキーで仲間と歩きます。": "Village map. Talk to residents and explore buildings and parties. Press Enter for the directory, the arrow keys to look around, or WASD to walk.",
   "この地区の建物": "Buildings in this district",

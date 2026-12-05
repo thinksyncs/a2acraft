@@ -1,5 +1,6 @@
 import {chatError, chatText, messageAuthorLabel, messageCount, refreshSampleCopy} from './i18n-chat.js';
 import {getLocale, onLocaleChange, t} from './i18n.js';
+import {setWorldLabel} from './i18n-world.js';
 import {initContextSharing} from './context-sharing.js';
 import {initAttachments} from './attachments.js';
 import {renderMessageMarkdown} from './message-markdown.js';
@@ -228,6 +229,7 @@ const village=initVillage({api,demo,encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
 },initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenTwin:()=>residentTwin.open(),onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
+  onOpenSample:()=>openVillageSample('village'),replaceSampleHistory:Boolean(desktop),
   teamMessaging:{
     read:id=>({draft:drafts[id]||'',...teamSendStatus(id)}),
     refreshQuota:refreshUsage,
@@ -413,8 +415,8 @@ function toast(message) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => $('#toast').hidden = true, 5500);
 }
-async function api(route, data = {}) {
-  const response = await fetch('/api/' + route, {method:'POST', headers:{'Content-Type':'application/json', 'X-Chat-UI':'1'}, body:JSON.stringify(data)});
+async function api(route, data = {}, signal) {
+  const response = await fetch('/api/' + route, {method:'POST', headers:{'Content-Type':'application/json', 'X-Chat-UI':'1'}, body:JSON.stringify(data), signal});
   const result = await response.json();
   if (!response.ok) {
     const reason=result.error || '操作に失敗しました。';
@@ -488,6 +490,9 @@ async function openTeamsExternal(value){
  if(desktop)await desktop.openExternal(url.href);else window.open(url.href,'_blank','noopener,noreferrer');
 }
 function practiceMode(){return desktop?.isTauri===true&&desktop.practice===true&&state.practice===true;}
+function backendError() {
+  return serverUnavailable ? chatText('GUIサーバーとの接続が切れました。サーバーの起動を確認して再接続してください。') : state.error;
+}
 function updateConnectionScreen() {
   const practice=practiceMode();
   $('#connect-practice-badge').hidden=!practice;$('#practice-banner').hidden=!practice;
@@ -507,7 +512,7 @@ function updateConnectionScreen() {
     options.open = false;
   }
   const error = connectionError || (waiting && !url ? 'ログインリンクを確認できません。ログインを最初からやり直してください。' : '') ||
-    loginHandoff.openError || (!authenticated || serverUnavailable ? state.error : '') || '';
+    loginHandoff.openError || (!authenticated || serverUnavailable ? backendError() : '') || '';
   const showLogin = waiting && !booting && !connectionBusy;
   const connecting = connectionBusy && !switchingToLocal;
   $('#start-connect').hidden = showLogin;
@@ -747,7 +752,7 @@ function updateState() {
   // Only routine sign-in guidance becomes a chip. Unknown policy failures,
   // persistence failures and runtime errors must retain their full notice.
   const routineSignIn=['','Codexに接続してください。','ChatGPTアカウントでログインしてください。APIキー接続は利用できません。'].includes(policyReason);
-  const blockingNotice=state.persistenceError||state.error||(!routineSignIn&&!localMode?policyReason:'');
+  const blockingNotice=state.persistenceError||backendError()||(!routineSignIn&&!localMode?policyReason:'');
   $('#chat-connect').hidden=!offline||localMode;
   $('#notice').dataset.kind=blockingNotice?'error':offline?'offline':'policy';
   setText('#notice',chatError(blockingNotice||(localMode?chatText('ローカルモード · AI利用料なし'):offline?chatText('Codexは未接続です。送信するにはCodexに接続してください。'):policyReason)));
@@ -869,7 +874,20 @@ function updatePanel(chat, index) {
     list.prepend(empty);
   }
   const empty=list.querySelector('.empty');
-  if(empty){empty.querySelector('p').textContent=chatText('この会話へ入力できます');empty.querySelector('small').textContent=chatText('下の入力欄から相談を始めましょう');}
+  if(empty){
+    empty.querySelector('p').textContent=chatText('この会話へ入力できます');
+    empty.querySelector('small').textContent=chatText('下の入力欄から相談を始めましょう');
+    const sample=empty.querySelector('#chat-try-sample');
+    if(localMode && chats.length===1 && !chat.messages?.length && !chat.residentTwin && !residentView && !active(chat)){
+      if(!sample){
+        const button=document.createElement('button');
+        button.id='chat-try-sample';button.type='button';button.className='text-btn';
+        setWorldLabel(button,'サンプルの村へ →');
+        button.onclick=()=>openVillageSample('chat');
+        empty.append(button);
+      }
+    }else sample?.remove();
+  }
   let progress = list.querySelector('.run-progress');
   if (active(chat)) {
     if (!progress) {
@@ -1110,6 +1128,7 @@ function confirmInlineCloudAction(source, title, detail, action) {
 async function connect(login = false, source = null) {
   if (demo) return toast(chatText('デモ表示です。実接続モードでログインできます。'));
   if (booting || connectionBusy || connectionReadiness?.busy) return;
+  pendingLocalStart = null;
   const allowCloud=state.executionMode!=='online';
   if(allowCloud&&!await confirmCloudAction('Codex を有効にしますか？',
     chatText('送信や作業には ChatGPT / Codex の利用枠を使います。有効な予約や自動の作業も実行できるようになります。'),
@@ -1250,7 +1269,7 @@ $('#chat-connect').onclick=()=>switchView('settings');
 $('#workspace-menu-close').onclick=()=>closeWorkspaceMenu();
 $('#workspace-menu-resident-twin').onclick=()=>{closeWorkspaceMenu();residentTwin.open();};
 $('#workspace-menu-party-map').onclick=()=>{closeWorkspaceMenu();openPartyMap();};
-$('#workspace-menu-village-preview').onclick=()=>{closeWorkspaceMenu(false);location.assign('/?demo=1&village=sample');};
+$('#workspace-menu-village-preview').onclick=()=>{closeWorkspaceMenu(false);return openVillageSample(view==='chat'?'chat':'village');};
 $('#workspace-menu-open-history').addEventListener('click',()=>closeWorkspaceMenu(),{capture:true});
 $('#workbench-toggle').onclick=()=>{
   closeWorkspaceMenu();
@@ -1263,6 +1282,17 @@ $('#workbench-toggle').onclick=()=>{
   $('#sidebar-toggle').setAttribute('aria-expanded',String(!document.body.classList.contains('sidebar-collapsed')));
 };
 $('#party-world-return').onclick=()=>switchView('town',()=>{townSection('adventure');adventure.focusCurrent();});
+async function openVillageSample(from) {
+  if(!demo){
+    if(from==='village')village.saveView?.();
+    try { await Promise.all([desktopDrafts?.flush(),mapStorage.flush()]); }
+    catch(error){toast(error.message);return;}
+    finally { mapStorage.resume(); }
+  }
+  const destination='/?demo=1&village=sample&returnTo='+(from==='chat'?'chat':'village');
+  if(desktop)location.replace(destination);
+  else location.assign(destination);
+}
 function openOfflineWorkspace() {
   if (booting || connectionBusy) return;
   offlineBrowsing=true;updateState();
@@ -1272,6 +1302,7 @@ function openOfflineWorkspace() {
 }
 async function switchToLocal() {
   if(booting||connectionBusy)return false;
+  pendingLocalStart = null;
   switchingToLocal=true;connectionBusy=true;updateState();
   try {
     state=await api('local-mode');connectionError='';connectionRequested=false;offlineBrowsing=true;
@@ -1495,7 +1526,9 @@ async function boot() {
       {id:'demo2',title:'Prompt 17',status:'idle',messages:[]}, {id:'demo3',title:'Prompt 18',status:'idle',messages:[]}, {id:'demo4',title:'Prompt 19',status:'idle',messages:[]},
       ...structuredClone(villageChatSeed)
     ]);
-    try { const response=await fetch('/api/state');if(response.ok){const saved=await response.json();state.media=saved.media;attachments.hydrate((saved.attachmentDrafts||[]).filter(item=>chats.some(chat=>chat.id===item.conversationId)));} } catch {}
+    if(!villageSample){
+      try { const response=await fetch('/api/state');if(response.ok){const saved=await response.json();state.media=saved.media;attachments.hydrate((saved.attachmentDrafts||[]).filter(item=>chats.some(chat=>chat.id===item.conversationId)));} } catch {}
+    }
   } else {
     subscribeEvents();
     const response = await fetch('/api/state');
@@ -1518,7 +1551,15 @@ async function boot() {
 function subscribeEvents() {
   if (eventStream && eventStream.readyState !== EventSource.CLOSED) return;
   eventStream = new EventSource('/events');
-  eventStream.addEventListener('state',event => { state = JSON.parse(event.data); serverUnavailable = false; updateState(); });
+  eventStream.addEventListener('state',event => {
+    state = JSON.parse(event.data); serverUnavailable = false;
+    if (pendingLocalStart) {
+      const destination = pendingLocalStart;
+      pendingLocalStart = null;
+      if (state.executionMode === 'local') openInitialView(destination);
+    }
+    updateState();
+  });
   eventStream.addEventListener('conversations',event => { chats = JSON.parse(event.data); queueConversationRender(); });
   eventStream.addEventListener('chat-groups',event=>{applyChatGroups(JSON.parse(event.data));queueConversationRender();});
   eventStream.addEventListener('context-board',event => { contextBoard = JSON.parse(event.data); contextSharing.render(); });
@@ -1541,8 +1582,7 @@ function subscribeEvents() {
   eventStream.addEventListener('conversation',event => { const chat = JSON.parse(event.data), index = chats.findIndex(item => item.id === chat.id); if (index < 0) chats.push(chat); else chats[index] = chat; queueConversationRender(); });
   eventStream.onerror = () => {
     serverUnavailable = true;
-    state.error = chatText('GUIサーバーとの接続が切れました。サーバーの起動を確認して再接続してください。');
-    state.policy = {ok:false,reason:state.error}; updateState();
+    state.policy = {ok:false,reason:backendError()}; updateState();
   };
 }
 onLocaleChange(() => {
@@ -1558,12 +1598,45 @@ onLocaleChange(() => {
   updateState();
   renderChats();
 });
+let pendingLocalStart = null;
+async function focusReturnedChat() {
+  const prompt = $('#prompt'), chatId = selected;
+  if (!prompt || !chatId || document.hidden || prompt.readOnly || prompt.disabled) return;
+  try {
+    if (!await desktop.focusReturnedChat()) return;
+  } catch { return; }
+  if (view !== 'chat' || selected !== chatId || document.hidden ||
+      prompt.closest('[hidden], [inert]') || (document.activeElement !== prompt && document.activeElement !== document.body)) return;
+  // WebKit may retain DOM focus after navigation while AppKit has a different
+  // first responder. Re-establish the editor once that responder is our webview.
+  const {selectionStart, selectionEnd, selectionDirection} = prompt;
+  if (document.activeElement === prompt) prompt.blur();
+  prompt.focus({preventScroll:true});
+  prompt.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+}
+function openInitialView(destination) {
+  if (!destination || offlineBrowsing || connectionRequested || connectionBusy || connectionError || state.error || state.login) return;
+  if (serverUnavailable) {
+    // Only a successfully hydrated local workspace may resume when the event stream reconnects.
+    if (state.executionMode === 'local') pendingLocalStart = destination;
+    return;
+  }
+  if (destination === 'village') {
+    offlineBrowsing = true; updateState();
+    switchView('town',()=>{townSection('town');village.focus();});
+  } else {
+    openOfflineWorkspace();
+    if (desktop?.focusReturnedChat && location.search === '?view=chat') void focusReturnedChat();
+  }
+}
 async function startApp() {
   try {
     await boot();
     booting = false;
-    if (nativeLocalStart && state.executionMode === 'local' && !state.error && !serverUnavailable) {
-      openOfflineWorkspace();
+    if (!demo) {
+      const destination=new URLSearchParams(location.search).get('view');
+      if (destination === 'chat' || destination === 'village') openInitialView(destination);
+      else if (nativeLocalStart && state.executionMode === 'local') openInitialView('chat');
     }
   } catch (error) {
     connectionError = error.displayReason || error.message;
