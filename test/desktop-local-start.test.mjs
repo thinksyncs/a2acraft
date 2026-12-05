@@ -16,9 +16,10 @@ function startup(options = {}) {
   const loading = new Set();
   const screen = {setAttribute: name => loading.add(name), removeAttribute: name => loading.delete(name)};
   const context = vm.createContext({
-    desktop:{isTauri:true}, demo:false, booting:true, connectionBusy:false, offlineBrowsing:false,
+    desktop:{isTauri:true}, demo:false, booting:true, connectionBusy:false, connectionRequested:false, offlineBrowsing:false,
     serverUnavailable:false, state:{executionMode:'local'}, chats:[], selected:null, drafts:{},
-    connectionError:'', historyLoadError:'', history:{render() {}}, updateState() {},
+    connectionError:'', historyLoadError:'', history:{render() {}}, updateState() {}, chatText:text=>text,
+    eventStream:null, EventSource:class extends EventTarget {},
     document:{getElementById:() => screen}, location:{search:''}, URLSearchParams,
     $: id => id === '#connect-screen' ? screen : {focus() {}},
     switchView(view, focus) { views.push(view); focus?.(); },
@@ -29,10 +30,14 @@ function startup(options = {}) {
   let finish, fail;
   context.boot = () => new Promise((resolve, reject) => { finish = resolve; fail = reject; });
   vm.runInContext(section('const nativeLocalStart =', '// The map and draft snapshots') +
+    section('function backendError()', 'function updateConnectionScreen()') +
     section('function openOfflineWorkspace()', 'async function switchToLocal()') +
-    section('async function startApp()', 'void startApp();'), context);
+    section('function subscribeEvents()', 'onLocaleChange(() =>') +
+    section('let pendingLocalStart =', 'void startApp();'), context);
   const ready = context.startApp();
-  return {context, views, loading, ready, finish, fail};
+  context.subscribeEvents();
+  const receive=state=>context.eventStream.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(state)}));
+  return {context, views, loading, ready, finish, fail, receive};
 }
 
 test('fresh native startup opens the hydrated initial local chat without sign-in', async () => {
@@ -90,6 +95,53 @@ test('returning from a sample reopens the originating personal view after hydrat
   }
   const unknown=startup({desktop:null,location:{search:'?view=https://example.org/'}});
   unknown.finish();await unknown.ready;assert.deepEqual(unknown.views,[]);
+});
+
+test('a healthy state resumes the hydrated local startup view once after an interrupted event stream', async () => {
+  for (const [search,expected] of [['',['chat','saved']],['?view=chat',['chat','saved']],['?view=village',['town','town']]]) {
+    const launch=startup({location:{search},selected:'saved',chats:[{id:'saved'}],drafts:{saved:'unfinished'}});
+    launch.context.eventStream.onerror();
+    assert.equal(launch.context.state.error,undefined);
+    launch.finish();await launch.ready;
+    assert.deepEqual(launch.views,[]);
+    launch.receive({executionMode:'local'});
+    launch.receive({executionMode:'local'});
+    assert.deepEqual(launch.views,expected);
+    assert.equal(launch.context.drafts.saved,'unfinished');
+  }
+});
+
+test('stream recovery respects a failed boot, authentication, backend errors and intervening choices', async () => {
+  const local={executionMode:'local'};
+  for (const {initial=local,received=local,intervening={},failed=false} of [
+    {failed:true}, {initial:{...local,error:'invalid session'}}, {received:{...local,error:'backend error'}},
+    {received:{executionMode:'online',login:{loginId:'active'}}}, {intervening:{offlineBrowsing:true}},
+    {intervening:{connectionRequested:true}}, {intervening:{connectionBusy:true}},
+  ]) {
+    const launch=startup({state:{...initial},location:{search:'?view=village'}});
+    launch.context.eventStream.onerror();
+    if(failed)launch.fail(Error('history request failed'));else launch.finish();
+    await launch.ready;
+    Object.assign(launch.context,intervening);
+    launch.receive(received);
+    launch.receive(local);
+    assert.deepEqual(launch.views,[]);
+  }
+});
+
+test('reconnecting during an explicit cloud choice keeps that choice and its cancellation in control',async()=>{
+  let decide;
+  const launch=startup({connectionReadiness:null,confirmCloudAction:()=>new Promise(resolve=>{decide=resolve;}),api:assert.fail});
+  vm.runInContext(section('async function connect(login', 'function applyMotion()'),launch.context);
+  launch.context.eventStream.onerror();
+  launch.finish();await launch.ready;
+  const choice=launch.context.connect();
+  launch.receive({executionMode:'local'});
+  assert.deepEqual(launch.views,[]);
+  decide(false);await choice;
+  launch.receive({executionMode:'local'});
+  assert.deepEqual(launch.views,[]);
+  assert.equal(launch.context.connectionRequested,false);
 });
 
 test('opening a sample waits for personal drafts and map writes before leaving', async () => {

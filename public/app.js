@@ -490,6 +490,9 @@ async function openTeamsExternal(value){
  if(desktop)await desktop.openExternal(url.href);else window.open(url.href,'_blank','noopener,noreferrer');
 }
 function practiceMode(){return desktop?.isTauri===true&&desktop.practice===true&&state.practice===true;}
+function backendError() {
+  return serverUnavailable ? chatText('GUIサーバーとの接続が切れました。サーバーの起動を確認して再接続してください。') : state.error;
+}
 function updateConnectionScreen() {
   const practice=practiceMode();
   $('#connect-practice-badge').hidden=!practice;$('#practice-banner').hidden=!practice;
@@ -509,7 +512,7 @@ function updateConnectionScreen() {
     options.open = false;
   }
   const error = connectionError || (waiting && !url ? 'ログインリンクを確認できません。ログインを最初からやり直してください。' : '') ||
-    loginHandoff.openError || (!authenticated || serverUnavailable ? state.error : '') || '';
+    loginHandoff.openError || (!authenticated || serverUnavailable ? backendError() : '') || '';
   const showLogin = waiting && !booting && !connectionBusy;
   const connecting = connectionBusy && !switchingToLocal;
   $('#start-connect').hidden = showLogin;
@@ -749,7 +752,7 @@ function updateState() {
   // Only routine sign-in guidance becomes a chip. Unknown policy failures,
   // persistence failures and runtime errors must retain their full notice.
   const routineSignIn=['','Codexに接続してください。','ChatGPTアカウントでログインしてください。APIキー接続は利用できません。'].includes(policyReason);
-  const blockingNotice=state.persistenceError||state.error||(!routineSignIn&&!localMode?policyReason:'');
+  const blockingNotice=state.persistenceError||backendError()||(!routineSignIn&&!localMode?policyReason:'');
   $('#chat-connect').hidden=!offline||localMode;
   $('#notice').dataset.kind=blockingNotice?'error':offline?'offline':'policy';
   setText('#notice',chatError(blockingNotice||(localMode?chatText('ローカルモード · AI利用料なし'):offline?chatText('Codexは未接続です。送信するにはCodexに接続してください。'):policyReason)));
@@ -1125,6 +1128,7 @@ function confirmInlineCloudAction(source, title, detail, action) {
 async function connect(login = false, source = null) {
   if (demo) return toast(chatText('デモ表示です。実接続モードでログインできます。'));
   if (booting || connectionBusy || connectionReadiness?.busy) return;
+  pendingLocalStart = null;
   const allowCloud=state.executionMode!=='online';
   if(allowCloud&&!await confirmCloudAction('Codex を有効にしますか？',
     chatText('送信や作業には ChatGPT / Codex の利用枠を使います。有効な予約や自動の作業も実行できるようになります。'),
@@ -1296,6 +1300,7 @@ function openOfflineWorkspace() {
 }
 async function switchToLocal() {
   if(booting||connectionBusy)return false;
+  pendingLocalStart = null;
   switchingToLocal=true;connectionBusy=true;updateState();
   try {
     state=await api('local-mode');connectionError='';connectionRequested=false;offlineBrowsing=true;
@@ -1544,7 +1549,15 @@ async function boot() {
 function subscribeEvents() {
   if (eventStream && eventStream.readyState !== EventSource.CLOSED) return;
   eventStream = new EventSource('/events');
-  eventStream.addEventListener('state',event => { state = JSON.parse(event.data); serverUnavailable = false; updateState(); });
+  eventStream.addEventListener('state',event => {
+    state = JSON.parse(event.data); serverUnavailable = false;
+    if (pendingLocalStart) {
+      const destination = pendingLocalStart;
+      pendingLocalStart = null;
+      if (state.executionMode === 'local') openInitialView(destination);
+    }
+    updateState();
+  });
   eventStream.addEventListener('conversations',event => { chats = JSON.parse(event.data); queueConversationRender(); });
   eventStream.addEventListener('chat-groups',event=>{applyChatGroups(JSON.parse(event.data));queueConversationRender();});
   eventStream.addEventListener('context-board',event => { contextBoard = JSON.parse(event.data); contextSharing.render(); });
@@ -1567,8 +1580,7 @@ function subscribeEvents() {
   eventStream.addEventListener('conversation',event => { const chat = JSON.parse(event.data), index = chats.findIndex(item => item.id === chat.id); if (index < 0) chats.push(chat); else chats[index] = chat; queueConversationRender(); });
   eventStream.onerror = () => {
     serverUnavailable = true;
-    state.error = chatText('GUIサーバーとの接続が切れました。サーバーの起動を確認して再接続してください。');
-    state.policy = {ok:false,reason:state.error}; updateState();
+    state.policy = {ok:false,reason:backendError()}; updateState();
   };
 }
 onLocaleChange(() => {
@@ -1584,16 +1596,27 @@ onLocaleChange(() => {
   updateState();
   renderChats();
 });
+let pendingLocalStart = null;
+function openInitialView(destination) {
+  if (!destination || offlineBrowsing || connectionRequested || connectionBusy || connectionError || state.error || state.login) return;
+  if (serverUnavailable) {
+    // Only a successfully hydrated local workspace may resume when the event stream reconnects.
+    if (state.executionMode === 'local') pendingLocalStart = destination;
+    return;
+  }
+  if (destination === 'village') {
+    offlineBrowsing = true; updateState();
+    switchView('town',()=>{townSection('town');village.focus();});
+  } else openOfflineWorkspace();
+}
 async function startApp() {
   try {
     await boot();
     booting = false;
-    if (!state.error && !serverUnavailable && !demo) {
+    if (!demo) {
       const destination=new URLSearchParams(location.search).get('view');
-      if(destination==='village'){
-        offlineBrowsing=true;updateState();
-        switchView('town',()=>{townSection('town');village.focus();});
-      }else if(destination==='chat'||(nativeLocalStart && state.executionMode==='local'))openOfflineWorkspace();
+      if (destination === 'chat' || destination === 'village') openInitialView(destination);
+      else if (nativeLocalStart && state.executionMode === 'local') openInitialView('chat');
     }
   } catch (error) {
     connectionError = error.displayReason || error.message;
