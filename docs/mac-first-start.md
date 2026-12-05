@@ -2,14 +2,14 @@
 
 [English](mac-first-start.en.md)
 
-Mac 用 ZIP は **Tauri 版 0.4.28** です。地図と会話の操作は Electron 版と共通です。保存先は版ごとに異なり、過去の会話や下書きを引き継ぐため、保存フォルダの名前には旧名の `chatui` や `chat-ui` が残っています。
+Mac 用 ZIP は **Tauri 版 0.4.29** です。地図と会話の操作は Electron 版と共通です。保存先は版ごとに異なり、過去の会話や下書きを引き継ぐため、保存フォルダの名前には旧名の `chatui` や `chat-ui` が残っています。
 
 初回起動ではローカルの会話画面が開きます。「設定 → 言語」で **English** と **日本語** を選べます。選択は次回の起動にも引き継がれます。会話や下書き、取り込んだ履歴は元の言語で表示します。
 
 ## アプリを入れる
 
 1. Appleメニューの「このMacについて」で、お使いのMacを確認します。今回の確認版はApple Mシリーズの `arm64` が対象です。Intel Macは文書取り込み用部品が未対応のため、配布対象に含めません。
-2. [Mac 版の配布ページ](https://thinksyncs.github.io/a2acraft/)から公証済みの Tauri 版 0.4.28（ZIP）をダウンロードします。ZIPのSHA-256は[0.4.28のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.28-tauri)の **Assets** に、対応するmacOSのバージョンは[READMEの「Macで試す」](../README.ja.md#macで試す)に記載しています。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
+2. [Mac 版の配布ページ](https://thinksyncs.github.io/a2acraft/)から公証済みの Tauri 版 0.4.29（ZIP）をダウンロードします。ZIPのSHA-256は[0.4.29のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.29-tauri)の **Assets** に、対応するmacOSのバージョンは[READMEの「Macで試す」](../README.ja.md#macで試す)に記載しています。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
 3. コピーしたアプリを開きます。利用する側でNode.jsやHomebrewを用意する必要はありません。
 
 ## 画面の読み取りを支援する
@@ -20,7 +20,7 @@ Mac上部の「表示 → 画面の読み取りに対応」で読み上げやキ
 
 ## まず街を試す
 
-インストール前に[ブラウザでサンプル会話を試せます](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。Macアプリでは、ローカルの会話からメニューの「村のデモを見る」を選ぶと、街を歩き、村人と話し、地図へ戻る操作を試せます。
+インストール前に[ブラウザでサンプル会話を試せます](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。Macアプリでは、初回の会話または空の村で「サンプルの村へ →」を選ぶと、街を歩き、村人と話し、地図へ戻る操作を試せます。
 
 - 地図の地面をクリックすると、パーティがその場所へ歩きます。W・A・S・Dでも移動できます。
 - ドラッグやスクロールで周囲を見回し、「全体へ」で大陸を表示します。
