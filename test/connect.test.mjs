@@ -54,10 +54,7 @@ test('Village contact carries one resident’s words to the other and completes 
  const planner = await makeResident('Watering plans', planNote);
  const baseline = (await f.log()).filter(call => call.method === 'turn/start').length;
  const contact = {conversationIds:[gardener,planner], model:'fixture-model', locale:'en'};
- assert.equal((await f.post('encounters/state')).body.enabled, false);
- assert.deepEqual((await f.post('encounters/contact',contact)).body.encounters, []);
- assert.equal((await f.log()).filter(call=>call.method==='turn/start').length, baseline);
- assert.equal((await f.post('encounters/settings',{enabled:true})).body.enabled, true);
+ assert.equal((await f.post('encounters/state')).body.enabled, true);
  const started = await f.post('encounters/contact', contact);
  assert.ok(started.status < 300, JSON.stringify(started.body));
  const finished = await f.until(state => state.todos.items.some(item => item.status === 'done' && item.title === taskTitle));
@@ -374,13 +371,15 @@ test('new English workspaces use English default titles, and chosen titles survi
  assert.equal(second.chatGroup.title,first.chatGroup.title);assert.equal(second.messages[0].text,'原文の続き');
 });
 
-test('old default-on encounters wait for explicit consent after upgrade and keep the new choice', async () => {
+test('upgrading encounter settings preserves both versions of saved preferences and their history', async () => {
  const savedRow={id:'row',participants:['a','b'],locale:'en',model:'fixture',status:'completed',turns:[],createdAt:1,updatedAt:2};
- let saved={version:1,enabled:true,encounters:[savedRow]};
- const open=()=>new EncounterRunner({read:async()=>saved,write:async value=>{saved=value;}}).load();
- const migrated=await open();
- assert.equal(migrated.public().enabled,false);
- assert.deepEqual(saved.encounters,[savedRow]);
- await migrated.configure(true);
- assert.equal((await open()).public().enabled,true);
+ for(const version of [1,2]) for(const enabled of [false,true]){
+  let saved={version,enabled,encounters:[savedRow]};
+  const open=()=>new EncounterRunner({read:async()=>saved,write:async value=>{saved=value;}}).load();
+  const migrated=await open();
+  assert.equal(migrated.public().enabled,enabled);
+  assert.deepEqual(saved.encounters,[savedRow]);
+  await migrated.configure(!enabled);
+  assert.equal((await open()).public().enabled,!enabled);
+ }
 });

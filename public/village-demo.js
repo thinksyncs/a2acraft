@@ -46,6 +46,47 @@ const sampleSources={
 };
 export function villageDemoQuestSource(todoId){return sampleSources[todoId]||null;}
 
+const birthSampleId = 'village-demo-born-walk';
+const birthReportId = 'sample-birth-report-walk';
+const birthReadKey = 'a2acraft.sample-village.birth-report-walk.readAt';
+
+// Only the explicit birth rehearsal supplies these records. Its source lines
+// are the actual lines in the two sample residents' histories.
+export function restoreVillageBirthSample(chats, storage) {
+ const createdAt = Date.UTC(2026, 11, 6);
+ const question = worldText('川沿いを歩いてから公園で本を読むなら、どの橋で折り返そう？');
+ const topic = worldText('散歩と読書');
+ const title = worldText('川辺の読書散歩');
+ const sources = ['village-demo-17', 'village-demo-28'].map(id => {
+  const chat = chats.find(item => item.id === id);
+  return {id, name:chat.characterName || chat.title, messageId:id+'-answer'};
+ });
+ const messages = sources.map(({id, name, messageId}) => ({
+  id:birthSampleId+'-'+id, role:'assistant', createdAt, origin:'resident-twin',
+  residentSpeaker:{id, name}, text:chats.find(chat => chat.id === id).messages.find(message => message.id === messageId).text
+ }));
+ messages.push({...messages[1], id:birthSampleId+'-question', text:question, residentQuestion:true});
+ const chat = {id:birthSampleId, title, status:'idle', createdAt, updatedAt:createdAt, messages,
+  residentTwin:{key:birthSampleId, topic, sourceIds:sources.map(source => source.id), sources, method:'local-excerpts', question, createdAt}};
+ let readAt = null;
+ try {
+  const saved = Number(storage.getItem(birthReadKey));
+  if (Number.isSafeInteger(saved) && saved > 0) readAt = saved;
+ } catch {}
+ const report = {id:birthReportId, type:'chat.born', status:'born', title, body:'住民の対話から新しい会話が生まれました。',
+  occurredAt:createdAt, createdAt, source:{type:'chat', conversationId:chat.id}, readAt};
+ return {chat, inbox:{version:1, revision:1, items:[report], unreadCount:readAt === null ? 1 : 0}};
+}
+
+export function storeVillageBirthSampleRead(storage, inbox) {
+ const item = inbox?.items?.find(row => row.id === birthReportId);
+ if (!item) return;
+ try {
+  if (item.readAt === null) storage.removeItem(birthReadKey);
+  else if (Number.isSafeInteger(item.readAt) && item.readAt > 0) storage.setItem(birthReadKey, String(item.readAt));
+ } catch {}
+}
+
 // These records exist only in the labelled map preview. Its quest flags link
 // back to the corresponding fictional conversation, never to a server TODO.
 const formation=(name,ids)=>({name,leaderId:ids.at(-1),members:ids.map((conversationId,index)=>({conversationId,role:[worldText('調査'),worldText('執筆'),worldText('レビュー'),worldText('リーダー')][index%4]}))});

@@ -6,6 +6,7 @@ const english = {
   "shell.twin.intro": "When participating chats share a topic, their residents discuss it on this device. Each discussion is saved as a new chat.",
   "shell.twin.results": "Chats from residents",
   "shell.twin.sources": "Participating chats",
+  "shell.twin.automatic": "Automatically include regular chats created in this village",
   "shell.twin.search": "Search by title or resident",
   "shell.twin.more": "Show more",
   "shell.twin.pause": "Pause conversations",

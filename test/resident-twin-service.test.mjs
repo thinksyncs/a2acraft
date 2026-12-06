@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -13,6 +13,67 @@ const sample=(id,message)=>[
  {type:'event_msg',payload:{type:'user_message',message}}
 ].map(JSON.stringify).join('\n');
 
+async function bornWithoutRunning(f){
+ for(let i=0;i<300;i++){
+  const state=await f.state();
+  if(state.conversations.some(chat=>chat.residentTwin))return state;
+  await delay(100);
+ }
+ assert.fail('Expected an automatic resident conversation');
+}
+
+test('two new village chats produce one local child with no configuration or manual run',async t=>{
+ const f=await moduleFixture(t);
+ const ids=[];
+ for(const [title,text] of [['通勤','路面電車の時刻表を見て、通勤の乗り換えを決めます。'],['旅日記','美術館へ行くため、路面電車の時刻表から出発時刻を調べます。']]){
+  const chat=(await f.post('conversations',{title,locale:'en'})).body;
+  ids.push(chat.id);
+  assert.equal((await f.post('send',{id:chat.id,text,model:'fixture-model'})).status,200);
+  await f.until(s=>s.conversations.some(row=>row.id===chat.id&&row.status==='completed'));
+ }
+ const village=await bornWithoutRunning(f);
+ const child=village.conversations.find(c=>c.residentTwin);
+ assert.deepEqual(new Set(child.residentTwin.sourceIds),new Set(ids));
+ assert.match(child.title,/Next question/i);
+ assert.match(child.characterName,/^[A-Za-z ]+$/);
+ assert.equal(village.residentTwin.sourceMode,'automatic');
+ assert.equal(village.residentTwin.enabled,true);
+ assert.ok(ids.every(id=>village.residentTwin.sourceIds.includes(id)));
+ assert.ok(!village.residentTwin.sourceIds.includes(child.id));
+ assert.equal((await f.post('resident-twin/run')).body.chatId,null);
+ assert.equal((await f.log()).filter(call=>call.method==='turn/start').length,2);
+});
+
+test('automatic participation can pause and resume an empty village, and old selections survive reload',async t=>{
+ const directory=await mkdtemp(path.join(tmpdir(),'a2a-twin-defaults-'));
+ t.after(()=>rm(directory,{recursive:true,force:true}));
+ const chats=[],file=path.join(directory,'resident-twin.json');
+ const open=()=>new ResidentTwinService({directory,getChats:()=>chats,canRun:()=>true,onChange:()=>{}}).load();
+ const fresh=await open();
+ assert.deepEqual(fresh.public().sourceIds,[]);
+ await fresh.configure({enabled:false,sourceMode:'automatic',sourceIds:[]});
+ await fresh.close();
+ const restored=await open(); assert.equal(restored.public().enabled,false);
+ await restored.configure({enabled:true,sourceMode:'automatic',sourceIds:[]});
+ chats.push({id:'one'},{id:'two'},{id:'project',project:{}},{id:'archive',migration:{}},{id:'born',residentTwin:{}});
+ assert.deepEqual(restored.public().sourceIds,['one','two']);
+ await restored.close();
+ for(const enabled of [false,true]){
+  await writeFile(file,JSON.stringify({version:1,revision:3,enabled,sourceIds:['one','archive'],locale:'en'}));
+  const old=await open();
+  assert.equal(old.public().enabled,enabled);
+  assert.equal(old.public().sourceMode,'selected');
+  assert.deepEqual(old.public().sourceIds,['one','archive']);
+  await old.close();
+ }
+ await writeFile(file,'{broken');
+ const damaged=await open();
+ assert.equal(damaged.public().enabled,false);
+ await damaged.configure({enabled:true,sourceMode:'automatic',sourceIds:[]});
+ assert.equal(damaged.public().enabled,true);
+ await damaged.close();
+});
+
 test('participating residents start a durable local chat automatically, with a separate cloud consent boundary',async t=>{
  const f=await moduleFixture(t);
  await f.post('local-mode');
@@ -23,17 +84,16 @@ test('participating residents start a durable local chat automatically, with a s
  ].join('\n')})).body.conversations;
  assert.equal(originals.length,3);
  const ids=originals.slice(0,2).map(c=>c.id);
- assert.equal((await f.state()).residentTwin.enabled,false);
+ const initial=(await f.state()).residentTwin;
+ assert.equal(initial.enabled,true);
+ assert.equal(initial.sourceMode,'automatic');
+ assert.ok(originals.every(chat=>!initial.sourceIds.includes(chat.id)));
  assert.equal((await f.post('resident-twin/run')).body.chatId,null);
  assert.equal((await f.post('resident-twin/configure',{enabled:true,sourceIds:[ids[0]]})).status,400);
  const settings=(await f.post('resident-twin/configure',{enabled:true,sourceIds:ids,locale:'en'})).body;
  assert.deepEqual(settings.sourceIds,ids);assert.equal(settings.enabled,true);
  // No map, SSE subscription, nearby avatars or manual run call.
- let child;
- for(let i=0;i<300&&!child;i++){
-  await delay(100);
-  child=(await f.state()).conversations.find(chat=>chat.residentTwin);
- }
+ const child=(await bornWithoutRunning(f)).conversations.find(chat=>chat.residentTwin);
  assert.ok(child,'automatic encounter should become a normal saved conversation');
  assert.deepEqual(new Set(child.residentTwin.sourceIds),new Set(ids));
  assert.deepEqual(new Set(child.residentTwin.sources.map(s=>s.messageId)),new Set(originals.slice(0,2).map(c=>c.messages[0].id)));
@@ -42,6 +102,10 @@ test('participating residents start a durable local chat automatically, with a s
  assert.ok(child.messages.every(m=>m.role==='assistant'&&m.origin==='resident-twin'&&m.text));
  assert.equal(child.messages.at(-1).text,child.residentTwin.question);
  assert.ok(child.messages.at(-1).residentQuestion);assert.ok(child.chatGroup.id);
+ const births=value=>value.items.filter(item=>item.type==='chat.born');
+ const [report]=births((await f.post('inbox')).body);
+ assert.equal(report.title,child.title);assert.equal(report.occurredAt,child.residentTwin.createdAt);
+ assert.deepEqual(report.source,{type:'chat',conversationId:child.id});assert.equal(report.readAt,null);
  assert.doesNotMatch(JSON.stringify(child),/CANARYBIRD/);
  assert.equal(child.migration.shareApproved,false);
  const context=localMessages(child,'Continue');
@@ -55,6 +119,10 @@ test('participating residents start a durable local chat automatically, with a s
  assert.equal(restored.residentTwin.lastChatId,child.id);
  assert.deepEqual(restored.conversations.find(row=>row.id===child.id),child);
  assert.deepEqual(restored.conversations.filter(row=>row.residentTwin).map(c=>c.id),[child.id]);
+ assert.deepEqual(births(restored.inbox),[report]);
+ const [read]=births((await f.post('inbox/read',{id:report.id})).body);
+ assert.ok(Number.isFinite(read.readAt));
+ assert.deepEqual(births((await f.post('inbox')).body),[read]);
  assert.equal((await f.post('resident-twin/run')).body.chatId,null);
  assert.equal((await f.log()).filter(entry=>entry.method==='turn/start').length,0);
  await f.post('connect',{allowCloud:true});

@@ -40,6 +40,7 @@
 <link rel="stylesheet" href="/message-markdown.css">
 <link rel="stylesheet" href="/connect-screen.css">
 <link rel="stylesheet" href="/chat-surface.css">
+<link rel="stylesheet" href="/resident-visit.css">
 </head>
 <body data-motion="full">
 <section id="connect-screen" aria-labelledby="connect-title" aria-busy="true">
@@ -160,6 +161,7 @@
         </div>
       </nav>
       <div id="practice-banner" class="practice-banner" hidden><strong data-i18n="shell.practice.town">練習用の街</strong><span data-i18n="shell.practice.banner">通常とは別のデータ · AIの処理には実際のChatGPT利用枠を使います</span></div>
+      <div class="birth-announcement" aria-live="polite" aria-atomic="true"><button id="birth-notice" type="button" hidden></button></div>
       <div id="workspace-tabs" aria-label="マップとチャットのタブ" data-i18n-aria-label="shell.workspace.tabs"></div>
       <section class="page-heading">
         <nav class="module-row" aria-label="ワークスペースモジュール" data-i18n-aria-label="shell.workspace.modules"><button class="module active" data-view="chat"><span aria-hidden="true">✧</span><h1 id="page-title"><!--i18n:shell.nav.chat-->会話</h1></button><button class="module" data-view="terminal" title="ローカルターミナルを開く" data-i18n-title="shell.terminal.open"><span aria-hidden="true">›_</span><b data-i18n="shell.nav.terminal">ターミナル</b></button><button class="module" data-view="inbox"><span aria-hidden="true">▤</span><b><!--i18n:shell.nav.inbox-->お知らせ <small id="inbox-tab-count">0</small></b></button><button class="module" data-view="todos"><span aria-hidden="true">◎</span><b>TODO</b></button><button class="module" data-view="reports"><span aria-hidden="true">▦</span><b data-i18n="shell.nav.reports">日報</b></button><button class="module image-module" data-view="image"><span aria-hidden="true">▧</span><b data-i18n="shell.nav.media">画像と資料</b></button></nav>
@@ -178,6 +180,10 @@
         <button id="village-resume-drafts" type="button" class="outline" hidden></button>
         <section id="village-work-board" class="village-work-board" hidden></section>
         <section id="history-village" aria-label="会話が育てる村" data-i18n-aria-label="shell.map.village"></section>
+        <div id="birth-visit" hidden>
+          <p id="birth-visit-name" role="status" aria-atomic="true"></p>
+          <button type="button" id="birth-visit-return"><span aria-hidden="true">↶</span><span id="birth-return-label"></span></button>
+        </div>
         <section id="project-village" aria-label="開発の全体マップ" data-i18n-aria-label="shell.map.development" hidden></section>
         <details id="town-facilities"><summary data-i18n="shell.town.legacy">旧パーティの広場・依頼の受注</summary>
         <div class="town-map" aria-label="武器屋・呪文屋・酒場・お城のある街マップ" data-i18n-aria-label="shell.town.facilities">
@@ -390,6 +396,7 @@
   </section>
   <section aria-labelledby="resident-twin-members">
     <div class="twin-source-heading"><h3 id="resident-twin-members" data-i18n="shell.twin.sources">参加させる会話</h3><button type="button" id="resident-twin-import" data-i18n="shell.history.import">会話を取り込む</button></div>
+    <label class="twin-participation"><input type="checkbox" id="resident-twin-automatic"><span data-i18n="shell.twin.automatic">村で作った通常の会話を自動で参加させる</span></label>
     <label data-i18n="shell.twin.search" for="resident-twin-query">タイトル・住民名で検索</label>
     <input id="resident-twin-query" type="search" autocomplete="off" aria-controls="resident-twin-sources">
     <div id="resident-twin-sources"></div>

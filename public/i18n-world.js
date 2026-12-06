@@ -1,6 +1,19 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "地図を見回し中": "Exploring the map",
+  "元の場所へ戻る": "Return to previous place",
+  "元の場所へ戻っています": "Returning to your previous place",
+  "{name}の場所へ移動中": "Travelling to {name}",
+  "{name}の場所": "Visiting {name}",
+  "この村人は今の地図にいません。": "This resident is no longer on the map.",
+  "川辺の読書散歩": "A riverside reading walk",
+  "散歩と読書": "Walking and reading",
+  "川沿いを歩いてから公園で本を読むなら、どの橋で折り返そう？": "Which bridge should we turn back at so we have time to read in the park after our riverside walk?",
+  "新しい会話が生まれました": "A new conversation has begun",
+  "住民の対話から新しい会話が生まれました。": "Two residents started a new conversation.",
+  "会話の誕生": "New conversation",
+  "地図で見る": "View on map",
   "作業会話": "Work chat",
   "{name}の作業会話": "{name}’s work chat",
   "応答 · {source}": "Replies · {source}",
@@ -59,6 +72,8 @@ const english = {
   "自動対話を停止しました。": "Automatic conversations paused.",
   "共通の話題を探しています…": "Looking for a shared topic…",
   "自動対話が有効です。": "Automatic conversations are on.",
+  "自動対話はオンです。共通の話題のある会話を待っています。": "Automatic conversations are on. Waiting for chats with a shared topic.",
+  "自動参加を保存": "Save automatic participation",
   "自動対話は停止中です。": "Automatic conversations are paused.",
   "関連する新しい発言はまだありません。": "No new related messages yet.",
   "新しい対話を保存しました。": "New conversation saved.",

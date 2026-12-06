@@ -180,7 +180,13 @@ def check_resident_switch(page, origin, output):
     assert chats[COMPANION][-2]["sentAs"] == {"conversationId": LEADER, "name": names[LEADER]}
     assert chats[SOLO][-2]["sentAs"] == {"conversationId": SOLO, "name": names[SOLO]}
     assert final["party"] == original_party
-    assert chats.keys() == original_chats.keys()
+    # A background dialogue can be born while switching roles. User-authored
+    # sends still belong exclusively to their original destination threads.
+    original_ids = set(original_chats)
+    assert original_ids <= chats.keys()
+    for extra in (c for c in final["conversations"] if c["id"] not in original_ids):
+        assert set(extra["residentTwin"]["sourceIds"]) <= original_ids
+        assert not any(message["role"] == "user" for message in extra["messages"])
     expected = {COMPANION: ["Are we still meeting at noon?", "Fixture result 1"],
                 SOLO: ["Water the rosemary", "Fixture result 2"]}
     for chat_id, messages in original_chats.items():

@@ -15,7 +15,8 @@ import {initMedia} from './media.js';
 import {initTown} from './town.js';
 import {initWorkspaceTabs,chatGroupsFor,groupForConversation} from './workspace-tabs.js';
 import {assignCharacterNames} from './character-names.js';
-import {initActivity} from './activity.js';
+import {initActivity,newestInbox} from './activity.js';
+import {initBirthNotice} from './birth-notice.js';
 import {createLocalChatControls} from './local-chat.js';
 import {initHistory} from './history.js';
 import {findAnchoredMessage} from './conversation-history.js';
@@ -35,7 +36,7 @@ import {commandProjectId,projectChatInstruction,projectChatTarget} from './proje
 import {projectVillageActivities} from './village-activity.js';
 import {createWorldRoom,button as roomButton} from './world-room.js';
 import {projectDemo} from './project-demo.js';
-import {villageDemoChats,villageDemoActivityState,villageDemoQuestSource} from './village-demo.js';
+import {villageDemoChats,villageDemoActivityState,villageDemoQuestSource,restoreVillageBirthSample,storeVillageBirthSampleRead} from './village-demo.js';
 import {renderAgentDelegation} from './agent-delegation-view.js';
 import {withAgentDelegationSample} from './agent-delegation-demo.js';
 import {createDraftPersistence,mergeRecoveredDrafts} from './draft-persistence.js';
@@ -47,6 +48,7 @@ const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const demo = new URLSearchParams(location.search).get('demo') === '1';
 const villageSample=demo&&new URLSearchParams(location.search).get('village')==='sample';
+const birthSample=villageSample&&new URLSearchParams(location.search).get('birth')==='sample';
 const projectSample=demo&&new URLSearchParams(location.search).get('projects')==='sample';
 const subagentSample=demo&&new URLSearchParams(location.search).get('subagents')==='sample';
 const desktop = window.desktop?.isElectron || window.desktop?.isTauri ? window.desktop : null;
@@ -117,7 +119,7 @@ const pendingSends=new Set();
 const pendingProjectInstructions=new Map();
 const conversationModeRequests=new Map();
 let demoCharacterNames={};
-let villageChatSeed, projectSeed;
+let villageChatSeed, birthChatSeed, projectSeed;
 try{const saved=JSON.parse(localStorage.getItem(storeKey+'-character-names')||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))demoCharacterNames=saved;}catch{}
 function nameDemoChats(rows){
   for(const chat of rows)if(typeof demoCharacterNames[chat.id]==='string'&&demoCharacterNames[chat.id].trim())chat.characterName=demoCharacterNames[chat.id];
@@ -310,7 +312,9 @@ async function acceptVillageIdea(invite){
  return todoView.startInvitation(invite,{party,sampleItem});
 }
 function receiveEncounters(value){state.encounters=value;village.render();}
-const village=initVillage({api,demo,isVillageReady:()=>historyLoaded,getWorkOffline:()=>serverUnavailable,onOpenWorkChat:openWorkConversation,onOpenWorkProject:(id,jobId)=>projects.openWork(id,jobId),encounterActions:{
+let birthOrigin=null, birthCamera=null;
+const birthBar=$('#birth-visit'), birthReturn=$('#birth-visit-return');
+const village=initVillage({api,demo,onResidentVisitChange:updateBirthCamera,isVillageReady:()=>historyLoaded,getWorkOffline:()=>serverUnavailable,onOpenWorkChat:openWorkConversation,onOpenWorkProject:(id,jobId)=>projects.openWork(id,jobId),encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
 },initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenTwin:()=>residentTwin.open(),onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
@@ -325,7 +329,9 @@ const village=initVillage({api,demo,isVillageReady:()=>historyLoaded,getWorkOffl
     },
     send:sendTeamChatMessage
   }});
-const residentTwin=initResidentTwin({api,demo,getState:()=>state,getChats:()=>chats,onOpenChat:openResidentChat,onOpenHistory:()=>history.open({fromVillage:true}),
+$('#history-village').append(birthBar);
+birthReturn.addEventListener('click',()=>village.returnFromResidentVisit());
+const residentTwin=initResidentTwin({api,demo,onVisitBirth:id=>visitReportedBirth(id),getState:()=>state,getChats:()=>chats,onOpenChat:openResidentChat,onOpenHistory:()=>history.open({fromVillage:true}),
   onState:next=>{if(next && next.revision >= (state.residentTwin?.revision ?? 0))state.residentTwin=next;}
 });
 const adventure=initAdventure({api,demo,getState:()=>state,getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onState:applyAdventureState,onProgress:()=>openFacilityView('progress'),onTown:()=>{townSection('town');village.focus();},notify:toast});
@@ -433,7 +439,88 @@ function openPartyMap(onOpen){
   });
 }
 function openPartyBoard(){openPartyMap(()=>town.openBoard());}
-const activityView=initActivity({api,demo,storeKey,getState:()=>state,getChats:()=>chats,getContextBoard:()=>contextBoard,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onState:(kind,value)=>{state[kind]=value;activityView.render();},onOpen:openActivitySource,notify:toast});
+let observedInbox;
+function receiveInbox(value){
+  observedInbox=newestInbox(observedInbox,value);
+  state.inbox=observedInbox;
+}
+const activityView=initActivity({api,demo,storeKey,getState:()=>state,getChats:()=>chats,getContextBoard:()=>contextBoard,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),
+  onState:(kind,value)=>{
+    if(kind==='inbox'){
+      receiveInbox(value);
+      if(birthSample)storeVillageBirthSampleRead(localStorage,state.inbox);
+    }else state[kind]=value;
+    activityView.render();
+    birthNotice.render();
+  },onOpen:openActivitySource,onVisitBirth:item=>visitBirthOnMap(item.source.conversationId),notify:toast});
+const birthNotice=initBirthNotice($('#birth-notice'),{getInbox:()=>state.inbox,getChats:()=>chats,onVisit:item=>activityView.visitBirth(item)});
+// The map title is a programmatic entry point, outside the ordinary Tab order.
+// Give someone entering the map direct access to its pending report.
+$('#village-title').addEventListener('keydown',event=>{
+  const report=$('#birth-notice');
+  if(event.key==='Tab'&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!report.hidden){
+    event.preventDefault();
+    report.focus();
+  }
+});
+
+function visitReportedBirth(id){
+  const item=state.inbox?.items?.find(entry=>entry.type==='chat.born'&&entry.source.conversationId===id);
+  return item?activityView.visitBirth(item):visitBirthOnMap(id);
+}
+
+function visitBirthOnMap(id){
+  if(!chats.some(chat=>chat.id===id&&chat.residentTwin)||$('#workspace').hidden){
+    toast(worldText('この村人は今の地図にいません。'));
+    return false;
+  }
+  const origin=birthOrigin||{view,section:currentTownSection,trigger:document.activeElement};
+  let started=false;
+  switchView('town',()=>{
+    townSection('town');
+    birthOrigin=origin;
+    started=village.visitResident(id);
+    if(started){
+      $('#history-village').scrollIntoView({block:'nearest',behavior:'instant'});
+      birthReturn.focus({preventScroll:true});
+    }else{
+      if(!birthCamera)birthOrigin=null;
+      toast(worldText('この村人は今の地図にいません。'));
+    }
+  });
+  // The camera supplies the transition, including in the expanded workbench.
+  if(pendingView==='town')finishViewTransition();
+  return started;
+}
+
+function renderBirthCamera(){
+  if(!birthCamera)return;
+  const chat=chats.find(item=>item.id===birthCamera.id);
+  const name=chat?.characterName||chat?.title||worldText('村人');
+  const label={returning:'元の場所へ戻っています',visiting:'{name}の場所へ移動中',interrupted:'地図を見回し中',arrived:'{name}の場所'}[birthCamera.phase];
+  $('#birth-visit-name').textContent=worldText(label,{name});
+  $('#birth-return-label').textContent=worldText('元の場所へ戻る');
+  birthReturn.setAttribute('aria-disabled',String(birthCamera.phase==='returning'));
+}
+
+function updateBirthCamera(next,reason){
+  const previous=birthCamera;
+  birthCamera=next;
+  birthBar.hidden=!next;
+  if(next){renderBirthCamera();return;}
+  const origin=birthOrigin;
+  birthOrigin=null;
+  if(reason!=='return'||previous?.phase!=='returning'||!origin||view!=='town')return;
+  const restoreFocus=()=>{
+    let trigger=origin.trigger;
+    if(!trigger?.isConnected&&trigger?.dataset.inboxOpen)trigger=$('[data-inbox-open="'+CSS.escape(trigger.dataset.inboxOpen)+'"]');
+    if(trigger?.isConnected&&trigger!==document.body&&trigger.getClientRects().length)trigger.focus({preventScroll:true});
+    else if(view==='town')$('#village-canvas').focus({preventScroll:true});
+    else $('#town-navigation-title').focus({preventScroll:true});
+  };
+  if(origin.view!=='town')switchView(origin.view,restoreFocus);
+  else{if(origin.section!==currentTownSection)townSection(origin.section);restoreFocus();}
+}
 const localChat=createLocalChatControls({api,onChange:()=>updateComposer()});
 const history=initHistory({api,getDemo:()=>demo,isLocal:()=>state.executionMode!=='online',getPersistenceError:()=>state.persistenceError,onRetrySave:async()=>{await api('history/save');state.persistenceError=null;updateState();history.render();},onImported:result=>{
   for(const chat of result.conversations||[])if(!chats.some(item=>item.id===chat.id))chats.push(chat);
@@ -902,6 +989,8 @@ function quotaHtml() {
   return output || `<div class="quota-window"><div class="quota-label"><span>${chatText('利用枠')}</span><strong>— <small>${chatText('未取得')}</small></strong></div><div class="bar"></div><div class="quota-reset">${chatText('接続後に実際の残量を表示します')}</div></div>`;
 }
 function updateState() {
+  receiveInbox(state.inbox);
+  birthNotice.render();
   residentTwin.render();
   projects.render();
   if(!demo&&state.plugins)pluginView.hydrate(state.plugins);else pluginView.render();todoView.hydrate();mediaView.render();
@@ -1133,6 +1222,7 @@ function updateHud() {
   setText('#mission-title', running?.title || chat?.title || chatText('会話未選択'));
   setText('#mission-state', running ? (chatText(statusLabels[running.status] || running.status)).toUpperCase() : chatText('READY · 入力待ち'));
   activityView.render();
+  birthNotice.render();
   setText('#service-codex', demo ? 'CODEX DEMO' : state.connected ? 'CODEX ONLINE' : 'CODEX OFFLINE');
   setText('#service-runtime', desktop ? desktopName.toUpperCase() + ' · LOCAL' : 'BROWSER · LOCAL');
   document.body.classList.toggle('has-running-task', Boolean(running));
@@ -1829,6 +1919,12 @@ async function boot() {
       {id:'demo2',title:'Prompt 17',status:'idle',messages:[]}, {id:'demo3',title:'Prompt 18',status:'idle',messages:[]}, {id:'demo4',title:'Prompt 19',status:'idle',messages:[]},
       ...structuredClone(villageChatSeed)
     ]);
+    if(birthSample){
+      const sample=restoreVillageBirthSample(chats,localStorage);
+      birthChatSeed=sample.chat;
+      chats.push(...nameDemoChats([structuredClone(birthChatSeed)]));
+      state.inbox=sample.inbox;
+    }
     if(villageSample){try{restoreDemoVisits(localStorage,chats);}catch(error){toast(error.message);}}
     state.adventure=adventure.demoSnapshot();
     recordSampleVillageResult(chats,state.adventure?.journal[0]);
@@ -1884,7 +1980,8 @@ function subscribeEvents() {
   eventStream.addEventListener('encounters',event=>receiveEncounters(JSON.parse(event.data)));
   eventStream.addEventListener('todos',event=>{state.todos=JSON.parse(event.data);todoView.hydrate();castle.render();town.render();village.render();pluginView.render();updateChatIdentity();});
   eventStream.addEventListener('media',event=>{state.media=JSON.parse(event.data);mediaView.render();todoView.hydrate();});
-  for(const kind of ['inbox','schedules','reports'])eventStream.addEventListener(kind,event=>{state[kind]=JSON.parse(event.data);activityView.render();});
+  eventStream.addEventListener('inbox',event=>{receiveInbox(JSON.parse(event.data));activityView.render();birthNotice.render();});
+  for(const kind of ['schedules','reports'])eventStream.addEventListener(kind,event=>{state[kind]=JSON.parse(event.data);activityView.render();});
   eventStream.addEventListener('activity-error',event=>toast(JSON.parse(event.data).error));
   eventStream.addEventListener('conversation',event => { const chat = JSON.parse(event.data), index = chats.findIndex(item => item.id === chat.id); if (index < 0) chats.push(chat); else chats[index] = chat; queueConversationRender(); });
   eventStream.onerror = () => {
@@ -1896,12 +1993,19 @@ onLocaleChange(() => {
   if(villageChatSeed?.length){
     const translated=villageDemoChats();refreshSampleCopy(chats,villageChatSeed,translated);villageChatSeed=translated;
   }
+  if(birthChatSeed){
+    const {chat}=restoreVillageBirthSample(chats,localStorage);
+    refreshSampleCopy(chats,[birthChatSeed],[chat]);birthChatSeed=chat;
+    const report=state.inbox?.items.find(row=>row.source?.conversationId===chat.id);
+    if(report)report.title=chat.title;
+  }
   if(projectSeed){
     const translated=projectDemo();refreshSampleCopy(chats,projectSeed.chats,translated.chats);refreshSampleCopy(state.projects,projectSeed.projects,translated.projects);projectSeed=translated;
   }
   if(subagentSample)chats=withAgentDelegationSample(chats,{enabled:true});
   updateAppNavigation();
   updateAdventureReturn();
+  renderBirthCamera();
   updateState();
   renderChats();
 });

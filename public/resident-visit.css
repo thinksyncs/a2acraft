@@ -1,0 +1,111 @@
+/* Keep the report in the workspace flow so it never covers an editor or map control. */
+.birth-announcement {
+  position: relative;
+  flex: none;
+  min-width: 0;
+}
+#birth-notice, #birth-visit {
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: normal;
+}
+#birth-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  width: fit-content;
+  min-width: min(380px, 100%);
+  max-width: 100%;
+  min-height: 54px;
+  margin: 0 0 8px;
+  padding: 8px 14px;
+  border: 1px solid #8f9c82;
+  border-inline-start: 4px solid #dbbc78;
+  border-radius: 9px;
+  background: #20382f;
+  color: #f6f1e4;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+}
+#birth-notice:hover {
+  background: #2d483c;
+  border-color: #d4be8c;
+}
+.birth-notice-label {
+  grid-column: 1;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #d6e2d3;
+}
+.birth-notice-title, #birth-visit-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.birth-notice-action {
+  grid-area: 1 / 2 / 3 / 3;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #ffe2a8;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+#birth-visit {
+  position: absolute;
+  z-index: 9;
+  inset: 12px auto auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: calc(100% - 24px);
+  padding: 5px 6px 5px 14px;
+  border: 1px solid #889a84;
+  border-radius: 10px;
+  background: #192f2b;
+  color: #f5f2e8;
+}
+#birth-visit-name { margin: 0; }
+.history-village #birth-visit-return {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid #e8cb90;
+  border-radius: 7px;
+  background: #ecd397;
+  color: #182d24;
+  font: 600 16px/1.45 'Noto Sans JP', system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#birth-visit-return > [aria-hidden] { font: 22px/1 system-ui, sans-serif; }
+.history-village #birth-visit-return:hover { background: #ffe5aa; color: #12251b; }
+#birth-notice:focus-visible, #birth-visit-return:focus-visible {
+  outline: 3px solid #ffe2a6;
+  outline-offset: 2px;
+}
+#birth-notice[hidden], #birth-visit[hidden] { display: none; }
+.history-village:has(>#birth-visit:not([hidden])) .village-heading { visibility: hidden; }
+@media(max-width:600px) {
+  #birth-notice { width: 100%; column-gap: 8px; padding-inline: 10px; }
+  .history-village #birth-visit-return { max-width: 66%; }
+  #birth-return-label { text-wrap: balance; }
+  #birth-visit { inset: 8px 8px auto; max-width: none; gap: 6px; padding-inline-start: 10px; }
+}
+
+
+@media(max-height:600px) {
+  #town-view:has(#history-village[data-visit-resident]) :is(#village-work-board, #village-resume-drafts) {
+    display: none;
+  }
+}

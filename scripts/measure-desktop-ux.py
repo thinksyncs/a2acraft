@@ -23,6 +23,7 @@ from conversation_history_check import check_conversation_history, history_fixtu
 from project_pr_check import check_project_pr, project_pr_fixture
 from project_cloud_check import check_project_cloud, project_cloud_fixture
 from resident_switch_check import check_resident_switch, switch_fixture
+from resident_birth_check import birth_fixture, check_resident_birth
 from village_work_check import check_handoff_refresh, check_village_work, handoff_refresh_fixture, work_fixture
 
 
@@ -210,6 +211,8 @@ if __name__ == "__main__":
                                           (project_pr_fixture, check_project_pr, "project-pr"),
                                           (project_cloud_fixture, check_project_cloud, "project-cloud")]:
                     check_fixture(browser, args.root.resolve(), args.output / name, seed, test)
+                check_fixture(browser, args.root.resolve(), args.output / "resident-birth",
+                              birth_fixture, check_resident_birth, width=390, height=844, locale="ja-JP")
                 check_fixture(browser, args.root.resolve(), args.output / "resident-switch-en-narrow",
                               switch_fixture, check_resident_switch, width=390, height=844, locale="en-US")
     output = json.dumps(results, ensure_ascii=False, indent=2) + "\n"

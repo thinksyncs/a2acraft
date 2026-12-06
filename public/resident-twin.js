@@ -43,12 +43,13 @@ export function renderTwinOrigin(notice, chat, openChat) {
   }
 }
 
-export function initResidentTwin({api, getState, getChats, onState, onOpenChat, onOpenHistory, demo=false}) {
+export function initResidentTwin({api, getState, getChats, onState, onOpenChat, onOpenHistory, onVisitBirth, demo=false}) {
   const get = id => document.getElementById('resident-twin-' + id);
   const dialog = get('dialog'), filter = get('query'), sources = get('sources'), results = get('results');
   const save = get('save'), pause = get('pause'), run = get('run'), status = get('status');
+  const automatic = get('automatic');
   const moreSources = get('more-sources'), moreResults = get('more-results');
-  let draft = new Set(), revision, sourceLimit = 30, resultLimit = 2;
+  let draft = new Set(), draftAutomatic = false, revision, sourceLimit = 30, resultLimit = 2;
   let saving = false, running = false, feedback = '', sourceKey, resultKey;
   const config = () => getState()?.residentTwin;
   const openChat = id => { dialog.close(); onOpenChat(id); };
@@ -61,6 +62,7 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
     input.checked = draft.has(chat.id);
     input.disabled = demo || saving || !config();
     input.addEventListener('change', () => {
+      draftAutomatic = false;
       if (input.checked) draft.add(chat.id); else draft.delete(chat.id);
       feedback = '';
       controls();
@@ -85,23 +87,31 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
       card.append(line);
     }
     if (twin.question) card.append(node('p', twin.question, 'twin-question'));
+    if (onVisitBirth) card.append(action(worldText('地図で見る'), () => { dialog.close(); onVisitBirth(chat.id); }));
     card.append(action(worldText('このチャットを開く'), () => openChat(chat.id)));
     return card;
   }
 
   function controls() {
     const state = config(), enabled = state?.enabled, ready = !demo && !!state;
-    const changed = draft.size !== state?.sourceIds?.length || state?.sourceIds?.some(id => !draft.has(id));
-    get('selection').textContent = worldText(draft.size < 2 ? '{count}件選択 · 開始には2件以上の会話が必要です。' : '{count}件選択', {count:draft.size});
-    save.textContent = worldText(draft.size < 2 && enabled ? '選択を保存して自動対話を停止' : enabled ? '参加者を保存' : '自動対話を始める');
-    save.disabled = !ready || saving || (!enabled && draft.size < 2) || (enabled && !changed);
-    pause.hidden = run.hidden = !enabled;
+    const changed = draftAutomatic !== (state?.sourceMode === 'automatic') ||
+      draft.size !== state?.sourceIds?.length || state?.sourceIds?.some(id => !draft.has(id));
+    automatic.checked = draftAutomatic;
+    automatic.disabled = !ready || saving;
+    get('selection').textContent = worldText(draftAutomatic || draft.size >= 2 ? '{count}件選択' : '{count}件選択 · 開始には2件以上の会話が必要です。', {count:draft.size});
+    const canEnable = draftAutomatic || draft.size >= 2;
+    save.textContent = worldText(!enabled ? '自動対話を始める' : draftAutomatic ? '自動参加を保存' : canEnable ? '参加者を保存' : '選択を保存して自動対話を停止');
+    save.disabled = !ready || saving || (!enabled && !canEnable) || (enabled && !changed);
+    save.hidden = enabled && !changed;
+    pause.hidden = !enabled;
+    run.hidden = !enabled || draft.size < 2;
     pause.disabled = saving || !ready;
-    run.disabled = saving || running || state?.running || changed || !ready;
+    run.disabled = saving || running || state?.running || changed || !ready || draft.size < 2;
     const label = demo ? '自分の村で会話を選ぶと、ここで住民の対話を始められます。'
       : !state ? '情報を読み込み中…' : saving ? '保存しています…'
       : (running || state.running) && enabled ? '共通の話題を探しています…'
-      : state.lastError || feedback || (enabled ? '自動対話が有効です。' : '自動対話は停止中です。');
+      : state.lastError || feedback || (!enabled ? '自動対話は停止中です。' : state.sourceMode === 'automatic' && state.sourceIds.length < 2
+        ? '自動対話はオンです。共通の話題のある会話を待っています。' : '自動対話が有効です。');
     const next = worldText(label);
     if (status.textContent !== next) status.textContent = next;
   }
@@ -111,14 +121,16 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
     const state = config(), chats = getChats();
     if (state && state.revision !== revision) {
       revision = state.revision;
+      draftAutomatic = state.sourceMode === 'automatic';
       draft = new Set(state.sourceIds);
       sourceKey = undefined;
     }
+    if (draftAutomatic && state) draft = new Set(state.automaticSourceIds);
     const term = filter.value.trim().toLocaleLowerCase(getLocale());
     const matches = chats.filter(chat => !chat.residentTwin && (!term ||
       [chat.title, chat.characterName].some(value => value?.toLocaleLowerCase(getLocale()).includes(term))));
     const visible = matches.slice(0, sourceLimit).map(chat => [chat,twinWorkStatus(chat,getState())]);
-    const key = JSON.stringify([getLocale(),term,saving,!!state,visible.map(([c,s]) => [c.id,c.title,c.characterName,s])]);
+    const key = JSON.stringify([getLocale(),term,saving,!!state,visible.map(([c,s]) => [c.id,c.title,c.characterName,s,draft.has(c.id)])]);
     if (key !== sourceKey) {
       sourceKey = key;
       const current = document.activeElement;
@@ -139,19 +151,28 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
     controls();
   }
 
-  async function configure(enabled, selectedIds) {
+  async function configure(enabled, selectedIds, useAutomatic) {
     const state = config();
     if (!state || demo || saving) return;
+    const trigger = document.activeElement;
     const available = new Set(getChats().filter(chat => !chat.residentTwin).map(chat => chat.id));
     const ids = selectedIds.filter(id => available.has(id));
     saving = true;
     render();
     try {
-      const next = await api('resident-twin/configure',{enabled,sourceIds:ids,locale:getLocale(),revision:state.revision});
+      const participation = useAutomatic ? {sourceMode:'automatic',sourceIds:[]} : {sourceIds:ids};
+      const next = await api('resident-twin/configure',{enabled,...participation,locale:getLocale(),revision:state.revision});
       onState(next);
       feedback = enabled ? '参加者を更新しました。' : '自動対話を停止しました。';
     } catch (error) { feedback = error.message; }
-    finally { saving = false; render(); }
+    finally {
+      saving = false; render();
+      if (dialog.open && [save,pause].includes(trigger) &&
+          [trigger,dialog,document.body].includes(document.activeElement)) {
+        const next = !save.hidden && !save.disabled ? save : !pause.hidden ? pause : automatic;
+        next.focus({preventScroll:true});
+      }
+    }
   }
 
   async function runNow() {
@@ -171,8 +192,9 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
   get('close').addEventListener('click', () => dialog.close());
   get('import').hidden = demo;
   get('import').addEventListener('click', () => onOpenHistory());
-  save.addEventListener('click', () => configure(draft.size >= 2, [...draft]));
-  pause.addEventListener('click', () => configure(false,config().sourceIds));
+  automatic.addEventListener('change', () => { draftAutomatic = automatic.checked; feedback = ''; render(); });
+  save.addEventListener('click', () => configure(draftAutomatic || draft.size >= 2, [...draft], draftAutomatic));
+  pause.addEventListener('click', () => configure(false,config().sourceIds,config().sourceMode === 'automatic'));
   run.addEventListener('click', runNow);
   filter.addEventListener('input', () => { sourceLimit = 30; render(); });
   moreSources.addEventListener('click', () => { sourceLimit += 30; render(); });

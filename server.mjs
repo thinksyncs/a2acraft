@@ -149,7 +149,7 @@ function createConversations({title,groupTitle,newGroup=false,single=false,initi
   const memberById=new Map(conversations.map(chat=>[chat.id,chat]));
   let group=newGroup?null:current.items.findLast(item=>item.conversationIds.length<4&&item.conversationIds.every(id=>memberById.get(id)?.projectContextId===projectContextId));
   if(!group)group={id:randomUUID(),title:groupTitle||project?.name||(locale==='en'?`Chat ${current.items.length+1}`:`チャット ${current.items.length+1}`),conversationIds:[]};
-  const created=Array.from({length:newGroup&&!single?4:1},(_,index)=>({...newConversation((!newGroup&&title)||(locale==='en'?`Chat ${conversations.length+index+1}`:null),conversations.length+index),chatGroup:groupMetadata(group,revision),...(project?{projectContextId:project.id}:{})}));
+  const created=Array.from({length:newGroup&&!single?4:1},(_,index)=>({...newConversation((!newGroup&&title)||(locale==='en'?`Chat ${conversations.length+index+1}`:null),conversations.length+index),locale,chatGroup:groupMetadata(group,revision),...(project?{projectContextId:project.id}:{})}));
   assignCharacterNames([...conversations,...created],{locale});
   // Publish only after a durable save; failure creates neither chats nor an empty tab.
   await writeConversations([...conversations,...created]);
@@ -160,7 +160,7 @@ function createConversations({title,groupTitle,newGroup=false,single=false,initi
  });
  return writing;
 }
-function persistResidentDialogue(pair,dialogue,isCurrent){
+function persistResidentDialogue(pair,dialogue,isCurrent,locale){
  writing=writing.catch(()=>{}).then(async()=>{
   // Both privacy changes and queued history imports may complete during inference.
   if(!isCurrent())return null;
@@ -174,9 +174,10 @@ function persistResidentDialogue(pair,dialogue,isCurrent){
   Object.assign(chat,{createdAt:now,updatedAt:now,chatGroup:groupMetadata(group,groups.revision+1),messages:lines,
    residentTwin:{key:pair.key,topic:pair.topic,sourceIds:[...pair.sourceIds],sources,method:dialogue.method,question:dialogue.question,createdAt:now},
    migration:{source:'resident-twin',method:'resident-twin',sourceDigest:historyDigest(lines),contextSent:false,shareApproved:false}});
-  assignCharacterNames([...conversations.map(({characterName})=>({characterName})),chat],{locale:residentTwin.settings.value.locale});
+  assignCharacterNames([...conversations.map(({characterName})=>({characterName})),chat],{locale});
   await writeConversations([...conversations,chat]);
   conversations.push(chat);broadcast('conversation',chat);broadcast('chat-groups',groupsFor(conversations));
+  queueActivitySync();
   return chat.id;
  });
  return writing;
@@ -257,7 +258,7 @@ const scheduledStops=new Set(),scheduledQuotaStops=new Map(),scheduledRuntime=ne
 function broadcast(type,payload){for(const res of clients)res.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);}
 function publicState(){return {...state,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),workQuestPlanning:generationWaiter?.kind==='plan',active:encounters.active||Boolean(projects?.active.size)||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active||conversations.some(c=>['starting','running','stopping'].includes(c.status))};}
 function emit(){broadcast('state',publicState());}
-function changed(c){c.updatedAt=Date.now();if(['completed','failed','cancelled'].includes(c.status)&&c.activity&&!c.activity.completedAt)c.activity.completedAt=c.updatedAt;const saved=save();broadcast('conversation',c);if(['completed','failed','cancelled'].includes(c.status))saved.then(()=>{queueActivitySync();if(c.project||world?.value.links[c.id])world?.observe().catch(()=>{});}).catch(()=>{});return saved;}
+function changed(c){c.updatedAt=Date.now();if(['completed','failed','cancelled'].includes(c.status)&&c.activity&&!c.activity.completedAt)c.activity.completedAt=c.updatedAt;const saved=save();broadcast('conversation',c);if(['completed','failed','cancelled'].includes(c.status))saved.then(()=>{residentTwin?.conversationSettled(c);queueActivitySync();if(c.project||world?.value.links[c.id])world?.observe().catch(()=>{});}).catch(()=>{});return saved;}
 startupStage('local-stores');
 const inbox=await new InboxStore(data,value=>broadcast('inbox',value)).load();
 const schedules=await new SchedulerStore(data,value=>{broadcast('schedules',value);if(activityReady)emit();}).load();
@@ -652,7 +653,9 @@ function queueActivitySync(){
   const messages=chat.activity?.id?[]:['user','assistant'].map(role=>chat.messages.findLast(m=>m.role===role))
    .filter(Boolean).map(({id,role})=>({id,role}));
   return {id:chat.id,title:chat.title,status:chat.status,activity:chat.activity,messages};
- }),todos:todos.value,party:durableParty});
+ }),residentBirths:durableConversations.filter(chat=>chat.residentTwin).map(chat=>({
+  id:chat.id,title:chat.title,createdAt:chat.residentTwin.createdAt
+ })),todos:todos.value,party:durableParty});
  activityWork=activityWork.catch(()=>{}).then(async()=>{
   await inbox.observe(snapshot);
   const events=await schedules.tick({todos:snapshot.todos,party:snapshot.party});

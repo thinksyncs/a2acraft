@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {LocalStore} from './local-store.mjs';
 
 const maximumItems=500,maximumSeen=10000;
-const kinds=new Set(['chat.completed','chat.failed','todo.completed','todo.failed','todo.paused','party.completed','party.failed','party.paused','reminder','followup']);
+const kinds=new Set(['chat.born','chat.completed','chat.failed','todo.completed','todo.failed','todo.paused','party.completed','party.failed','party.paused','reminder','followup']);
 const timestamp=value=>Number.isFinite(value)&&value>=0?value:null;
 const label=(value,fallback)=>typeof value==='string'&&value.trim()?value.trim().slice(0,120):fallback;
 const identifier=value=>typeof value==='string'&&value.length>0&&value.length<=256?value:null;
@@ -29,6 +29,15 @@ function events(snapshot){
   const body=category+(status==='completed'?'が完了しました':status==='failed'?'でエラーが発生しました':'を中断しています');
   result.push({id:digest([type,key]),type,status,title:label(name,category),body:body+'。開いて内容を確認できます。',occurredAt:timestamp(occurredAt),source});
  };
+ // The durable child chat is the receipt. Replaying the snapshot also recovers
+ // a birth if the process stopped between saving the chat and writing the inbox.
+ for(const birth of snapshot?.residentBirths||[]){
+  const conversationId=identifier(birth?.id),occurredAt=timestamp(birth?.createdAt);
+  if(!conversationId||occurredAt===null)continue;
+  result.push({id:digest(['chat.born',conversationId]),type:'chat.born',status:'born',
+   title:label(birth.title,'新しい会話'),body:'住民の対話から新しい会話が生まれました。',
+   occurredAt,source:{type:'chat',conversationId}});
+ }
  for(const chat of Array.isArray(snapshot?.conversations)?snapshot.conversations:[]){
   const conversationId=identifier(chat?.id);if(!conversationId||!['completed','failed'].includes(chat.status))continue;
   const messages=Array.isArray(chat.messages)?chat.messages:[],user=messages.findLast(message=>message?.role==='user'),assistant=messages.findLast(message=>message?.role==='assistant');
@@ -74,7 +83,15 @@ export class InboxStore extends LocalStore{
  observe(snapshot){
   const candidates=events(structuredClone(snapshot));
   return this.enqueue(async()=>{
-   const seen=new Set(this.value.seen),added=candidates.filter(item=>{if(seen.has(item.id))return false;seen.add(item.id);return true;});
+   const {items}=this.value,retained=new Set(items.map(item=>item.id)),seen=new Set(this.value.seen);
+   const cutoff=items.length===maximumItems?Math.min(...items.map(item=>item.occurredAt??item.createdAt)):null;
+   const added=candidates.filter(item=>{
+    if(seen.has(item.id)||retained.has(item.id))return false;
+    // A village can retain more conversations than the delivery ledger. A
+    // historical birth older than the entire inbox cannot occupy a visible slot.
+    if(item.type==='chat.born'&&cutoff!==null&&item.occurredAt<cutoff)return false;
+    seen.add(item.id);return true;
+   });
    if(!added.length)return this.public();
    await this.mutate(value=>{
     const createdAt=Date.now();

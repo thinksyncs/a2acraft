@@ -851,3 +851,73 @@ test('the sample village never downloads a timetable, including with a restored 
   toggle.checked=true;toggle.onchange();
   assert.equal(toggle.checked,false);assert.equal(calls,0);
 });
+
+
+test('a resident visit lifts, crosses and descends onto the named person, and reverses to the exact original view', t => {
+  const changes=[];
+  const f=fixture(t,{extraChats:[distantChat],meetingOptions:{onResidentVisitChange:state=>changes.push(state)}});
+  const original=f.camera(), controlled=f.view.getControlledSquadId();
+  const directory=f.element('village-directory'),context=f.element('village-context');
+  directory.open=true;assert.equal(context.open,true);
+  assert.equal(f.view.visitResident('missing'),false);
+  assert.equal(f.view.visitResident(distantChat.id),true);
+  const sampleFlight=()=>{
+    const phases=new Set();
+    let lowest=Infinity;
+    for(let i=0;i<22;i++){
+      phases.add(f.root.dataset.visitPhase);lowest=Math.min(lowest,Number(f.camera().zoom));f.advance(1,80);
+    }
+    for(const phase of ['ascent','crossing','descent'])assert.ok(phases.has(phase),phase);
+    return lowest;
+  };
+  assert.ok(sampleFlight()<Number(original.zoom));
+  const marker=f.element('village-visit-marker');
+  assert.equal(f.root.dataset.visitPhase,'arrived');
+  assert.equal(marker.hidden,false);assert.equal(marker.textContent,distantChat.characterName);
+  assert.ok(Math.abs(Number(f.camera().x)-Number(marker.dataset.worldX))<1);
+  assert.ok(Math.abs(Number(f.camera().y)-Number(marker.dataset.worldY))<1);
+  assert.equal(f.root.dataset.encounterId,undefined);
+  assert.equal(f.view.getControlledSquadId(),controlled);
+  f.view.saveView();
+  assert.deepEqual(JSON.parse(f.storage.get(f.key)).camera,{x:+original.x,y:+original.y,zoom:+original.zoom});
+  assert.equal(f.view.returnFromResidentVisit(),true);
+  assert.equal(f.root.dataset.visitDirection,'return');assert.ok(sampleFlight()<Number(original.zoom));
+  assert.deepEqual(f.camera(),original);assert.equal(marker.hidden,true);
+  assert.equal(context.open,true);assert.equal(directory.open,true);
+  assert.deepEqual(changes.map(record=>record?.phase),['visiting','arrived','returning',undefined]);
+});
+
+test('a visit can be interrupted, retargeted or exited without losing or persisting an intermediate camera',t=>{
+  const other={...distantChat,id:'second-watch',characterName:'サラ'};
+  const resets=[];
+  const f=fixture(t,{extraChats:[distantChat,other],meetingOptions:{onResidentVisitChange:(state,reason)=>{if(!state)resets.push(reason);}}}),origin=f.camera();
+  f.view.visitResident(distantChat.id);f.advance(4);f.element('village-zoom-in').click();
+  const manuallySet=f.camera();f.advance(18);
+  assert.deepEqual(f.camera(),manuallySet);assert.equal(f.root.dataset.visitPhase,'interrupted');
+  f.view.visitResident(other.id);f.advance(6);
+  f.view.returnFromResidentVisit();f.advance(2);
+  f.view.visitResident(distantChat.id);f.advance(20);
+  assert.equal(f.element('village-visit-marker').textContent,distantChat.characterName);
+  f.view.returnFromResidentVisit();f.advance(3);
+  f.view.setVisible(false);f.view.setVisible(true);
+  assert.deepEqual(resets,['leave']);
+  assert.deepEqual(f.camera(),origin);assert.equal(f.root.dataset.visitResident,undefined);
+  assert.equal(f.view.returnFromResidentVisit(),false);
+});
+
+test('reduced motion and paused views snap directly to the resident and back, including during a live layout update',t=>{
+  const f=fixture(t),origin=f.camera();
+  f.chats[0].status='running';f.chats.push(distantChat);
+  document.body.dataset.motion='reduced';
+  assert.equal(f.view.visitResident(distantChat.id),true);
+  assert.equal(f.root.dataset.visitPhase,'arrived');
+  assert.equal(f.element('village-visit-marker').hidden,false);
+  f.view.returnFromResidentVisit();assert.deepEqual(f.camera(),origin);
+  delete document.body.dataset.motion;
+  f.view.visitResident(distantChat.id);f.advance(3);
+  f.element('village-motion').click();
+  assert.equal(f.root.dataset.visitPhase,'arrived');
+  f.chats.pop();f.advance(1,400);f.view.render();
+  assert.equal(f.root.dataset.visitResident,undefined);
+  assert.deepEqual(f.camera(),origin);
+});

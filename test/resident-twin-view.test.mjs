@@ -5,6 +5,7 @@ import {setImmediate} from 'node:timers/promises';
 import {messageAuthorLabel} from '../public/i18n-chat.js';
 import {getLocale,setLocale} from '../public/i18n.js';
 import {initResidentTwin,renderTwinOrigin,twinWorkStatus} from '../public/resident-twin.js';
+import {initBirthNotice} from '../public/birth-notice.js';
 
 const shell = await readFile(new URL('../public/index.html',import.meta.url),'utf8');
 const ids = [...shell.matchAll(/id="(resident-twin-[\w-]+)"/g)].map(match => match[1]);
@@ -39,12 +40,12 @@ const child={
     {role:'assistant',origin:'resident-twin',residentSpeaker:{id:'b',name:'Rio'},text:'Check refunds.'}],
 };
 
-async function fixture(t) {
+async function fixture(t,initial={}) {
   const previous = globalThis.document, controls = new Map(ids.map(id => [id,new Control('div')]));
   globalThis.document={createElement:tag=>new Control(tag),getElementById:id=>controls.get(id)};
   const language=getLocale(); await setLocale('en');
   const input=id=>controls.get('resident-twin-'+id), calls=[], opened=[];
-  let config={enabled:false,sourceIds:[],revision:0,running:false};
+  let config={enabled:false,sourceIds:[],revision:0,running:false,...initial};
   const chats=[{id:'a',characterName:'<Nova>',title:'Ledger',status:'completed'},
     {id:'b',characterName:'Rio',title:'Refunds',status:'running'},
     {id:'private',characterName:'Private',title:'Private',status:'idle'}];
@@ -55,7 +56,7 @@ async function fixture(t) {
     api:async (route,body)=>{
       calls.push([route,body]);
       if(route==='resident-twin/run')return new Promise(resolve=>{completeRun=()=>resolve({state:config,chatId:'child'});});
-      return {...config,...body,running:false,revision:config.revision+1};
+      return {...config,...body,sourceMode:body.sourceMode||'selected',sourceIds:body.sourceMode==='automatic'?config.automaticSourceIds:body.sourceIds,running:false,revision:config.revision+1};
     },
   });
   t.after(async()=>{input('dialog').close();await setLocale(language);globalThis.document=previous;});
@@ -68,6 +69,27 @@ function select(f,index,checked=true) {
 }
 function click(el) { assert.equal(Boolean(el.disabled||el.hidden),false);el.dispatchEvent(new Event('click')); }
 const asText=el=>[el.textContent,...el.children.map(asText)].join(' ');
+
+test('automatic participation reflects new regular chats until a user saves a different selection',async t=>{
+  const f=await fixture(t,{enabled:true,sourceMode:'automatic',sourceIds:['a'],automaticSourceIds:['a']});
+  f.ui.open();
+  assert.equal(f.input('automatic').checked,true);
+  assert.equal(f.input('save').hidden,true);
+  assert.equal(f.input('run').hidden,true);
+  assert.match(f.input('status').textContent,/Waiting/);
+  f.config().sourceIds=['a','b'];f.config().automaticSourceIds=['a','b'];f.ui.render();
+  assert.equal(f.input('run').hidden,false);
+  assert.equal(f.input('sources').children[1].querySelector('input').checked,true);
+  select(f,2);
+  assert.equal(f.input('automatic').checked,false);click(f.input('save'));await setImmediate();
+  assert.equal(f.config().sourceMode,'selected');assert.deepEqual(f.config().sourceIds,['a','b','private']);
+  f.input('automatic').checked=true;f.input('automatic').dispatchEvent(new Event('change'));
+  click(f.input('save'));await setImmediate();
+  assert.equal(f.config().sourceMode,'automatic');assert.deepEqual(f.config().sourceIds,['a','b']);
+  click(f.input('pause'));await setImmediate();assert.equal(f.config().enabled,false);
+  click(f.input('save'));await setImmediate();
+  assert.equal(f.config().enabled,true);assert.equal(f.config().sourceMode,'automatic');
+});
 
 test('the map panel only saves explicitly chosen source chats and supports pausing during generation',async t=>{
   const f=await fixture(t); f.ui.open();
@@ -113,4 +135,22 @@ test('labels distinguish source speakers, new replies and verified work states',
   assert.equal(twinWorkStatus({id:'b',status:'cancelled'},{}),'Stopped');
   assert.equal(twinWorkStatus({id:'a',status:'completed',migration:{}},{}),'Saved history');
   assert.equal(twinWorkStatus({id:'b',status:'running'},{projects:{items:[{events:[{conversationId:'b',kind:'question',status:'open'}]}]}}),'Reply needed');
+});
+
+test('a replayed birth has one stable button and only moves to the recorded resident on activation',async t=>{
+  const f=await fixture(t),button=new Control('button'),visits=[];
+  const report={id:'birth',type:'chat.born',title:child.title,source:{conversationId:child.id},readAt:null};
+  const earlier={...report,id:'older',source:{conversationId:'prior'}};
+  const source={...report,id:'irrelevant',type:'chat.completed'};
+  const inbox={items:[source,report,earlier]};
+  const notice=initBirthNotice(button,{getInbox:()=>inbox,getChats:()=>f.chats,onVisit:item=>visits.push(item.source.conversationId)});
+  notice.render();assert.equal(button.hidden,true);
+  f.chats.push(child,{...child,id:'prior',characterName:'<Rin>'});
+  notice.render();const labels=[...button.children];notice.render();
+  assert.deepEqual(button.children,labels);assert.deepEqual(visits,[]);
+  assert.match(asText(button),/A new conversation has begun.*Rounding review.*View on map/);
+  click(button);assert.deepEqual(visits,['child']);
+  report.readAt=100;notice.render();assert.equal(button.dataset.conversationId,'prior');
+  click(button);assert.deepEqual(visits,['child','prior']);assert.match(asText(button),/<Rin>/);
+  earlier.readAt=110;notice.render();assert.equal(button.hidden,true);
 });
