@@ -9,6 +9,9 @@ const requestId=/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const filePattern=/^ax-([a-f0-9]{64})-q\.json$/;
 const version=1,defaultTTL=86400,minTTL=60,maxTTL=604800;
 const utcLimit=300000;
+const dayMilliseconds=86400000;
+const recentDays=8;
+const shareErrors=new Set(['UNAVAILABLE','EACCES','EPERM','ENOENT','ENOTDIR','ESTALE','EIO','EROFS','ENOSPC','ENOTSUP']);
 const bodyKeys=['version','action','id','from','to','text','createdAt','expiresAt','questionHash'];
 const err=(code,msg)=>{throw failure(code,msg);};
 const keys=(value,expected)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===expected.length&&expected.every(key=>Object.hasOwn(value,key));
@@ -134,11 +137,15 @@ async function channel(owner,peer,write=false,cached=false){
   if(!cached){
     folder=await roomPath(owner,peer.folder);
     if(folder!==peer.folder)err('CONFLICT','The paired folder path has changed.');
-    checkRoom(await readJson(path.join(folder,roomFile)),roomMarker(owner.card.id,peer.card.id));
+    const marker=await readJson(path.join(folder,roomFile));
+    if(marker===undefined)err('UNAVAILABLE','The paired folder has not synchronized.');
+    checkRoom(marker,roomMarker(owner.card.id,peer.card.id));
   }
   const ledgers=await directory(path.join(owner.profile,'records'),{create:write});
   const ledger=ledgers?await directory(path.join(ledgers,peer.card.id),{create:write}):null;
-  return {owner,peer,folder,ledger};
+  const [localMessages,remoteMessages]=await Promise.all([ledger?directory(path.join(ledger,'messages')):null,
+    folder?directory(path.join(folder,'messages')):null]);
+  return {owner,peer,folder,ledger,localMessages,remoteMessages};
 }
 
 function checkedEnvelope(ch,envelope,slot,kind,question){
@@ -162,48 +169,77 @@ function checkedEnvelope(ch,envelope,slot,kind,question){
 }
 function signed(ch,body){return {body,signature:sign(null,encodeBody(body),ch.owner.secret).toString('base64')};}
 const recordName=(slot,kind)=>'ax-'+slot+'-'+kind+'.json';
-async function record(ch,slot,kind,q){
-  const file=recordName(slot,kind);
-  const [local,remote]=await Promise.all([ch.ledger?readJson(path.join(ch.ledger,file)):undefined,ch.folder?readJson(path.join(ch.folder,file)):undefined]);
-  for(const item of [local,remote])if(item!==undefined)checkedEnvelope(ch,item,slot,kind,q);
-  if(local!==undefined&&remote!==undefined&&local.signature!==remote.signature)err('CONFLICT','The stored copies disagree.');
-  if(remote!==undefined&&local===undefined){
-    // Retain the verified bytes observed by this owner. Looking at the village
-    // may update its private cache, but never writes a receipt to the shared folder.
-    if(!ch.ledger){
-      const records=await directory(path.join(ch.owner.profile,'records'),{create:true});
-      ch.ledger=await directory(path.join(records,ch.peer.card.id),{create:true});
-    }
-    const saved=await createOnce(path.join(ch.ledger,file),remote);
-    if(checkedEnvelope(ch,saved,slot,kind,q).signature!==remote.signature)err('CONFLICT','The stored copies disagree.');
-  }
-  return remote??local;
+const dateBucket=at=>new Date(at).toISOString().slice(0,10);
+const recentCutoff=now=>(Math.floor(now/dayMilliseconds)-recentDays)*dayMilliseconds;
+
+async function ensureLedger(ch){
+  ch.ledger??=await directory(path.join(ch.owner.profile,'records',ch.peer.card.id),{create:true});
+  return ch.ledger;
 }
 
-async function publish(ch,slot,kind,candidate,q,equivalent){
+async function ensureCollection(ch,folder,relative){
+  const sharedMode=folder===ch.folder?(await stat(folder)).mode&0o2770:undefined;
+  let current=folder;
+  for(const segment of relative)current=await directory(path.join(current,segment),{create:true,sharedMode});
+  return current;
+}
+
+async function indexQuestion(ch,folder,slot,question){
+  const index=await ensureCollection(ch,folder,['active',dateBucket(question.body.createdAt)]);
+  await createOnce(path.join(index,recordName(slot,'q')),{version},{transport:folder===ch.folder});
+}
+
+async function record(ch,slot,kind,question,legacy=question?.legacy??false,{remoteOnly=false}={}){
+  const file=recordName(slot,kind);
+  const localPath=legacy?ch.ledger:ch.localMessages,remotePath=legacy?ch.folder:ch.remoteMessages;
+  const [local,remote]=await Promise.all([localPath?readJson(path.join(localPath,file)):undefined,
+    remotePath?readJson(path.join(remotePath,file)):undefined]);
+  for(const item of [local,remote])if(item!==undefined)checkedEnvelope(ch,item,slot,kind,question?.envelope);
+  if(local!==undefined&&remote!==undefined&&local.signature!==remote.signature)err('CONFLICT','The stored copies disagree.');
+  if(remote!==undefined&&local===undefined){
+    const ledger=await ensureLedger(ch);
+    const localFolder=legacy?ledger:ch.localMessages??=await ensureCollection(ch,ledger,['messages']);
+    // Publish the private index first so a failed cache write can be retried by a later scan.
+    if(!legacy&&kind==='q'&&remote.body.createdAt>=recentCutoff(Date.now()))await indexQuestion(ch,ledger,slot,remote);
+    const saved=await createOnce(path.join(localFolder,file),remote);
+    if(checkedEnvelope(ch,saved,slot,kind,question?.envelope).signature!==remote.signature)err('CONFLICT','The stored copies disagree.');
+  }
+  return remoteOnly?remote:remote??local;
+}
+
+async function findQuestion(ch,slot){
+  const current=await record(ch,slot,'q');
+  if(current)return {envelope:current,legacy:false};
+  const legacy=await record(ch,slot,'q',undefined,true);
+  return legacy?{envelope:legacy,legacy:true}:null;
+}
+
+async function publish(ch,slot,kind,candidate,question,equivalent,legacy=question?.legacy??false){
   const filename=recordName(slot,kind);
   // Persist the winning local intent before transport. Retry republishes the
   // same signed bytes, including after a crash or concurrently invoked CLIs.
-  const local=checkedEnvelope(ch,await createOnce(path.join(ch.ledger,filename),candidate),slot,kind,q);
+  const ledger=await ensureLedger(ch);
+  const localFolder=legacy?ledger:ch.localMessages??=await ensureCollection(ch,ledger,['messages']);
+  const local=checkedEnvelope(ch,await createOnce(path.join(localFolder,filename),candidate),slot,kind,question?.envelope);
   if(!equivalent(local.body))err('CONFLICT','That request ID already has different content.');
-  const sent=checkedEnvelope(ch,await createOnce(path.join(ch.folder,filename),local,{transport:true}),slot,kind,q);
+  if(!legacy&&kind==='q'&&local.body.createdAt>=recentCutoff(Date.now()))await indexQuestion(ch,ledger,slot,local);
+  const transport=legacy?ch.folder:ch.remoteMessages??=await ensureCollection(ch,ch.folder,['messages']);
+  const sent=checkedEnvelope(ch,await createOnce(path.join(transport,filename),local,{transport:true}),slot,kind,question?.envelope);
   if(sent.signature!==local.signature)err('CONFLICT','The transport already contains a different record.');
+  if(!legacy&&kind==='q'&&local.body.createdAt>=recentCutoff(Date.now()))await indexQuestion(ch,ch.folder,slot,local);
   return local;
 }
 async function details(ch,slot,q){
-  const response=await record(ch,slot,'r',q),receipt=await record(ch,slot,'s',q);
-  const b=q.body,r=response?.body;
+  const [response,receipt]=await Promise.all([record(ch,slot,'r',q),record(ch,slot,'s',q)]);
+  const b=q.envelope.body,r=response?.body;
   return {id:b.id,peer:ch.peer.card.id,peerName:ch.peer.card.name,direction:b.from===ch.owner.card.id?'outgoing':'incoming',
     state:r?(r.action==='answer'?'answered':'declined'):Date.now()>=b.expiresAt?'expired':'pending',
     question:b.text,response:r?.text??null,createdAt:b.createdAt,expiresAt:b.expiresAt,receivedAt:receipt?.body.createdAt??null};
 }
 async function respond(ch,slot,q,kind,action,text){
-  const b=q.body,old=await record(ch,slot,kind,q),same=other=>other.action===action&&other.text===text;
+  const b=q.envelope.body,old=await record(ch,slot,kind,q),same=other=>other.action===action&&other.text===text;
   if(old&&!same(old.body))err('CONFLICT','A different response already exists.');
   if(!old&&Date.now()>=b.expiresAt)err('EXPIRED','This question has expired.');
-  // Keep a verified copy of the question with the local receipt/response.
-  const localQ=await createOnce(path.join(ch.ledger,recordName(slot,'q')),q);
-  if(checkedEnvelope(ch,localQ,slot,'q').signature!==q.signature)err('CONFLICT','The original question changed.');
   const createdAt=Math.max(Date.now(),b.createdAt);
   if(!old&&createdAt>=b.expiresAt)err('EXPIRED','This question has expired.');
   const candidate=old??signed(ch,{version,action,id:b.id,from:b.to,to:b.from,text,createdAt,expiresAt:b.expiresAt,questionHash:sha(encodeBody(b))});
@@ -211,22 +247,34 @@ async function respond(ch,slot,q,kind,action,text){
 }
 
 async function scanChannel(ch,markRead){
-  const candidates=new Set(),items=[];
+  const candidates=new Map(),items=[];
+  const now=Date.now(),cutoff=recentCutoff(now);
+  const dates=[];
+  for(let day=cutoff;day<=now+utcLimit;day+=dayMilliseconds)dates.push(dateBucket(day));
   for(const folder of [ch.folder,ch.ledger].filter(Boolean)){
-    for(const entry of await names(folder)){
-      const match=entry.file&&filePattern.exec(entry.name);
-      if(match)candidates.add(match[1]);
+    const collect=async (source,legacy)=>{
+      if(!source)return;
+      for(const entry of await names(source,Infinity)){
+        const match=entry.file&&filePattern.exec(entry.name);
+        if(match&&(!legacy||!candidates.has(match[1])))candidates.set(match[1],legacy);
+      }
+    };
+    await collect(folder,true);
+    const active=await directory(path.join(folder,'active'));
+    if(active){
+      for(const date of dates)await collect(await directory(path.join(active,date)),false);
     }
   }
-  if(candidates.size>1024)err('LIMIT','Too many requests in one exchange folder.');
-  for(const slot of candidates){
+  for(const [slot,legacy] of candidates){
     try{
-      const q=await record(ch,slot,'q');
-      if(!q)continue;
+      const envelope=await record(ch,slot,'q',undefined,legacy);
+      if(!envelope||envelope.body.createdAt<cutoff)continue;
+      const q={envelope,legacy};
+      if(markRead&&(envelope.body.to!==ch.owner.card.id||Date.now()>=envelope.body.expiresAt))continue;
       let item=await details(ch,slot,q);
       if(markRead){
-        if(item.direction!=='incoming'||item.state!=='pending')continue;
-        if(!item.receivedAt){
+        const shouldAcknowledge=item.receivedAt||item.state==='pending';
+        if(shouldAcknowledge&&!await record(ch,slot,'s',q,legacy,{remoteOnly:true})){
           await respond(ch,slot,q,'s','received','');
           item=await details(ch,slot,q);
         }
@@ -250,7 +298,7 @@ async function listRequests(owner,contacts,markRead){
       const ch=await channel(owner,peer,markRead);
       requests.push(...await scanChannel(ch,markRead));
     }catch(error){
-      if(!['UNAVAILABLE','CONFLICT','INVALID_ARGUMENT','INVALID_RECORD','LIMIT','EACCES','EPERM','ENOENT','ENOTDIR','ESTALE','EIO','EROFS','ENOSPC','ENOTSUP'].includes(error.code))throw error;
+      if(!shareErrors.has(error.code)&&!['CONFLICT','INVALID_ARGUMENT','INVALID_RECORD','LIMIT'].includes(error.code))throw error;
       unavailablePeers.push(peer.card.id);
       if(!markRead){
         // The UI can still show prior, locally retained evidence for that peer.
@@ -263,6 +311,21 @@ async function listRequests(owner,contacts,markRead){
   }
   requests.sort((a,b)=>b.createdAt-a.createdAt||a.peer.localeCompare(b.peer)||a.id.localeCompare(b.id)||a.direction.localeCompare(b.direction));
   return unavailablePeers.length?{requests,unavailablePeers}:{requests};
+}
+
+async function readStatus(ch,id,direction){
+  const slots=[];
+  if(direction!=='incoming')slots.push(keyFor(ch.owner.card.id,id));
+  if(direction!=='outgoing')slots.push(keyFor(ch.peer.card.id,id));
+  let found;
+  for(const slot of slots){
+    const q=await findQuestion(ch,slot);
+    if(!q)continue;
+    if(found)err('CONFLICT','Both directions use that ID. Specify direction on ambiguous status.');
+    found=await details(ch,slot,q);
+    if(!ch.folder)found.cached=true;
+  }
+  return found;
 }
 
 async function execute(profileDir,command,args){
@@ -284,34 +347,37 @@ async function execute(profileDir,command,args){
   }
   const {id}=args;
   if(typeof id!=='string'||!requestId.test(id))err('INVALID_ARGUMENT','Supply a valid request ID (1 to 64 ASCII characters).');
-  const ch=await channel(owner,await loadPeer(owner,args.peer),command!=='status');
+  const peer=await loadPeer(owner,args.peer);
+  if(command==='status'){
+    if(args.direction!==undefined&&!['incoming','outgoing'].includes(args.direction))err('INVALID_ARGUMENT','Invalid request direction.');
+    let request;
+    try{request=await readStatus(await channel(owner,peer),id,args.direction);}
+    catch(error){
+      if(!shareErrors.has(error.code))throw error;
+      request=await readStatus(await channel(owner,peer,false,true),id,args.direction);
+      if(!request)throw error;
+    }
+    if(!request)err('NOT_FOUND','No matching request.');
+    return {request};
+  }
+  const ch=await channel(owner,peer,true);
   const outgoing=keyFor(owner.card.id,id),incoming=keyFor(ch.peer.card.id,id);
   if(command==='ask'){
     const text=args.text,ttl=args.ttlSeconds===undefined?defaultTTL:args.ttlSeconds;
     if(!validText(text,4000)||!Number.isInteger(ttl)||ttl<minTTL||ttl>maxTTL)err('INVALID_ARGUMENT','Check the question text and lifetime.');
-    const old=await record(ch,outgoing,'q');
+    const previous=await findQuestion(ch,outgoing);
+    const old=previous?.envelope;
     const same=b=>b.text===text&&b.expiresAt-b.createdAt===ttl*1000;
     if(old&&!same(old.body))err('CONFLICT','This request ID already represents another question.');
     const createdAt=Date.now();
     const candidate=old??signed(ch,{version,action:'question',id,from:owner.card.id,to:ch.peer.card.id,text,createdAt,expiresAt:createdAt+ttl*1000,questionHash:null});
-    const q=await publish(ch,outgoing,'q',candidate,null,same);
-    return {request:await details(ch,outgoing,q)};
-  }
-  if(command==='status'){
-    if(args.direction!==undefined&&!['incoming','outgoing'].includes(args.direction))err('INVALID_ARGUMENT','Invalid request direction.');
-    let found;
-    for(const slot of args.direction==='incoming'?[incoming]:args.direction==='outgoing'?[outgoing]:[outgoing,incoming]){
-      const q=await record(ch,slot,'q');
-      if(!q)continue;
-      if(found)err('CONFLICT','Both directions use that ID. Specify incoming or outgoing.');
-      found=await details(ch,slot,q);
-    }
-    if(!found)err('NOT_FOUND','No matching request.');
-    return {request:found};
+    const legacy=previous?.legacy??false;
+    const envelope=await publish(ch,outgoing,'q',candidate,null,same,legacy);
+    return {request:await details(ch,outgoing,{envelope,legacy})};
   }
   const text=command==='decline'&&args.text===undefined?'':args.text;
   if(!validText(text,4000,command==='decline'))err('INVALID_ARGUMENT','Supply valid response text.');
-  const q=await record(ch,incoming,'q');
+  const q=await findQuestion(ch,incoming);
   if(!q)err('NOT_FOUND','No matching incoming request.');
   await details(ch,incoming,q);
   await respond(ch,incoming,q,'r',command,text);

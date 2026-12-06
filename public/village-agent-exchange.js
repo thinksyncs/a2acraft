@@ -1,6 +1,7 @@
 import {getLocale, worldText} from './i18n-world.js';
 
 const pollDelay = 7_000;
+const pollTimeout = 8_000;
 const keyOf = row => JSON.stringify([row.peer, row.direction, row.id]);
 const node = tag => document.createElement(tag);
 function write(element, text) {
@@ -23,8 +24,10 @@ export function createVillageAgentExchange(host, header) {
   entry.id = 'village-exchanges';
   entry.hidden = true;
   entry.setAttribute('aria-haspopup', 'dialog');
-  const entryLabel = node('span'), entryPeer = node('bdi'), entryState = node('span');
-  entry.append(entryLabel, document.createTextNode(' · '), entryPeer, document.createTextNode(' · '), entryState);
+  const entryLabel = node('span'), entryDetail = node('span'), entryPeer = node('bdi');
+  const entryState = node('span'), entryWarning = node('span');
+  entryDetail.append(' · ', entryPeer, ' · ', entryState);
+  entry.append(entryLabel, entryDetail, entryWarning);
   header.append(entry);
 
   const dialog = node('dialog');
@@ -62,16 +65,22 @@ export function createVillageAgentExchange(host, header) {
   detail.append(questionTitle, question, metadata, responseTitle, response, ids);
   const message = node('p');
   message.setAttribute('role', 'status');
-  body.append(picker, detail, message);
+  body.append(message, picker, detail);
   dialog.append(bar, body);
   host.append(dialog);
 
-  let rows = [], selected = '', signature, stale = false, active = false, timer, inflight;
+  let rows = [], paired = false, unavailableCount = 0, selected = '', signature;
+  let stale = false, active = false, timer, inflight;
   function render() {
     const latest = rows[0];
-    entry.hidden = !latest;
+    entry.hidden = !paired && !latest;
+    write(entryLabel, worldText('他の村との質問（{count}件）', {count:rows.length}));
+    const warning = stale ? worldText('再接続中') : unavailableCount
+      ? worldText('同期できない村があります') : '';
+    entryDetail.hidden = !latest || Boolean(warning);
+    entryWarning.hidden = !warning;
+    write(entryWarning, warning ? ' · ' + warning : '');
     if (latest) {
-      write(entryLabel, worldText('他の村との質問（{count}件）', {count:rows.length}));
       write(entryPeer, latest.peerName || latest.peer);
       write(entryState, latest.cached ? worldText('最後に確認した記録') : stateLabel(latest));
     }
@@ -96,8 +105,13 @@ export function createVillageAgentExchange(host, header) {
     select.value = selected;
     picker.hidden = rows.length < 2;
     detail.hidden = !row;
-    message.hidden = !stale && Boolean(row) && !row.cached;
-    write(message, stale ? worldText('更新できません。最後に取得した記録を表示しています。') : row?.cached ? worldText('相手の村と同期できません。最後に確認した記録です。') : !row ? worldText('他の村との質問はありません。') : '');
+    let notice = '';
+    if (stale) notice = row ? '更新できません。最後に取得した記録を表示しています。' : '接続できません。再試行中です。';
+    else if (row?.cached) notice = '相手の村と同期できません。最後に確認した記録です。';
+    else if (unavailableCount) notice = '同期できない村があります。自動で再試行します。';
+    else if (!row) notice = '他の村との質問はありません。';
+    message.hidden = !notice;
+    write(message, notice ? worldText(notice) : '');
     if (!row) return;
     write(questionTitle, worldText('質問'));
     write(question, row.question);
@@ -128,13 +142,14 @@ export function createVillageAgentExchange(host, header) {
     ids.open = false;
     dialog.showModal();
     render();
-    questionTitle.focus();
+    (rows.length ? questionTitle : close).focus();
   };
   select.onchange = () => { selected = select.value; ids.open = false; render(); };
 
   async function refresh() {
     const controller = new AbortController();
     inflight = controller;
+    const requestDeadline = setTimeout(() => controller.abort(), pollTimeout);
     try {
       const result = await fetch('/api/agent-exchange', {
         cache:'no-store', credentials:'same-origin', signal:controller.signal, headers:{'X-Chat-UI':'1'},
@@ -144,14 +159,21 @@ export function createVillageAgentExchange(host, header) {
       if (inflight !== controller) return;
       const next = snapshot.requests;
       if (!Array.isArray(next)) throw Error('Invalid exchange snapshot');
-      const nextSignature = JSON.stringify(next);
+      const nextPaired = Array.isArray(snapshot.peers) && snapshot.peers.length > 0;
+      const nextUnavailableCount = Array.isArray(snapshot.unavailablePeers) ? snapshot.unavailablePeers.length : 0;
+      const nextSignature = JSON.stringify([next, nextPaired, nextUnavailableCount]);
       if (nextSignature !== signature || stale) {
-        rows = next; signature = nextSignature; stale = false;
+        rows = next;
+        paired = nextPaired;
+        unavailableCount = nextUnavailableCount;
+        signature = nextSignature;
+        stale = false;
         render();
       }
     } catch {
       if (inflight === controller && !stale) { stale = true; render(); }
     } finally {
+      clearTimeout(requestDeadline);
       if (inflight === controller) { inflight = null; timer = setTimeout(refresh, pollDelay); }
     }
   }

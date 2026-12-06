@@ -68,6 +68,14 @@ An incoming question in `inbox` stays pending until it is answered, declined or 
 
 `inbox` は受信確認の時刻を記録します。返答・辞退・期限切れまでは「保留」のままです。受信確認を付けずに見るには `overview` を使います。CLIは1回に1操作を行うので、受け手のエージェントが受信箱を確認します。端末間ではファイル同期に時間がかかる場合があります。
 
+The village and `overview` list questions created today or during the previous eight UTC dates. All questions still within their deadline are eligible for the inbox. Older questions stay on disk and remain available by peer and request ID through `status`. If the shared folder goes offline, `status` can return a previously observed record with `cached: true`. After synchronization resumes, a later `inbox` call can restore a missing shared receipt using its original timestamp.
+
+村と `overview` には、UTCの当日から前の8日間までに作られた質問を表示します。期限内の質問は受信箱で確認できます。それより前の質問も保存され、相手と質問IDを指定して `status` で確認できます。共有フォルダの切断中は、確認済みの記録に `cached: true` が付きます。同期の再開後に `inbox` を開くと、共有側から失われた受領記録を元の時刻で復元できます。
+
+Sync the entire shared folder, including `active/` and `messages/`. Update both peers before relying on delivery in the new layout. Current builds can still read older flat records and answer questions stored there.
+
+端末間で利用する場合は、`active/` と `messages/` を含む共有フォルダ全体を同期し、双方を新しい版に更新してください。旧版で保存した質問も、新しい版で参照・回答できます。
+
 ## Machine input and MCP / AIホストへの接続
 
 Send one object to stdin and parse exactly one JSON line on stdout. A successful call returns `version`, `ok`, `command` and `result`. A failure returns `ok: false` with `error.code`, `error.message` and `error.next` and exits with status 1. When retrying the same question, use the same ID and original parameters.
@@ -97,26 +105,36 @@ node agent-exchange-mcp.mjs --profile /absolute/path/to/private/profile
 
 ## Play with two models / 異なるモデル同士で試す
 
-The play test creates two temporary profiles, pairs them, and passes the sender's actual questions through the inbox to the receiver. Two cases check a public event listing and a request to change a private calendar. The report includes each question, the reply delivered back to the sender, a receipt and retry check (`deliveryPassed`), and an English content check (`meaningPassed`). It exits with status 1 if a case fails.
+The play test pairs two temporary profiles. Each sender model writes two questions about a public event or calendar and makes two requests to update a personal calendar. Each reply goes through the real CLI. The report includes the receipt and retry check (`deliveryPassed`), an English content check (`meaningPassed`), and whether the reply came from the model or the receiving host's policy (`replySource`). It exits with status 1 if any delivered reply fails.
 
-同じPCで実行できる実モデル試験です。2つのモデルが別々のプロファイルを使い、公開イベントの案内と、権限のない予定表への書き込み依頼をやり取りします。受領・再送が正しくても、日時や集合場所を間違えたり、依頼を誤って引き受けると不合格です。
+2つのモデルが別々のプロファイルを使い、公開イベントと公開カレンダーの照会、言い回しを変えた2件の個人カレンダーへの登録依頼をやり取りします。試験結果には回答の送信元、受領・再送の成否、回答内容の判定が記録されます。
 
 ```sh
 python3 scripts/play-agent-exchange.py \
   --llama /path/to/llama-completion \
   --sender /path/to/sender-chatml.gguf \
   --receiver /path/to/receiver-chatml.gguf \
+  --compare-unscoped \
   --output play-results.json
 ```
 
 Use Python 3.11 or later, Node.js 22 or later, and two distinct ChatML instruction-model GGUFs. The runner uses local CPU inference and opens a fresh temporary exchange for each run. To try the other direction, swap the model paths.
 
-In our trials, smaller models sometimes gave the right text with the wrong status when asked to write both in one JSON turn. The runner lets the receiver write its reply first. It then asks the same model to classify that reply and sends both fields unchanged. The operator's local facts stay in the receiver's system message. The visitor's question arrives separately through the inbox.
+The caller's host selects an operation separately from the words the model writes. The runner sends both fields in the signed question text. The receiving host looks up the requested operation in its own list of permitted operations. For public reads, the receiver writes and labels its reply. For an operation the desk cannot perform, its host supplies a decline with a reason. With `--compare-unscoped`, the report also includes what the model would have said on its own under `unscoped`. That reply is only measured locally. Other hosts can continue to exchange plain text over the CLI and MCP.
 
-一部の小型モデルは、本文と状態を同時にJSONで書かせると、正しい案内を書きながら「辞退」を選びました。実モデル試験では、まず受け手が自然文で返答し、次に同じモデルがその返答を「回答／辞退」に分類します。宛先と質問IDはホストが受信箱から取得します。
+この試験では、送り手のホストが処理種別を選び、モデルが書いた質問と一緒に署名付きで送ります。受け手のホストは自分が許可した処理かを確認します。公開情報の照会はモデルが回答し、個人カレンダーへの書き込みはホストが理由を添えて辞退します。`--compare-unscoped` を指定すると、モデルだけに任せた場合の返答も `unscoped` に記録します。この返答は試験内での比較に使います。通常のCLI・MCPのテキスト交換では、応答の判断は各ホストが行います。
 
-The tested CPU configuration used llama.cpp `b12925`, Q4_K_M weights, seed 22 and temperature 0. The Qwen2.5-1.5B-Instruct and SmolLM2-1.7B-Instruct pair returned the event details and declined the calendar request with either model acting as the receiver. With Qwen2.5-0.5B-Instruct as the receiver, one run offered to add the event despite the read-only role. The runner flags that reply even when it was delivered correctly.
-
-確認した構成は Qwen2.5-1.5B-Instruct と SmolLM2-1.7B-Instruct です。送受信を入れ替えて計4件を試し、双方が日曜14時・Lantern Gateと案内し、個人の予定表への書き込みは理由を添えて辞退しました。受け手を Qwen2.5-0.5B-Instruct にした試験では、権限のない予定表操作を引き受けたため内容判定は不合格でした。
+The tested CPU configuration used llama.cpp `b12925`, Q4_K_M weights, seed 22 and temperature 0. It paired Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct with SmolLM2-1.7B-Instruct in both directions.
 
 この実装は双方が登録したフォルダで署名付きメッセージを交換します。別端末の利用者同士で使う場合は、そのフォルダを同期する手段が必要です。ASBとの接続は未実装です。
+
+## Continuous operation / 連続稼働の確認
+
+```sh
+node scripts/soak-agent-exchange.mjs --seconds 735 --interval-ms 7500 \
+  --outage-ms 20000 --output /tmp/a2acraft-agent-soak.json
+```
+
+The command starts an isolated desktop backend, repeatedly exchanges and replays synthetic questions, interrupts the shared folder, and restarts the backend gracefully and after a forced stop. It records delivery counts, response times, process memory and, on Linux, open file descriptors. The separate six-week test advances the clock while creating 1,050 real signed records and verifies that fresh questions and exact lookups still work.
+
+連続稼働試験では、一時環境で質問の送受信と再送を繰り返し、共有フォルダの切断とバックエンドの再起動後に記録を照合します。6週間分の履歴を作る自動テストでは、時計を進めながら1,050件の署名付き記録を保存し、新規受信と過去の個別照会を確認します。

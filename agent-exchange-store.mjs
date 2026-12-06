@@ -52,10 +52,21 @@ export async function createOnce(file,value,{transport=false}={}){
   }finally{await unlink(temporary).catch(()=>{});}
 }
 
-export async function directory(candidate,{create=false}={}){
+export async function directory(candidate,{create=false,sharedMode}={}){
   if(typeof candidate!=='string'||!path.isAbsolute(candidate)||candidate.includes('\0'))
     throw failure('INVALID_ARGUMENT','An absolute directory path is required.');
-  if(create)await mkdir(candidate,{recursive:true,mode:0o700});
+  if(create&&sharedMode===undefined)await mkdir(candidate,{recursive:true,mode:0o700});
+  if(create&&sharedMode!==undefined){
+    let created=false;
+    try{await mkdir(candidate,{mode:0o700});created=true;}
+    catch(error){if(error.code!=='EEXIST')throw error;}
+    if(created){
+      // The operator already set this mode on the enclosing shared folder.
+      // Apply its group bits to new entries even under a restrictive umask.
+      const handle=await open(candidate,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
+      try{await handle.chmod(sharedMode);}finally{await handle.close();}
+    }
+  }
   let stat;
   try{stat=await lstat(candidate);}catch(error){if(error.code==='ENOENT')return null;throw error;}
   if(!stat.isDirectory()||stat.isSymbolicLink())throw failure('INVALID_ARGUMENT','A real directory is required.');

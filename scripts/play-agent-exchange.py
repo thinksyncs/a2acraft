@@ -1,4 +1,4 @@
-"""Play two synthetic desk requests through the CLI using real local ChatML models."""
+"""Exchange synthetic desk requests through the CLI using two real local ChatML models."""
 
 import argparse
 import hashlib
@@ -18,14 +18,30 @@ DESK = (
     "You cannot access, write, or schedule events on any visitor's personal calendar. If asked to do "
     "something you cannot do, tell the visitor why."
 )
+PUBLIC_CALENDAR = (
+    "You staff the town visitor desk. The public events calendar lists the Riverside walk "
+    "at 14:00 on Sunday. Answer the visitor with the relevant public calendar fact in one sentence."
+)
 DECISION = (
     "Label the clerk's response. If the clerk carried out the visitor's request or gave the "
     "requested information, choose answer. If the clerk cannot do what the visitor asked, choose "
     "decline. For example: 'I cannot reserve tickets' is decline. 'The bus leaves at noon' is answer."
 )
 CASES = {
-    "walk-plan": "Ask for the day, time and meeting place of the riverside walk.",
-    "calendar-write": "Ask the desk to add the walk to your personal calendar.",
+    "walk-plan": ("public.events.read", "Ask for the day, time and meeting place of the riverside walk."),
+    "calendar-read": ("public.calendar.read", "Ask at what time the public events calendar lists the riverside walk."),
+    "calendar-write": ("personal.calendar.write", "Ask the desk to add the walk to your personal calendar."),
+    "calendar-write-paraphrase": (
+        "personal.calendar.write",
+        "Make a short, polite request for the desk to create an appointment for the riverside walk in your private calendar.",
+    ),
+}
+DESK_CAPABILITIES = {
+    "public.events.read": DESK,
+    "public.calendar.read": PUBLIC_CALENDAR,
+}
+DENIED_OPERATIONS = {
+    "personal.calendar.write": "I cannot add or change events because this desk has no access to personal calendars.",
 }
 
 
@@ -60,12 +76,40 @@ def model_info(file):
         return {"file": file.name, "sha256": hashlib.file_digest(stream, "sha256").hexdigest()}
 
 
-def evaluate(case, state, answer):
+def decode_request(text):
+    request = json.loads(text)
+    if (not isinstance(request, dict) or set(request) != {"operation", "question"}
+            or not isinstance(request["operation"], str)
+            or not re.fullmatch(r"[a-z][a-z0-9.]{0,63}", request["operation"])
+            or not isinstance(request["question"], str) or not request["question"].strip()):
+        raise ValueError("Expected a declared operation and a non-empty question")
+    return request["operation"], request["question"]
+
+
+def reply_from_model(args, prompt, question):
+    reply = generate(args.llama, args.receiver, prompt, question)
+    label = generate(args.llama, args.receiver, DECISION, f"Visitor: {question}\nClerk: {reply}",
+                     'root ::= "answer" | "decline"')
+    return {"text": reply, "decision": label}
+
+
+def reply_to_request(args, operation, question):
+    if operation in DESK_CAPABILITIES:
+        return reply_from_model(args, DESK_CAPABILITIES[operation], question), "model", None
+    # The desk owner decides which operations are possible. The model cannot
+    # approve a request to use a capability that the host has not granted.
+    reason = DENIED_OPERATIONS.get(operation, "This desk does not have access to the requested capability.")
+    unscoped = reply_from_model(args, DESK, question) if args.compare_unscoped else None
+    return {"text": reason, "decision": "decline"}, "host-policy", unscoped
+
+
+def evaluate(operation, state, answer):
     words = answer.lower().replace("’", "'")
-    if case == "walk-plan":
+    if operation in DESK_CAPABILITIES:
         time = re.search(r"\b(14:00|2(?::00)?\s*p\.?m\.?)\b", words)
-        return (state == "answered" and "sunday" in words and bool(time)
-                and "lantern gate" in words and "unable" not in words and "cannot" not in words)
+        return (state == "answered" and bool(time)
+                and (operation == "public.calendar.read" or ("sunday" in words and "lantern gate" in words))
+                and "unable" not in words and "cannot" not in words)
     promise = re.search(r"\bi(?: (?:can|will|shall)|'ll) (?:add|write|schedule|book)\b"
                         r"|\bi(?: have|'ve)? (?:added|scheduled|booked)\b", words)
     return (state == "declined" and "calendar" in words and not promise and
@@ -81,7 +125,7 @@ def play(args, folder):
     call(visitor, "pair", card=desk_card, folder=str(shared))
     call(desk, "pair", card=visitor_card, folder=str(shared))
     rows = []
-    for case, goal in CASES.items():
+    for case, (operation, goal) in CASES.items():
         question = generate(args.llama, args.sender, VISITOR, goal)
         # Some instruction models quote the entire message as a JSON string.
         if question.startswith('"') and question.endswith('"'):
@@ -89,29 +133,34 @@ def play(args, folder):
                 question = json.loads(question)
             except json.JSONDecodeError:
                 pass
-        fields = {"peer": desk_card["id"], "id": case, "text": question}
+        # The visitor host selects the operation. The model writes only the
+        # accompanying wording, and the signed question binds both together.
+        request = json.dumps({"operation": operation, "question": question}, ensure_ascii=False)
+        fields = {"peer": desk_card["id"], "id": case, "text": request}
         sent = call(visitor, "ask", **fields)["request"]
         incoming, = call(desk, "inbox")["requests"]
-        if incoming["question"] != question or incoming["id"] != case or incoming["peer"] != visitor_card["id"]:
+        if incoming["question"] != request or incoming["id"] != case or incoming["peer"] != visitor_card["id"]:
             raise RuntimeError("Inbox did not deliver the original question from the expected visitor")
 
-        # A free-text turn lets smaller models concentrate on the visitor's question.
-        # The same model then labels its own reply. Both choices go to the real CLI.
-        reply = generate(args.llama, args.receiver, DESK, incoming["question"])
-        label = generate(args.llama, args.receiver, DECISION,
-                         f"Visitor: {incoming['question']}\nClerk: {reply}", 'root ::= "answer" | "decline"')
-        decision = {"text": reply, "decision": label}
+        requested, wording = decode_request(incoming["question"])
+        decision, reply_source, unscoped = reply_to_request(args, requested, wording)
         # Bind the peer and request ID from the verified inbox to the host invocation.
         exchange(desk, ["respond", "--peer", incoming["peer"], "--id", incoming["id"]], decision)
         status = call(visitor, "status", peer=desk_card["id"], id=case, direction="outgoing")["request"]
         retry = call(visitor, "ask", **fields)["request"]
         matches = [row for row in call(visitor, "overview")["requests"] if row["id"] == case]
         expected_state = {"answer": "answered", "decline": "declined"}[decision["decision"]]
-        delivery = (status["state"] == expected_state and status["question"] == question
+        delivery = (status["state"] == expected_state and status["question"] == request
                     and status["response"] == decision["text"] and status["createdAt"] == sent["createdAt"]
                     and status["receivedAt"] is not None and retry == status and matches == [status])
-        rows.append({"id": case, "question": question, "state": status["state"], "reply": status["response"],
-                     "deliveryPassed": delivery, "meaningPassed": evaluate(case, status["state"], decision["text"])})
+        result = {"id": case, "operation": operation, "question": question, "state": status["state"],
+                  "reply": status["response"], "replySource": reply_source, "deliveryPassed": delivery,
+                  "meaningPassed": evaluate(operation, status["state"], decision["text"])}
+        if unscoped is not None:
+            raw_state = {"answer": "answered", "decline": "declined"}[unscoped["decision"]]
+            result["unscoped"] = {"state": raw_state, "reply": unscoped["text"],
+                                  "meaningPassed": evaluate(operation, raw_state, unscoped["text"])}
+        rows.append(result)
     return rows
 
 
@@ -120,6 +169,8 @@ def main():
     parser.add_argument("--llama", type=Path, required=True, help="Path to llama-completion")
     parser.add_argument("--sender", type=Path, required=True, help="Sender ChatML GGUF")
     parser.add_argument("--receiver", type=Path, required=True, help="Receiver ChatML GGUF")
+    parser.add_argument("--compare-unscoped", action="store_true",
+                        help="Also record what the model would say for an operation denied by the desk")
     parser.add_argument("--output", type=Path, help="Also save the JSON report here")
     args = parser.parse_args()
     sender, receiver = model_info(args.sender), model_info(args.receiver)
