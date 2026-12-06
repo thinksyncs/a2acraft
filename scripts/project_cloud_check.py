@@ -1,4 +1,5 @@
 """Exercise the Cloud project flow and its provider CLI contract using local test processes."""
+import hashlib
 import json
 import shutil
 import sys
@@ -38,6 +39,9 @@ import sys, json
 args=sys.argv[1:]
 assert args[:3] == ['api','--hostname','github.com']
 if args[3] == 'repos/example/notebook': print(json.dumps({{'branch':'main'}}))
+elif args[3] == 'repos/example/needs-login':
+    print('gh: HTTP 401: Bad credentials. Run gh auth login',file=sys.stderr)
+    sys.exit(1)
 elif args[3] == 'repos/example/notebook/git/ref/heads/main': print(json.dumps({{'sha':{REVISION!r},'type':'commit'}}))
 else: sys.exit(2)
 ''', encoding='utf-8')
@@ -62,11 +66,17 @@ def check_project_cloud(page, origin, output):
     page.get_by_role('button', name='＋ 新しい地区').click()
     page.locator('#project-name').fill('Cloudの村')
     page.locator('#project-goal').fill('Check the village worker.')
-    page.locator('#project-repository').fill('https://github.com/example/notebook')
+    page.locator('#project-repository').fill('https://github.com/example/notebook\nhttps://github.com/example/needs-login')
     page.locator('#project-execution-environment').select_option('cloud')
     page.locator('#project-create button[type=submit]').click()
     box = page.locator('#project-detail .project-cloud')
     expect(box).to_be_visible()
+    expect(box).to_contain_text('example/notebook · main @ ' + REVISION)
+    repo = box.get_by_label('リポジトリ', exact=True)
+    repo.select_option('r2')
+    expect(box.get_by_role('link',name='ログイン手順')).to_have_attribute('href','https://cli.github.com/manual/gh_auth_login')
+    expect(box.get_by_role('button', name='この環境に依頼を送る')).to_be_disabled()
+    repo.select_option('r1')
     expect(box).to_contain_text('example/notebook · main @ ' + REVISION)
     box.get_by_role('button', name='最近使った環境').click()
     expect(box.locator('datalist option')).to_have_attribute('value','env_demo-1')
@@ -84,5 +94,38 @@ def check_project_cloud(page, origin, output):
     project = page.request.get(origin+'/api/state').json()['projects']['items'][0]
     assert project['paused'] and project['cloudTasks'][0]['providerStatus']=='READY'
     assert project['cloudTasks'][0]['revision']==REVISION and not project['jobs'][0]['attempt']
+    # The import suite exercises actual Git against a temporary remote. Here a local
+    # receipt fixture verifies both user actions and the commit each button submits.
+    state = page.request.get(origin+'/api/state').json()['projects']
+    project = state['items'][0]
+    task = project['cloudTasks'][0]
+    patch_digest = hashlib.sha256(row.locator('pre').text_content().encode()).hexdigest()
+    commit = '7' * 40
+    approved = {'projectId': project['id'], 'taskId': task['id'], 'expectedDigest': patch_digest, 'expectedRevision': REVISION}
+    operations = []
+    def local_receipt(route):
+        publish = route.request.url.endswith('publish-pr')
+        assert route.request.post_data_json == (dict(approved, expectedCommit=commit) if publish else approved)
+        operations.append('publish' if publish else 'verify')
+        if publish:
+            job = project['jobs'][-1]
+            job['publishUrl'] = 'https://github.com/example/notebook/pull/7'
+            project['pullRequests'].append({'repoId':'r1','url':job['publishUrl'],'jobId':job['id']})
+        else:
+            job = {'id':'local-verify','kind':'cloud-verify','status':'done','commit':commit,'title':'Cloud差分の検証',
+                   'dependencies':[], 'repoId':'r1','cloudImport':{'taskId':task['id'],'digest':patch_digest,'revision':REVISION}}
+            project['jobs'].append(job)
+        state['revision'] += 1
+        route.fulfill(json={'projects':state,'project':project,'jobId':job['id']})
+    page.route('**/api/projects/cloud/prepare-pr',local_receipt)
+    page.route('**/api/projects/cloud/publish-pr',local_receipt)
+    row.get_by_role('button',name='この端末で差分を検証する').click()
+    publish = row.get_by_role('button',name='検証済みの変更でPRを作成')
+    expect(publish).to_be_visible()
+    expect(row).to_contain_text('example/notebook · main · '+commit[:8])
+    assert operations == ['verify']
+    publish.click()
+    expect(row.get_by_role('link',name='検証した変更のPR')).to_have_attribute('href','https://github.com/example/notebook/pull/7')
+    assert operations == ['verify','publish']
     assert not errors, errors
     print('Passed project creation for Codex Cloud, explicit published source, isolated CLI dispatch, status and diff')

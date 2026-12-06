@@ -7,6 +7,7 @@ export function isTrustedExternal(value) {
     return url.protocol === 'https:' && !url.username && !url.password &&
       (!url.port || url.port === '443') && (trustedAuthHosts.has(url.hostname) ||
         (url.href === 'https://microsoft.com/devicelogin') ||
+        url.href === 'https://cli.github.com/' || url.href === 'https://cli.github.com/manual/gh_auth_login' ||
         (url.hostname === 'teams.microsoft.com' && url.pathname.startsWith('/l/') && url.pathname.length > 3));
   } catch { return false; }
 }

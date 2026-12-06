@@ -263,7 +263,7 @@ function projectRecord(project, job, chat, offline, now) {
     setStage(record, 'completed', '工程完了', 'Step complete', '工程の記録を確認する', 'Review the work record');
   } else if (['preparing','running','stopping'].includes(job.status)) {
     setStage(record, 'running', '工程を実行中', 'Step running', '担当の経過を確認する', 'Review progress');
-  } else if (job.status === 'paused' || (project.paused && job.status === 'queued')) {
+  } else if (job.status === 'paused' || (project.paused && job.status === 'queued' && !(job.cloudRepair && job.localRepairAllowed))) {
     setStage(record, 'attention', '工程を休止中', 'Step paused', '再開するか選ぶ', 'Review before resuming');
   } else if (job.status === 'queued') {
     setStage(record, 'queued', '工程の開始待ち', 'Step queued', '先行工程を確認する', 'Review prerequisites');
@@ -285,11 +285,14 @@ function projectRecord(project, job, chat, offline, now) {
     if (text(artifact?.title) && text(artifact.target)) record.evidence.push(evidence(artifact.title, artifact.target, artifact.target, job.completedAt));
   }
   if (offline && ['queued','running'].includes(record.status)) unavailable(record);
-  if (job.kind === 'publish') {
+  if (job.kind === 'publish' || job.kind === 'cloud-verify') {
     const candidates = list(project.pullRequests).filter(item => item?.url && item.repoId === job.repoId);
-    const soleLegacyJob = !job.url && job.repoId && job.status === 'done' && candidates.length === 1 &&
-      list(project.jobs).filter(other=>other?.repoId === job.repoId && other.kind === 'publish').length === 1;
-    const pr = soleLegacyJob ? candidates[0] : candidates.find(item=>item.url === job.url);
+    const expectedUrl = job.kind === 'cloud-verify' ? job.publishUrl : job.url;
+    const pr = candidates.find(item => item.url === expectedUrl && (!item.jobId || item.jobId === job.id)) ||
+      (job.kind === 'publish' && !expectedUrl && job.repoId && job.status === 'done' &&
+       candidates.length === 1 && !candidates[0].jobId &&
+       list(project.jobs).filter(other => other?.repoId === job.repoId && other.kind === 'publish').length === 1
+        ? candidates[0] : null);
     if (pr) addPullRequest(record, pr, offline, now);
   }
   return record;
@@ -422,6 +425,13 @@ export function projectVillageWorkRecords(state, chats, {offline = false, now = 
         id: `project:${project.id}:${prior.id}`, title: text(prior.title),
         owner: text(byId.get(prior.conversationId)?.characterName) || text(prior.role) || null,
       }));
+      if (job.kind === 'cloud-verify') {
+        const source = cloudTasks.find(task => task.id === job.cloudImport?.taskId && task.repoId === job.repoId &&
+          task.providerId && task.providerId === job.cloudImport?.providerId);
+        if (source) record.dependencies.push({
+          id: `cloud:${project.id}:${source.id}`, title: text(source.title), owner: text(source.environmentId) || 'Codex Cloud',
+        });
+      }
       records.push(record);
     }
   }

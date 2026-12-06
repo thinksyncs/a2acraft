@@ -104,7 +104,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  frame.append(canvas,sites,questSites);if(workBoard)frame.append(workBoard.markerLayer);frame.append(places,empty,speech);
  const mapControls=make('div',undefined,'village-map-controls'),cameraControls=make('div',undefined,'village-camera-controls');
  const zoomOut=button('village-zoom-out','−',()=>changeZoom(zoom/1.2));setWorldLabel(zoomOut,'村を縮小','aria-label');
- const fit=button('village-fit',worldBinding('全体へ'),()=>{if(travel)travel.follow=false;automaticZoom=false;fitIsland();draw();queueViewSave();});setWorldLabel(fit,'島全体を見る','aria-label');
+ const fit=button('village-fit',worldBinding('全体へ'),()=>{workBoard?.clearTrace();if(travel)travel.follow=false;automaticZoom=false;fitIsland();draw();queueViewSave();});setWorldLabel(fit,'島全体を見る','aria-label');
  const zoomIn=button('village-zoom-in','＋',()=>changeZoom(zoom*1.2));setWorldLabel(zoomIn,'村を拡大','aria-label');cameraControls.append(zoomOut,fit,zoomIn);
  const follow=button('village-follow',worldBinding('歩行に追従'),()=>{if(!travel)return;travel.follow=true;automaticZoom=false;zoom=Math.max(zoom,.8);camera=travelCamera(heroPoint);draw();queueViewSave();});follow.hidden=true;cameraControls.append(follow);
  const returnHome=button('village-control-home',worldBinding('自分の隊に戻る'),()=>{if(setControlledSquad('protagonist'))closeQuestPeek();},'outline');returnHome.hidden=true;cameraControls.append(returnHome);

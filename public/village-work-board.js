@@ -238,6 +238,7 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
     hide() { map.clearTrace(); clearTimeout(refreshTimer); previousLocale = null; if (dialog.open) dialog.close(); host.hidden = true; },
     markerLayer:map.layer,
     positionMarkers:map.position,
+    clearTrace:map.clearTrace,
     open,
   };
 }

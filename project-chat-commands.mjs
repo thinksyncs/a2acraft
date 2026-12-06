@@ -1,4 +1,5 @@
 import {commandProjectId, projectChatInstruction, projectChatTarget} from './public/project-chat-command.js';
+import {publishedPullSource} from './project-github.mjs';
 import {queueProjectRepair} from './project-repair.mjs';
 
 const running = new WeakMap();
@@ -48,7 +49,10 @@ async function executeCommand(service, chat, input, links) {
   if (scope.action === 'status') message = progressSummary(project,word);
   else {
     const repo = project.repositories.find(item => item.id === scope.repoId);
-    if (repo?.github !== scope.repository || (repo.base && repo.base !== scope.base)) throw invalid();
+    const pr = project.pullRequests.find(item=>item.repoId===scope.repoId && item.url===`https://github.com/${scope.repository}/pull/${scope.number}`);
+    if (!repo || repo.github !== scope.repository || !pr) throw invalid();
+    const source = publishedPullSource(project,repo,pr);
+    if (source.base && source.base !== scope.base) throw invalid();
     if (scope.action === 'merge') {
       // mergePullRequest always re-reads GitHub, including when an earlier
       // process merged this exact head but failed to persist its chat reply.
@@ -56,7 +60,8 @@ async function executeCommand(service, chat, input, links) {
       message = word('マージを確認しました。','Merge verified.');
     } else {
       await queueProjectRepair(service,{id:scope.projectId,...scope});
-      message = word('CIの修正を工程に追加しました。','CI repair was added to the work queue.');
+      message = source.cloudJob ? word('この端末でCIを修正してPRを更新する工程を追加しました。','Queued CI repair on this device and an update to the PR.') :
+        word('CIの修正を工程に追加しました。','CI repair was added to the work queue.');
     }
     message += ` ${scope.repository} #${scope.number} · ${scope.headSha}`;
   }

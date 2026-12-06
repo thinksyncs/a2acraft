@@ -231,3 +231,17 @@ test('a missing delivery observation preserves its last source without marking t
   assert.equal(current.stage,'リリース公開済み');
   assert.ok(!current.evidence.some(item=>item.url===downloadUrl && item.label.includes('過去')));
 });
+
+test('a verified Cloud change keeps its original task and only its own published PR', () => {
+  const cloudTask = {id:'source',providerId:'task_7',repoId:'r1',title:'Fix login',status:'completed'};
+  const verify = {id:'cloud-7',kind:'cloud-verify',repoId:'r1',status:'done',publishUrl:url,
+    cloudImport:{taskId:'source',providerId:'task_7'}};
+  const local = {id:'publish',kind:'publish',repoId:'r1',status:'done'};
+  const state = fixture(null,{jobs:[verify,local],cloudTasks:[cloudTask],
+    pullRequests:[{repoId:'r1',jobId:'cloud-7',url,github:snapshot({ci:{status:'failure'}})}]});
+  const records = projectVillageWorkRecords(state,[],{now});
+  const job = records.find(r=>r.jobId===verify.id);
+  assert.equal(job.stage,'CI失敗');
+  assert.deepEqual(job.dependencies.map(d=>d.id),['cloud:project:source']);
+  assert.equal(records.find(r=>r.jobId===local.id).prUrl,undefined);
+});

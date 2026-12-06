@@ -14,14 +14,21 @@ export function createVillageWorkMap({status,open,openDistrict,focusHandoff}) {
   const line = document.createElement('div'); line.className = 'work-handoff-line'; line.hidden = true;
   const route = control('work-route', () => open(trace.toId, route));
   route.dataset.workHandoff = '';
-  const clear = control('work-route-clear', () => { clearTrace(); });
+  const clear = control('work-route-clear', () => {
+    clearTrace();
+    layer.parentElement?.querySelector('canvas')?.focus({preventScroll:true});
+  });
   clear.textContent = '×';
   const routeActions = document.createElement('div'); routeActions.className = 'work-route-actions';
   routeActions.append(route, clear); routeActions.hidden = true;
   layer.append(line,routeActions);
-  let layout, records = new Map(), markers = [], districts = [], trace;
+  let layout, records = new Map(), markers = [], districts = [], trace, viewport;
 
-  function clearTrace() { trace = null; line.hidden = true; routeActions.hidden = true; }
+  function clearTrace() {
+    if (!trace) return;
+    trace = null; line.hidden = true; routeActions.hidden = true;
+    if (viewport) position(viewport);
+  }
   function rebuildDistricts() {
     for (const district of districts) district.node.remove();
     districts = [];
@@ -58,6 +65,7 @@ export function createVillageWorkMap({status,open,openDistrict,focusHandoff}) {
       markers.push({row,node});
     }
     rebuildDistricts();
+    if (viewport) position(viewport);
   }
   function endpoints(fromId,toId) {
     const from = records.get(fromId), to = records.get(toId);
@@ -77,7 +85,9 @@ export function createVillageWorkMap({status,open,openDistrict,focusHandoff}) {
     route.hidden = false; clear.hidden = false; routeActions.hidden = false;
     focusHandoff(start,end); route.focus({preventScroll:true});
   }
-  function position({people,projects,transform,width,height,semanticLayout,distant}) {
+  function position(next) {
+    viewport = next;
+    const {people,projects,transform,width,height,semanticLayout,distant} = viewport;
     if (semanticLayout !== layout) {layout = semanticLayout; rebuildDistricts();}
     const scale = transform.scale;
     const point = at => ({x:transform.x + at.x*scale, y:transform.y + at.y*scale});

@@ -21,6 +21,14 @@ test('Teams opens only Microsoft device login and official Teams app links', () 
   ]) assert.equal(isTrustedExternal(url), false, url);
 });
 
+test('GitHub prerequisites open only the official install and CLI sign-in instructions', () => {
+  for (const url of ['https://cli.github.com/', 'https://cli.github.com/manual/gh_auth_login'])
+    assert.equal(isTrustedExternal(url), true);
+  for (const url of ['https://cli.github.com/manual/', 'https://cli.github.com/?next=example',
+    'https://cli.github.com/manual/gh_auth_login#else', 'https://cli.github.com.example/'])
+    assert.equal(isTrustedExternal(url), false);
+});
+
 test('Persistent UI state accepts only bounded drafts and known preferences', () => {
   assert.deepEqual(validateUiState({ drafts: { 'conversation-1': '下書き' }, selected: 'conversation-1', layout: 2, motion: 'reduced', unexpected: '/private/file' }), { drafts: { 'conversation-1': '下書き' }, sendRequests: {}, selected: 'conversation-1', layout: 2, motion: 'reduced' });
   for (const value of [

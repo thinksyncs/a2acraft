@@ -71,28 +71,41 @@ export function projectCloudControls(project,{api,onState,render,notify,demo}) {
       const result=await api('projects/cloud/refresh',{id:project.id,requestId:task.id});receive(result,row);
     },feedback));
     if(task.status==='completed'&&task.providerId){
+      const publication=node('div');
+      function showPublication(job) {
+        publication.replaceChildren();
+        if(job?.status!=='done'||!job.commit||job.publishUrl||job.cloudImport.revision!==task.revision)return;
+        const input={projectId:project.id,taskId:task.id,expectedDigest:job.cloudImport.digest,
+          expectedRevision:task.revision,expectedCommit:job.commit};
+        publication.append(node('p',text('PRの宛先 ','PR destination ')+task.repository+' · '+task.branch+' · '+job.commit.slice(0,8)),
+          action(text('検証済みの変更でPRを作成','Create PR for verified changes'),async()=>{
+            feedback.textContent=text('検証済みのコミットを公開中…','Publishing the verified commit…');
+            const response=await api('projects/cloud/publish-pr',input);
+            receive(response.projects,row);
+            notify(text('PRを作成しました。','Pull request created.'));
+          },feedback));
+      }
+      showPublication(verification);
       const diff=node('pre'), next=node('div');diff.hidden=true;diff.style.whiteSpace='pre-wrap';
       row.append(action(text('差分を見る','View changes'),async()=>{
         if(!diff.hidden){diff.hidden=true;next.replaceChildren();return;}
         const result=await api('projects/cloud/diff',{id:project.id,requestId:task.id});
         diff.textContent=result.diff||text('差分はありません。','There are no changes.');diff.hidden=false;
         next.replaceChildren();
+        publication.replaceChildren();
         if(!result.diff || result.revision!==task.revision)return;
         const input={projectId:project.id,taskId:task.id,expectedDigest:result.digest,expectedRevision:result.revision};
         const job=(project.jobs||[]).find(j=>j.kind==='cloud-verify'&&j.cloudImport?.taskId===task.id&&j.cloudImport.digest===result.digest&&j.cloudImport.revision===result.revision);
         if(job?.publishUrl){next.append(node('p',text('この差分のPRは作成済みです。','The pull request for these changes is available.')));return;}
         if(job?.status==='running'){next.append(node('p',text('この端末で差分を検証しています。','Verifying changes on this device.')));return;}
-        const publish=job?.status==='done'&&Boolean(job.commit);
-        if(publish)next.append(node('p',text('PRの宛先 ','PR destination ')+task.repository+' · '+task.branch));
-        next.append(action(publish?text('検証済みの変更でPRを作成','Create PR for verified changes'):text('この端末で差分を検証する','Verify changes on this device'),async()=>{
-          feedback.textContent=publish?text('検証済みのコミットを公開中…','Publishing the verified commit…'):text('専用の作業フォルダで差分を検証中…','Checking changes in a dedicated workspace…');
-          const response=await api('projects/cloud/'+(publish?'publish-pr':'prepare-pr'),publish?{...input,expectedCommit:job.commit}:input);
-          const checked=response.project.jobs.find(item=>item.id===response.jobId);
-          const message=checked?.publishUrl?text('PRを作成しました。','Pull request created.'):checked?.status==='done'?text('検証が完了しました。差分を確認してPRを作成できます。','Verification passed. Review the changes to create the pull request.'):checked?.error||text('検証の記録を確認してください。','Check the verification record.');
-          if(response.projects)receive(response.projects,row);
-          notify(message);feedback.textContent=message;
+        if(job?.status==='done'){showPublication(job);return;}
+        next.append(action(text('この端末で差分を検証する','Verify changes on this device'),async()=>{
+          feedback.textContent=text('専用の作業フォルダで差分を検証中…','Checking changes in a dedicated workspace…');
+          const response=await api('projects/cloud/prepare-pr',input);
+          receive(response.projects,row);
+          notify(text('検証が完了しました。','Verification passed.'));
         },feedback));
-      },feedback),diff,next);
+      },feedback),diff,next,publication);
     }
     row.append(feedback);box.append(row);
   }

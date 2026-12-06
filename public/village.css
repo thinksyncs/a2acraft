@@ -429,7 +429,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 @container(max-width:760px){.work-summary section{display:block}.work-summary h4{margin-bottom:2px}.work-summary .work-record{width:100%}}
 @container(max-width:470px){.work-summary{gap:4px}.village-work-board>header{gap:5px}.village-work-board h3{font-size:13px}.work-record>strong{font-size:12px}.work-summary .work-record{padding:4px}.work-summary h4{font-size:10px}.work-stage{font-size:11px}}
 .village-work-markers{position:absolute;inset:0;pointer-events:none}
-.history-village .work-map-marker{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;display:grid;gap:2px;max-width:128px;min-height:0;padding:3px 6px;text-align:left;line-height:1.15;background:#1a302af5;border:1px solid #adb899;box-shadow:0 2px 4px #12281d55}
+.history-village .work-map-marker{position:absolute;translate:-50% -100%;pointer-events:auto;display:grid;gap:2px;max-width:128px;min-height:0;padding:3px 6px;text-align:left;line-height:1.15;background:#1a302af5;border:1px solid #adb899;box-shadow:0 2px 4px #12281d55}
 .work-map-marker small{min-width:0;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f4e9cc}
 @media(pointer:coarse){.history-village .work-map-marker{min-height:44px}}
 .work-meta{display:flex;align-items:center;justify-content:space-between;min-width:0;gap:5px}
@@ -466,7 +466,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 }
 .village-work-dialog .work-handoff{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:6px 0}
 .village-work-dialog .work-handoff button{margin:0;font-size:13px}
-.history-village .work-map-district{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;min-height:28px;padding:3px 7px;font-size:12px;line-height:1.35;border-color:#d6b883;background:#20372ced;color:#ffdda2}
+.history-village .work-map-district{position:absolute;translate:-50% -100%;pointer-events:auto;min-height:28px;padding:3px 7px;font-size:12px;line-height:1.35;border-color:#d6b883;background:#20372ced;color:#ffdda2}
 .work-handoff-line{position:absolute;transform-origin:0 50%;border-top:3px dashed #f4d584;box-shadow:0 1px 1px #283521;pointer-events:none}
 .work-route-actions{position:absolute;display:flex;align-items:center;transform:translate(-50%,-50%);pointer-events:auto}
 .history-village :is(.work-route,.work-route-clear){min-height:32px;padding:3px 9px;color:#ffefbb;background:#263d2b;border-color:#dfc484;font-size:13px}

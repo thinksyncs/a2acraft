@@ -1086,7 +1086,8 @@ function updateComposer() {
   if(command){
     const hint=command.target?`${command.target.repository} #${command.target.number} · ${command.target.headSha.slice(0,8)} → ${command.target.base}`:command.instruction.action==='status'?command.project.name:
       getLocale()==='en'?'Include the PR number or open its record in the village.':'PR番号を入力するか、村で対象のPRを開いてください。';
-    setText('#send-hint',hint);$('#send-btn').textContent=chatText('送信');$('#send-btn').setAttribute('aria-label',chatText('メッセージを送信'));
+    const localRepair=command.target&&command.instruction.action==='repair'&&command.project.executionEnvironment==='cloud';
+    setText('#send-hint',localRepair ? [getLocale()==='en'?'CI repair on this device':'この端末でCI修正',hint].join(' · ') : hint);$('#send-btn').textContent=chatText('送信');$('#send-btn').setAttribute('aria-label',chatText('メッセージを送信'));
   }
   $('#prompt').title=$('#send-hint').textContent;
   $('#stop-btn').hidden = !active(chat);

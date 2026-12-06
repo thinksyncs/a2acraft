@@ -127,9 +127,28 @@ export class ProjectService extends LocalStore{
  refreshPullRequest(input){return this.pullOperation(input,input.includeDelivery===false?'refresh-ci':'refresh',()=>observePull(this,input));}
  mergePullRequest(input){return this.pullOperation(input,'merge',()=>mergeStoredPull(this,input));}
  async configure({id,action}){
-  if(!['pause','resume','manual','automatic'].includes(action))throw Error('projectの操作を確認してください。');
-  await this.mutate(value=>{const p=this.find(id,value);if(action==='pause'){p.paused=true;}else if(action==='resume'){p.paused=false;if(p.executionEnvironment==='cloud')p.executionEnvironment='local';for(const job of p.jobs)if(job.status==='paused')job.status='queued';}else p.automatic=action==='automatic';p.updatedAt=Date.now();});
-  if(action==='pause')for(const run of this.active.values())if(run.projectId===id)run.controller.abort();
+  if(!['pause','resume','manual','automatic','pause-repairs','resume-repairs'].includes(action))throw Error('projectの操作を確認してください。');
+  await this.mutate(value=>{
+   const p=this.find(id,value);
+   if(action==='pause-repairs'||action==='resume-repairs'){
+    if(p.executionEnvironment!=='cloud')throw Error('CloudのCI修正を確認してください。');
+   }
+   if(action==='pause'||action==='pause-repairs'||action==='resume-repairs'){
+    if(action==='pause')p.paused=true;
+    for(const job of p.jobs.filter(j=>j.cloudRepair && j.status!=='done')){
+     job.localRepairAllowed=action==='resume-repairs';
+     if(job.localRepairAllowed&&job.status==='paused')job.status='queued';
+    }
+   }else if(action==='resume'){
+    p.paused=false;if(p.executionEnvironment==='cloud')p.executionEnvironment='local';
+    for(const job of p.jobs)if(job.status==='paused')job.status='queued';
+   }else p.automatic=action==='automatic';
+   p.updatedAt=Date.now();
+  });
+  if(action==='pause'||action==='pause-repairs')for(const run of this.active.values()){
+   if(run.projectId!==id)continue;
+   if(action==='pause'||this.find(id).jobs.some(j=>j.id===run.jobId&&j.cloudRepair))run.controller.abort();
+  }
   this.kick();return this.find(id);
  }
  async read({id,eventId}){await this.mutate(value=>{const p=this.find(id,value),event=p.events.find(e=>e.id===eventId);if(!event)throw Error('お知らせが見つかりません。');event.seen=true;if(event.kind==='progress')event.status='resolved';});return this.public();}
@@ -161,7 +180,14 @@ export class ProjectService extends LocalStore{
   this.kick();return this.public();
  }
  kick(){if(this.closed||this.ticking||this.fault)return;this.ticking=true;queueMicrotask(()=>this.tick().catch(error=>{this.fault=error.message;this.onChange(this.public());}).finally(()=>{this.ticking=false;}));}
- eligible(p){if(p.paused||!p.automatic)return [];return p.jobs.filter(j=>j.status==='queued'&&j.dependencies.every(id=>this.job(p,id).status==='done'));}
+ eligible(p){
+  if(!p.automatic)return [];
+  const cloudOnly=p.executionEnvironment==='cloud';
+  if(p.paused&&!cloudOnly)return [];
+  return p.jobs.filter(job=>job.status==='queued' && (!cloudOnly||
+   (job.cloudRepair && job.localRepairAllowed && ['repair','push-repair'].includes(job.kind))) &&
+   job.dependencies.every(id=>this.job(p,id).status==='done'));
+ }
  async tick(){
   if(this.closed||!this.gate().ok||this.externalBusy())return;
   const items=this.value.items;

@@ -76,8 +76,9 @@ def check_handoff_and_district(page, board, dialog, output):
     expect(dialog.get_by_role('link',name='初回起動テスト')).to_be_visible()
     page.keyboard.press('Escape')
 
-    board.locator('select').select_option('harbor')
     page.locator('#village-fit').click()
+    expect(road).not_to_be_visible()
+    board.locator('select').select_option('harbor')
     harbor = page.locator('[data-work-district][data-work-ids*="project:harbor:publish"]:visible')
     expect(harbor).to_be_visible()
     expect(harbor).to_contain_text('要対応')
@@ -90,6 +91,7 @@ def check_handoff_and_district(page, board, dialog, output):
 
 def check_village_work(page, origin, output):
     output.mkdir(parents=True, exist_ok=True)
+    page.emulate_media(reduced_motion='reduce')
     page.goto(origin + '/?desktop=1',wait_until='domcontentloaded')
     page.locator('#workspace-map-tab').click()
     board = page.locator('#village-work-board')
@@ -160,4 +162,4 @@ def check_village_work(page, origin, output):
     dialog.get_by_role('button',name='小さな駅を計画する',exact=False).click()
     dialog.get_by_role('button',name='元の会話を開く').click()
     expect(page.locator('[data-message="plan-first"]')).to_be_focused()
-    print('Passed four simultaneous village work states, one-click CI evidence, narrow layout, prerequisites, stale source and exact message navigation')
+    print('Passed four simultaneous village work states, one-click CI evidence, narrow layout, handoff and district navigation with reduced motion, stale source and exact message navigation')

@@ -7,6 +7,24 @@ const positive = value => Number.isSafeInteger(value) && value > 0;
 const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? Date.parse(value) : null;
 const short = (value, max = 160) => typeof value === 'string' ? value.slice(0, max) : '';
 
+// A Cloud task can start from a saved PR head. Bind its resulting PR to that
+// specific published job and task, even when the project's default is main.
+export function publishedPullSource(project, repo, pr) {
+  if (!pr || !repo) throw Error('作業元のPRを確認できません。');
+  const job = project.jobs?.find(j => pr.jobId ? j.id === pr.jobId : j.publishUrl === pr.url);
+  if (!pr.jobId && !job) return {base:repo.base};
+  const binding = job?.cloudImport;
+  const task = project.cloudTasks?.find(t => t.id === binding?.taskId && t.repoId === repo.id);
+  if (job?.kind !== 'cloud-verify' || job.status !== 'done' || !/^cloud-[0-9a-f]{32}$/.test(job.id) ||
+      job.publishUrl !== pr.url || job.repoId !== repo.id || !task?.providerId ||
+      task.providerId !== binding.providerId || task.repository?.toLowerCase() !== repo.github?.toLowerCase() ||
+      task.repository !== binding.repository || !task.branch || task.branch !== binding.branch ||
+      task.revision !== binding.revision || job.branch !== `village/${project.id.slice(0,8)}/${job.id}`) {
+    throw Error('公開済みのCloud作業とPRの対象が一致しません。');
+  }
+  return {base:binding.branch, head:job.branch, cloudJob:job};
+}
+
 export function storedPullTarget(project, repoId, number) {
   const repo = project.repositories.find(item => item.id === repoId);
   const repository = repo?.github;
@@ -17,7 +35,7 @@ export function storedPullTarget(project, repoId, number) {
   const base = 'https://github.com/' + repository.toLowerCase();
   const pr = project.pullRequests?.find(item => item.repoId === repoId && item.url?.toLowerCase() === base + '/pull/' + number);
   if (!pr || remote !== base) throw Error('この作業から作成されたPRを選んでください。');
-  return {repo, repository, number, pr};
+  return {repo, repository, number, pr, ...publishedPullSource(project,repo,pr)};
 }
 
 const query = `query VillagePullStatus($owner:String!, $repo:String!, $number:Int!) {
@@ -69,7 +87,8 @@ function mergeBlock(pull, target, viewerPermission, headRepo, ciStatus) {
   if (pull.state !== 'OPEN') return 'closed';
   if (pull.isDraft !== false) return 'draft';
   if (!['WRITE','MAINTAIN','ADMIN'].includes(viewerPermission)) return 'read-only';
-  if (headRepo.toLowerCase() !== target.repository.toLowerCase() || pull.baseRefName !== target.repo.base) return 'target';
+  if (headRepo.toLowerCase() !== target.repository.toLowerCase() || pull.baseRefName !== (target.base ?? target.repo.base) ||
+      (target.head && target.head !== pull.headRefName)) return 'target';
   if (ciStatus !== 'success') return 'checks';
   return ['CLEAN','HAS_HOOKS'].includes(pull.mergeStateStatus) ? null : 'rules';
 }
