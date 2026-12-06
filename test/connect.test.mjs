@@ -91,7 +91,11 @@ test('Village contact carries one resident’s words to the other and completes 
  assert.equal((await f.post('party/resume', {retry:true})).status, 200);
  const resumed = await f.until(state => state.todos.items.find(todo => todo.id === item.id)?.status === 'done');
  assert.equal(resumed.todos.items.find(todo => todo.id === item.id).runs.length, 2);
- assert.deepEqual(resumed.conversations.map(c => c.messages), repeated.conversations.map(c => c.messages));
+ // A resident dialogue may create a separate conversation during the saved task retry.
+ // The retry must leave each existing source conversation intact.
+ for(const before of repeated.conversations){
+  assert.deepEqual(resumed.conversations.find(chat=>chat.id===before.id)?.messages,before.messages);
+ }
  const log = await f.log();
  const taskThreads = log.filter(call => call.method === 'thread/start').slice(-2);
  assert.equal(taskThreads.length, 2);

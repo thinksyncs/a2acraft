@@ -11,6 +11,7 @@ const version=1,defaultTTL=86400,minTTL=60,maxTTL=604800;
 const utcLimit=300000;
 const dayMilliseconds=86400000;
 const recentDays=8;
+const scanConcurrency=12;
 const shareErrors=new Set(['UNAVAILABLE','EACCES','EPERM','ENOENT','ENOTDIR','ESTALE','EIO','EROFS','ENOSPC','ENOTSUP']);
 const bodyKeys=['version','action','id','from','to','text','createdAt','expiresAt','questionHash'];
 const err=(code,msg)=>{throw failure(code,msg);};
@@ -265,12 +266,12 @@ async function scanChannel(ch,markRead){
       for(const date of dates)await collect(await directory(path.join(active,date)),false);
     }
   }
-  for(const [slot,legacy] of candidates){
+  const inspect=async ([slot,legacy])=>{
     try{
       const envelope=await record(ch,slot,'q',undefined,legacy);
-      if(!envelope||envelope.body.createdAt<cutoff)continue;
+      if(!envelope||envelope.body.createdAt<cutoff)return null;
       const q={envelope,legacy};
-      if(markRead&&(envelope.body.to!==ch.owner.card.id||Date.now()>=envelope.body.expiresAt))continue;
+      if(markRead&&(envelope.body.to!==ch.owner.card.id||Date.now()>=envelope.body.expiresAt))return null;
       let item=await details(ch,slot,q);
       if(markRead){
         const shouldAcknowledge=item.receivedAt||item.state==='pending';
@@ -278,14 +279,24 @@ async function scanChannel(ch,markRead){
           await respond(ch,slot,q,'s','received','');
           item=await details(ch,slot,q);
         }
-        if(item.state!=='pending')continue;
+        if(item.state!=='pending')return null;
       }
       if(!ch.folder)item.cached=true;
-      items.push(item);
+      return item;
     }catch(error){
       // Quarantine a malformed exchange as a whole, even if only its response
       // was damaged. Never treat a damaged terminal response as pending.
       if(!['INVALID_RECORD','CONFLICT','EXPIRED'].includes(error.code))throw error;
+      return null;
+    }
+  };
+  const entries=[...candidates];
+  for(let i=0;i<entries.length;i+=scanConcurrency){
+    // Limit open files and wait for any receipt writes before falling back to a cache.
+    const batch=await Promise.allSettled(entries.slice(i,i+scanConcurrency).map(inspect));
+    for(const outcome of batch){
+      if(outcome.status==='rejected')throw outcome.reason;
+      if(outcome.value)items.push(outcome.value);
     }
   }
   return items;
