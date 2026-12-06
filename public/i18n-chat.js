@@ -52,6 +52,7 @@ const english = {
   "待機中": "Idle",
   "開始中": "Starting",
   "実行中": "Running",
+  "実行中 {count}件": "{count} running",
   "停止待ち": "Stopping",
   "完了": "Completed",
   "停止": "Stop",

@@ -117,6 +117,10 @@ def check_village_work(page, origin, output):
     expect(page.locator('#village-find')).to_be_in_viewport(ratio=1)
     expect(page.locator('#village-motion')).to_be_in_viewport(ratio=1)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    ci.click()
+    expect(dialog).to_contain_text('ログインの初回起動を確認')
+    page.keyboard.press('Escape')
+    expect(ci).to_be_focused()
     twin = page.locator('#village-resident-twin').bounding_box()
     leader = page.locator('#village-leader-toggle').bounding_box()
     assert twin['y'] + twin['height'] <= leader['y'], (twin, leader)
@@ -163,6 +167,15 @@ def check_village_work(page, origin, output):
     dialog.get_by_role('button',name='元の会話を開く').click()
     expect(page.locator('[data-message="plan-first"]')).to_be_focused()
     print('Passed four simultaneous village work states, one-click CI evidence, narrow layout, handoff and district navigation with reduced motion, stale source and exact message navigation')
+
+    page.set_viewport_size({'width': 320, 'height': 640})
+    page.goto(origin + '/?demo=1&village=sample&birth=sample')
+    expect(board.locator('.work-attention-count')).to_be_visible()
+    expect(summary).to_be_hidden()
+    all_work.click()
+    expect(dialog.locator('.work-list button').first).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(all_work).to_be_focused()
 
 
 def handoff_refresh_fixture(folder):

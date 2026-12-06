@@ -1,4 +1,4 @@
-"""Exercise enlarged Japanese text, keyboard navigation and pointer targets in Chromium."""
+"""Check village map space, enlarged text, keyboard navigation and pointer targets."""
 import hashlib
 import json
 from pathlib import Path
@@ -31,11 +31,62 @@ def large_text_fixture(folder):
     return {}
 
 
+def check_opening_map_space(page, origin, output, shell):
+    """Measure the initial map before scrolling or opening the birth report."""
+    session = page.context.new_cdp_session(page)
+    # Reopen the same named sample each time so a random name cannot change wrapping.
+    page.add_init_script("""if (!localStorage.getItem('chat-ui-demo-character-names'))
+        localStorage.setItem('chat-ui-demo-character-names', JSON.stringify({'village-demo-born-walk':'Morgan'}));""")
+    cases = [(320, 640, 16, 320), (390, 844, 16, 506), (640, 400, 16, 160)]
+    if shell == "web":
+        cases.append((320, 640, 32, 110))
+    results = []
+    for width, height, font, minimum in cases:
+        page.set_viewport_size({"width": width, "height": height})
+        session.send("Page.setFontSizes", {"fontSizes": {"standard": font}})
+        page.goto(origin + "/?demo=1&village=sample&birth=sample")
+        expect(page.locator("html")).to_have_css("font-size", f"{font}px")
+        expect(page.locator("html")).to_have_attribute("lang", "ja" if shell == "desktop" else "en")
+        expect(page.locator("#village-work-board [data-work-all]")).to_be_visible()
+        notice = page.locator("#birth-notice")
+        button_metrics(notice, follow_text=".birth-notice-action")
+        expect(notice.locator(".birth-notice-title")).to_have_css("font-size", f"{font}px")
+        geometry = page.locator("#village-canvas").evaluate("""async canvas => {
+            await document.fonts.ready;
+            // The intersection accounts for the viewport and scrolling containers.
+            // A fixed bottom toolbar can cover an otherwise intersecting canvas.
+            const frame = await new Promise(resolve => {
+                const observer = new IntersectionObserver(([entry]) => {
+                    observer.disconnect();
+                    resolve(entry.intersectionRect);
+                });
+                observer.observe(canvas);
+            });
+            const nav = document.querySelector('#town-navigation .town-navigation-actions').getBoundingClientRect();
+            const bottom = nav.width >= innerWidth * .8 && nav.bottom >= innerHeight - 1
+                ? Math.min(frame.bottom, nav.top) : frame.bottom;
+            return {top:frame.top, bottom, height:Math.max(0, bottom - frame.top),
+                    desktop:document.body.classList.contains('desktop-app')};
+        }""")
+        assert geometry["desktop"] == (shell == "desktop"), (shell, geometry)
+        case = {"width": width, "height": height, "font": font, "visibleMap": geometry}
+        results.append(case)
+        page.screenshot(path=output / f"opening-{shell}-{width}x{height}-{font}px.png")
+        assert geometry["height"] >= minimum, (case, minimum)
+    (output / f"opening-{shell}.json").write_text(json.dumps(results, indent=2))
+    session.detach()
+
+
 def check_large_text(page, origin, output):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    session = page.context.new_cdp_session(page)
     page.emulate_media(reduced_motion="reduce")
+    check_opening_map_space(page, origin, output, "desktop")
+    with page.context.browser.new_context(locale="en-US", reduced_motion="reduce") as web:
+        web.add_cookies(page.context.cookies(origin))
+        check_opening_map_space(web.new_page(), origin, output, "web")
+    page.set_viewport_size({"width": 390, "height": 844})
+    session = page.context.new_cdp_session(page)
     page.goto(origin + "/?demo=1&village=sample&birth=sample")
     notice = page.locator("#birth-notice")
     expect(notice).to_be_visible()

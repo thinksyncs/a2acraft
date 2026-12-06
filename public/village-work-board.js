@@ -5,8 +5,9 @@ import {createVillageWorkMap} from './village-work-map.js';
 import {renderQuestHandoff,documentRegistration} from './village-work-handoff.js';
 import {projectVillageWorkRecords} from './village-work-records.js';
 
+const attentionStatuses = ['attention', 'unknown'];
 const groups = [
-  {label:'要対応', statuses:['attention', 'unknown']},
+  {label:'要対応', statuses:attentionStatuses},
   {label:'進行・待機', statuses:['running', 'queued']},
   {label:'最近の結果', statuses:['completed']},
 ];
@@ -45,11 +46,15 @@ function status(record) {
 
 export function createVillageWorkBoard(host, {demo, openChat, openProject, openQuest, saveDocument, focusHandoff}) {
   host.setAttribute('aria-labelledby','village-work-heading');
+  host.classList.toggle('sample-work-board', Boolean(demo));
   const head = element('header');
-  const heading = element('h3'); heading.id = 'village-work-heading';
+  const heading = element('h3'); heading.id = 'village-work-heading'; heading.tabIndex = -1;
+  const attentionCount = element('small', null, 'work-attention-count');
   const select = element('select');
   const listButton = button('', () => { district = null; history = []; activeId = null; pageSize = 30; showDialog(listButton); });
   listButton.dataset.workAll = ''; listButton.setAttribute('aria-haspopup','dialog');
+  const fullListLabel = element('span'), compactListLabel = element('span',null,'work-compact-label');
+  listButton.append(fullListLabel,compactListLabel);
   head.append(heading, select, listButton);
   const summary = element('div',null,'work-summary');
   const map = createVillageWorkMap({status,open,openDistrict,focusHandoff});
@@ -99,6 +104,13 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
     if (scope === 'personal' && !personal) scope = '';
     scoped = records.filter(r => !scope || (scope === 'personal' ? !r.projectId : r.projectId === scope));
     heading.textContent = worldText(demo ? 'サンプルの仕事' : '村の仕事');
+    if (demo) {
+      const count = scoped.filter(record => attentionStatuses.includes(record.status)).length;
+      if (count) {
+        attentionCount.textContent = worldText('要対応{count}件', {count});
+        heading.append(attentionCount);
+      }
+    }
     select.setAttribute('aria-label',worldText('仕事を表示するプロジェクト'));
     const filters = [['',worldText('すべてのプロジェクト')], ...projects];
     if (personal) filters.push(['personal',worldText('プロジェクト外の仕事')]);
@@ -119,8 +131,9 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
       summary.append(section); visibleRecords.push(...picks);
     }
     map.update(scoped,visibleRecords);
-    listButton.hidden = scoped.length <= visibleRecords.length;
-    listButton.textContent = worldText('すべての仕事（{count}件）',{count:scoped.length});
+    listButton.classList.toggle('work-all-in-summary', scoped.length <= visibleRecords.length);
+    fullListLabel.textContent = worldText('すべての仕事（{count}件）',{count:scoped.length});
+    compactListLabel.textContent = worldText('仕事一覧 ({count})',{count:scoped.length});
     if (!scoped.length) summary.append(element('p',worldText('仕事の記録はまだありません。')));
     host.dataset.empty = String(!scoped.length);
     if (focused) Array.from(summary.querySelectorAll('button')).find(node => node.dataset.workId === focused)?.focus({preventScroll:true});
@@ -220,11 +233,12 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
       if (record) renderDetail(record);
       else dialogTitle.textContent = worldText('この仕事の記録は見つかりません。');
     } else {
-      const rows = district ? scoped.filter(record=>district.ids.has(record.id) && ['attention','unknown'].includes(record.status)) : scoped;
+      const rows = district ? scoped.filter(record=>district.ids.has(record.id) && attentionStatuses.includes(record.status)) : scoped;
       dialogTitle.textContent = district ? worldText('集落{district} · 要対応{count}件',{district:district.index+1,count:rows.length}) :
         worldText('すべての仕事（{count}件）',{count:rows.length});
       const list = element('div',null,'work-list');
       for (const row of rows.slice(0,pageSize)) list.append(recordButton(row,true));
+      if (!rows.length) list.append(element('p',worldText('仕事の記録はまだありません。')));
       body.append(list);
       if (pageSize < rows.length) body.append(button(worldText('さらに表示'),()=>{
         const firstNew = pageSize; pageSize += 30; drawDialog(); body.querySelectorAll('.work-list button')[firstNew]?.focus();
@@ -258,11 +272,11 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
   }
   dialog.addEventListener('close',()=>{
     if (host.hidden || !host.isConnected || !dialogTrigger) return;
-    if (dialogTrigger?.isConnected && !dialogTrigger.hidden) dialogTrigger.focus({preventScroll:true});
-    else {
-      const replacement = Array.from(summary.querySelectorAll('button')).find(node => node.dataset.workId === dialogTrigger.dataset.workId);
-      (replacement || host.querySelector('button:not([hidden])'))?.focus({preventScroll:true});
-    }
+    // The viewport or work records may have changed while the dialog was open.
+    const cards = Array.from(summary.querySelectorAll('button'));
+    const replacement = cards.find(node => node.dataset.workId === dialogTrigger.dataset.workId);
+    const target = [dialogTrigger,replacement,listButton,select,cards[0],heading].find(node => node?.getClientRects().length);
+    target?.focus({preventScroll:true});
   });
   select.onchange = () => { scope = select.value; map.clearTrace(); drawSummary(); };
   return {

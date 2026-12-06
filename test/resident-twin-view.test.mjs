@@ -170,7 +170,7 @@ test('a replayed birth has one stable button and only moves to the recorded resi
   f.chats.push(child,{...child,id:'prior',characterName:'<Rin>'});
   notice.render();const labels=[...button.children];notice.render();
   assert.deepEqual(button.children,labels);assert.deepEqual(visits,[]);
-  assert.match(asText(button),/A new conversation has begun.*Rounding review.*View on map/);
+  assert.match(asText(button),/New conversation.*Rounding review.*View on map/);
   click(button);assert.deepEqual(visits,['child']);
   report.readAt=100;notice.render();assert.equal(button.dataset.conversationId,'prior');
   click(button);assert.deepEqual(visits,['child','prior']);assert.match(asText(button),/<Rin>/);

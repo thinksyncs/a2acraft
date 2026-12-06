@@ -35,7 +35,7 @@ export function initBirthNotice(button, {getInbox, getChats, onVisit}) {
       const name = chat.characterName || '', subject = chat.title || item.title || '';
       // Preserve the button, focus and live-region text on unrelated SSE updates.
       const values = [
-        [label, worldText('新しい会話が生まれました')],
+        [label, worldText('新しい会話')],
         [resident, name], [separator, name && subject ? ' · ' : ''], [topic, subject],
         [action, worldText('地図で見る')]
       ];

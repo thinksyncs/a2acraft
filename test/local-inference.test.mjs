@@ -53,10 +53,32 @@ test('the bundled provider works without Ollama, never forwards a failed generat
  available=false;await assert.rejects(run(),/内蔵モデル/);assert.equal(calls,1);
 });
 
+test('independent chats wait for one bundled model slot and cancel only their own wait',async()=>{
+ const entered=[],responses=[];
+ let markFirstStarted;
+ const firstStarted=new Promise(resolve=>{markFirstStarted=resolve;});
+ const api=createLocalInference(undefined,{
+  available:async()=>true,
+  reply:async({messages})=>{
+   entered.push(messages.at(-1).content);
+   if(entered.length===1){markFirstStarted();return new Promise(resolve=>responses.push(resolve));}
+   return 'second reply';
+  }
+ });
+ const submit=(text,controller)=>api.reply({messages:[]},text,bundledModel.name,controller.signal);
+ const one=submit('first',new AbortController());await firstStarted;
+ const skipped=new AbortController(),two=submit('skip',skipped),three=submit('second',new AbortController());
+ skipped.abort();await assert.rejects(two,{name:'AbortError'});
+ assert.deepEqual(entered,['first']);
+ responses[0]('first reply');
+ assert.deepEqual(await Promise.all([one,three]),['first reply','second reply']);
+ assert.deepEqual(entered,['first','second']);
+});
+
 test('loopback local chat saves both messages once, supports cancellation, and never starts a Codex turn',async t=>{
  const directory=await mkdtemp(join(tmpdir(),'a2acraft-local-provider-'));
  t.after(()=>rm(directory,{recursive:true,force:true}));
- let wait=false,entered,chatCalls=0,redirect=false;
+ let blockedPrompt,entered,chatCalls=0,redirect=false;
  const srv=http.createServer(async(req,res)=>{
   let data='';for await(const chunk of req)data+=chunk;
   if(redirect){res.writeHead(302,{Location:'http://127.0.0.1:1'}).end();return;}
@@ -65,7 +87,7 @@ test('loopback local chat saves both messages once, supports cancellation, and n
   else if(req.url==='/api/show')payload=weights;
   else if(req.url==='/api/chat'){
    const body=JSON.parse(data);assert.equal(body.model,'sample:1b:local');
-   chatCalls++;entered?.();if(wait)return;
+   chatCalls++;entered?.();if(body.messages.at(-1).content===blockedPrompt)return;
    payload={done:true,message:{role:'assistant',content:'Synthetic local reply'}};
   }else{res.writeHead(404).end();return;}
   res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(payload));
@@ -97,14 +119,20 @@ test('loopback local chat saves both messages once, supports cancellation, and n
  assert.equal(saved.localModel,local.name);
  assert.equal((await f.post('local/models')).body.selectedModel,local.name);
  assert.equal((await f.post('local/send',send)).status,200);assert.equal(chatCalls,1);
- wait=true;const called=new Promise(resolve=>{entered=resolve;});
+ blockedPrompt=send.text;const called=new Promise(resolve=>{entered=resolve;});
  const pending=f.post('local/send',{...send,requestId:'synthetic-stop'});await called;
+ const other=f.chats[1];
+ const concurrent={...send,id:other.id,text:'separate local question',requestId:'synthetic-stop'};
+ assert.equal((await f.post('local/send',concurrent)).status,200);
+ const together=(await f.state()).conversations;
+ assert.equal(together.find(c=>c.id===chat.id).status,'running');
+ assert.deepEqual(together.find(c=>c.id===other.id).messages.map(m=>m.text),[concurrent.text,'Synthetic local reply']);
  assert.equal((await f.post('connect',{allowCloud:true})).status,400);
  assert.equal((await f.post('stop',{id:chat.id})).status,200);
  assert.equal((await pending).status,400);
  assert.equal((await f.state()).conversations.find(c=>c.id===chat.id).messages.length,2);
  // A local reply never grants online approval. Reimport preserves that reply.
- wait=false;
+ blockedPrompt=undefined;
  const fixtureFile=message=>({name:'rollout-local.jsonl',text:[
   {type:'session_meta',payload:{id:'synthetic-local-history'}},
   {type:'event_msg',payload:{type:'user_message',message}}

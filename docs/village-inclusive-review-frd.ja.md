@@ -59,3 +59,5 @@
 言語切替を共通メニューの先頭に追加し、スクロールせず選べるようにした。メニュー全体の操作項目は21から22に増えた。村のメニューボタンから言語ボタンまでの中心間距離は、1280px幅で見出しの右端に置いた試作の1128pxから670pxに短縮した。390px幅は663px、320px幅は614pxだった。実際の利用者が初見で選び切れるか、年齢や第一言語で理解の差があるかは、今後の参加者テストで確認する。
 
 地域別の書式は[日時書式の回帰テスト](../test/inbox-regional-time.test.mjs)、通知の読み順と同一性は[住民の対話と通知の回帰テスト](../test/resident-twin-view.test.mjs)で確認できる。ブラウザーの操作を再現するには、依存関係、Python PlaywrightとChromiumを用意し、リポジトリのルートで `python scripts/measure-desktop-ux.py --check --output /tmp/a2acraft-ux` を実行する。
+
+地図の初期表示面積と文字サイズについての追加要件と再測定値は、[地図と並列開発のFRD](development-workspace-frd.ja.md)を参照。

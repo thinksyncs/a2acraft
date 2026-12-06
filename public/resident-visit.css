@@ -63,6 +63,22 @@
   #birth-notice { grid-template-columns: minmax(0, 1fr); }
   .birth-notice-action { grid-area: auto; justify-self: start; }
 }
+@media (max-width: 700px), (max-height: 520px) {
+  #birth-notice { padding-block: 5px; margin-bottom: 4px; }
+  #birth-notice > span { line-height: 1.4; }
+}
+@media (max-height: 520px) {
+  /* Use the spare width in landscape. At large type, keep the wrapping layout. */
+  @container (min-width: 33rem) {
+    #birth-notice {
+      width: 100%;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      column-gap: 10px;
+      min-height: 44px;
+    }
+    #birth-notice > span { grid-area: auto; }
+  }
+}
 #birth-visit {
   position: absolute;
   z-index: 9;

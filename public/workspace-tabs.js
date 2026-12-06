@@ -33,7 +33,7 @@ export function groupForConversation(groups,chats,conversationId){
   return chatGroupsFor(groups,chats).find(group=>group.conversationIds.includes(conversationId))||null;
 }
 
-export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,onGroup,onAdd,getCaptions,getDestination}){
+export function initWorkspaceTabs({getGroups,getChats,isRunning,getSelected,getView,onMap,onGroup,onAdd,getCaptions,getDestination}){
   const root=document.querySelector('#workspace-tabs');
   const home=root.parentElement,homeNext=root.nextElementSibling;
   const chatToolbar=document.querySelector('#chat-view .workspace-toolbar');
@@ -82,7 +82,8 @@ export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,
       mapCaption.textContent=mapLabel;map.setAttribute('aria-label',mapLabel);
     }
     add.title=chatText('新しいチャットを追加');add.setAttribute('aria-label',add.title);
-    const groups=chatGroupsFor(getGroups(),getChats()),selected=getSelected(),view=getView();
+    const chats=getChats(),groups=chatGroupsFor(getGroups(),chats),selected=getSelected(),view=getView();
+    const runningIds=new Set(chats.filter(isRunning).map(chat=>chat.id));
     // Reuse the same tabs and handlers in the chat's single toolbar. Other
     // screens retain their original navigation position and keyboard order.
     if(view==='chat'&&chatToolbar){
@@ -104,13 +105,23 @@ export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,
       if(!button){
         button=document.createElement('button');button.type='button';button.className='workspace-tab workspace-chat-tab';
         button.setAttribute('role','tab');button.setAttribute('aria-controls','chat-view');button.dataset.chatGroup=group.id;
+        const caption=document.createElement('span'),progress=document.createElement('small');
+        caption.className='workspace-tab-caption';progress.className='chat-run-label';
+        button.append(caption,progress);
         buttons.set(group.id,button);
       }
       const label=captions.get(getDestination(group))||group.title;
-      if(button.textContent!==label)button.textContent=label;
+      const [caption,progress]=button.children;
+      if(caption.textContent!==label)caption.textContent=label;
+      const running=group.conversationIds.filter(id=>runningIds.has(id)).length;
+      const progressLabel=running>1?chatText('実行中 {count}件',{count:running}):chatText('実行中');
+      if(progress.textContent!==progressLabel)progress.textContent=progressLabel;
+      progress.hidden=!running;
+      button.dataset.runningCount=String(running);
+      button.setAttribute('aria-label', running ? label+' · '+progressLabel : label);
       button.title=[group.title,...group.conversationIds.map(id=>captions.get(id))].join(' · ');
       button.setAttribute('aria-selected',String(active?.id===group.id));button.tabIndex=active?.id===group.id?0:-1;
-      button.onclick=()=>onGroup(group);
+      button.onclick=event=>onGroup(group,event.detail>0);
       // Leave nodes in place during ordinary state updates, including while a
       // response streams, so keyboard focus does not jump to another tab.
       if(list.children[index+1]!==button)list.insertBefore(button,list.children[index+1]||null);

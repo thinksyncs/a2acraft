@@ -185,7 +185,7 @@ function persistResidentDialogue(pair,dialogue,isCurrent,locale){
 function hasImportedHistory(id){return conversations.some(c=>c.migration?.sourceThreadId===id||c.threadId===id||c.threadRecovery?.fromThreadId===id);}
 const historyImportIds=new Set();
 const localInference=createLocalInference();
-let activeLocalTurn=null;
+const activeLocalTurns=new Map();
 const historyDigest=messages=>createHash('sha256').update(JSON.stringify(messages.filter(m=>['user','assistant'].includes(m.role)).map(({role,text})=>({role,text})))).digest('hex');
 const canRefreshHistory=chat=>chat.migration?.contextSent===false&&!chat.localModel&&!chat.threadId&&!['starting','running','stopping'].includes(chat.status);
 function importHistories(histories,method,{archived=false,locale='ja'}={}){
@@ -248,6 +248,10 @@ function modelPolicy(){
 function requireOnline(){
  if(state.executionMode!=='online')throw Error(localModeReason);
 }
+function conversationActive(chat){return ['starting','running','stopping'].includes(chat.status);}
+// A turn may finish streaming before the reply to turn/start and its delivery receipt are saved.
+const submittingTurns=new Set();
+function anyConversationBusy(){return submittingTurns.size>0||conversations.some(conversationActive);}
 const clients=new Set();
 let projects=null,projectCodex=null,world=null,agentBoard=null,residentTwin=null;
 let activityReady=false,activityWork=Promise.resolve();
@@ -256,7 +260,8 @@ let boardStarting=false,boardWork=Promise.resolve(),boardTickQueued=false,boardF
 const boardStops=new Set();
 const scheduledStops=new Set(),scheduledQuotaStops=new Map(),scheduledRuntime=new Map();
 function broadcast(type,payload){for(const res of clients)res.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);}
-function publicState(){return {...state,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),workQuestPlanning:generationWaiter?.kind==='plan',active:encounters.active||Boolean(projects?.active.size)||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active||conversations.some(c=>['starting','running','stopping'].includes(c.status))};}
+function sharedExecutionBusy(){return encounters.active||Boolean(projects?.active.size)||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active;}
+function publicState(){const sharedBusy=sharedExecutionBusy();return {...state,sharedExecutionBusy:sharedBusy,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),workQuestPlanning:generationWaiter?.kind==='plan',active:sharedBusy||anyConversationBusy()};}
 function emit(){broadcast('state',publicState());}
 function changed(c){c.updatedAt=Date.now();if(['completed','failed','cancelled'].includes(c.status)&&c.activity&&!c.activity.completedAt)c.activity.completedAt=c.updatedAt;const saved=save();broadcast('conversation',c);if(['completed','failed','cancelled'].includes(c.status))saved.then(()=>{residentTwin?.conversationSettled(c);queueActivitySync();if(c.project||world?.value.links[c.id])world?.observe().catch(()=>{});}).catch(()=>{});return saved;}
 startupStage('local-stores');
@@ -285,7 +290,7 @@ const encounters=await new EncounterRunner({
 }).load();
 const media=await new MediaStore(data,value=>broadcast('media',value)).load();
 let proc,ready,seq=0,authVersion=0,loginFailure=null,readinessPending=null,codexRequirements=null; const pending=new Map(),resumed=new Map();
-const conversationWorkspaces=new ConversationWorkspaces({directory:workspace,save,changed:c=>broadcast('conversation',c),guard:()=>closing||projects?.active.size||boardBusy()||hasScheduledRun()||scheduledStarting||teamsWaiter||generationWaiter||startingTodo||parties.unfinished||conversations.some(c=>['starting','running','stopping'].includes(c.status))});
+const conversationWorkspaces=new ConversationWorkspaces({directory:workspace,save,changed:c=>broadcast('conversation',c),guard:chat=>closing||sharedExecutionBusy()||parties.unfinished||submittingTurns.has(chat.id)});
 let skillCatalog=null;
 async function availableSkills(forceReload=false){
  if(!state.connected||state.account?.type!=='chatgpt')throw Error('Codexに接続・ログインしてからお店を開いてください。');
@@ -398,7 +403,7 @@ async function start(){
  })();
  try{await ready;}catch(e){const child=proc;if(child){disconnect(e.message);child.kill();}ready=null;throw e;}
 }
-function disconnect(message){executionRevision++;state.executionMode='local';let delegationChanged=false;for(const c of conversations)if(markAgentDelegationUnknown(c)){delegationChanged=true;broadcast('conversation',c);}if(delegationChanged)save();projectCodex?.disconnect(message);proc=null;state.connected=false;state.account=null;state.limits=null;state.models=[];state.login=null;state.error=message;ready=null;codexRequirements=null;resumed.clear();for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error(message));}pending.clear();generationWaiter?.close({error:'Codexとの接続が切れました。生成を中断しました。'});teamsWaiter?.close({error:'Codexとの接続が切れました。返信案は送信されていません。'});partyWaiter?.close({error:'接続が切れました。仲間の実行結果は未確認です。',needsRetry:true});for(const c of conversations)if(c.id!==activeLocalTurn?.id&&['running','starting','stopping'].includes(c.status)){c.status='failed';c.error='接続が切れました。実行結果は未確認です。';changed(c);}emit();}
+function disconnect(message){executionRevision++;state.executionMode='local';let delegationChanged=false;for(const c of conversations)if(markAgentDelegationUnknown(c)){delegationChanged=true;broadcast('conversation',c);}if(delegationChanged)save();projectCodex?.disconnect(message);proc=null;state.connected=false;state.account=null;state.limits=null;state.models=[];state.login=null;state.error=message;ready=null;codexRequirements=null;resumed.clear();for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error(message));}pending.clear();generationWaiter?.close({error:'Codexとの接続が切れました。生成を中断しました。'});teamsWaiter?.close({error:'Codexとの接続が切れました。返信案は送信されていません。'});partyWaiter?.close({error:'接続が切れました。仲間の実行結果は未確認です。',needsRetry:true});for(const c of conversations)if(!activeLocalTurns.has(c.id)&&['running','starting','stopping'].includes(c.status)){c.status='failed';c.error='接続が切れました。実行結果は未確認です。';changed(c);}emit();}
 async function refresh({explicitConnect=false}={}){
  if(!state.connected||(!explicitConnect&&state.executionMode!=='online'))return;
  const child=proc,version=authVersion,current=()=>proc===child&&version===authVersion;
@@ -531,15 +536,15 @@ async function submitLocalConversation(c,b){
   if(historyImportIds.has(c.id))throw Error('履歴の保存が終わるまでお待ちください。');
   if(c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
    throw Error('取り込んだ会話をこの端末のモデルに渡すには、内容を確認してください。');
-  if(activeLocalTurn||publicState().active)throw Error('別の処理が完了してから送信してください。');
+  if(activeLocalTurns.has(c.id)||conversationActive(c)||sharedExecutionBusy())throw Error('実行中の処理が完了してから送信してください。');
   const run={id:c.id,controller:new AbortController(),saving:false};
-  executionRevision++;activeLocalTurn=run;
+  executionRevision++;activeLocalTurns.set(c.id,run);
   run.task=(async()=>{
-   c.status='running';c.error=null;c.turnId=null;c.activity={id:randomUUID(),startedAt:Date.now(),completedAt:null};
+   c.status='starting';c.error=null;c.turnId=null;c.activity={id:randomUUID(),startedAt:Date.now(),completedAt:null};
    try{
     await changed(c);emit();
     await residentTwin.interrupt();run.controller.signal.throwIfAborted();
-    const reply=await localInference.reply(c,text,b.model,run.controller.signal);
+    const reply=await localInference.reply(c,text,b.model,run.controller.signal,()=>{c.status='running';return changed(c);});
     run.controller.signal.throwIfAborted();
     run.saving=true;
     const now=Date.now(),messages=[...c.messages,
@@ -556,7 +561,7 @@ async function submitLocalConversation(c,b){
     c.status=run.controller.signal.aborted?'cancelled':'failed';
     c.error=run.controller.signal.aborted?'ローカル生成を停止しました。':error.message;
     await changed(c);throw Error(c.error);
-   }finally{activeLocalTurn=null;queueActivitySync();emit();}
+   }finally{activeLocalTurns.delete(c.id);queueActivitySync();emit();}
   })();
   return run.task;
  });
@@ -590,8 +595,10 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
  if(scheduledStarting)throw Error('予約の開始を確認しています。完了後に送信してください。');
  if(generationWaiter)throw Error('AIが別の処理を実行中です。完了後に送信してください。');
  if(teamsWaiter)throw Error('Teamsの返信案を作成中です。完了後に送信してください。');
- if((startingTodo||parties.active)&&partyStep?.questId!==parties.currentId)throw Error('パーティのクエストを実行中です。酒場で停止してから送信してください。');
- if(conversations.some(x=>['starting','running','stopping'].includes(x.status)))throw Error('実行中の会話があります。完了後に送信してください。');
+ if((startingTodo||parties.active)&&(!partyStep||partyStep.questId!==parties.currentId))throw Error('パーティのクエストを実行中です。酒場で停止してから送信してください。');
+ if(conversationActive(c)||submittingTurns.has(c.id))throw Error('この会話の処理が完了してから送信してください。');
+ if((scheduled||partyStep)&&anyConversationBusy())throw Error('実行中の会話があります。完了後に送信してください。');
+ submittingTurns.add(c.id);
  c.activity={id:randomUUID(),startedAt:Date.now(),completedAt:null,...(scheduled?{schedule:{id:scheduled.id,generation:scheduled.generation,attemptId:scheduled.attemptId}}:{})};scheduled?.onActivity(c.activity);c.status='starting';c.error=null;const checkpoint=changed(c);emit();
  let contexts=[],rows=[];
  try{
@@ -622,7 +629,7 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
   if(c.status==='starting'){c.turnId=r.turn.id;c.status='running';changed(c);}
   return r.turn.id;
  }catch(e){c.status='failed';c.error=e.message;changed(c);emit();throw e;}
- finally{contextBoard.release(contexts);attachments.release(rows);}
+ finally{submittingTurns.delete(c.id);contextBoard.release(contexts);attachments.release(rows);if(!conversationActive(c))emit();}
 }
 let partyWaiter=null,startingTodo=false,durableParty=null,automaticEncounterRunId=null;
 startupStage('party-recovery');
@@ -632,7 +639,7 @@ const parties=await new PartyRunner({
  write:async value=>{await writeFile(path.join(data,'party.tmp'),JSON.stringify(value),{mode:0o600});await rename(path.join(data,'party.tmp'),path.join(data,'party.json'));await todos.syncQuest(value.quest);await adventure.observe(value.quest);durableParty=structuredClone(value);queueActivitySync();},
  onChange:value=>{
   if(!['running','stopping'].includes(value.quest?.status))automaticEncounterRunId=null;
-  broadcast('party',value);
+  broadcast('party',value);if(activityReady)emit();
  }
 }).load();
 await todos.syncQuest(parties.state.quest);
@@ -669,7 +676,7 @@ projectCodex=new ProjectCodex({rpc,refresh,getState:()=>state,getConversation:id
 projects=await new ProjectService(data,{
  workspaces:new ProjectWorkspaces(data),execute:args=>projectCodex.execute(args),
  gate:()=>persistenceError?{ok:false,reason:persistenceError}:state.connected?modelPolicy():{ok:false,reason:'Codexに接続するとprojectの自動作業を開始します。'},
- externalBusy:()=>closing||conversationWorkspaces.pending.size||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active||conversations.some(c=>!c.project&&['starting','running','stopping'].includes(c.status)),
+ externalBusy:()=>closing||conversationWorkspaces.pending.size||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active||submittingTurns.size>0||conversations.some(c=>!c.project&&conversationActive(c)),
  ensureConversation:async(project,job)=>{
   const existing=conversations.find(c=>c.project?.id===project.id&&c.project?.jobId===job.id);if(existing)return existing.id;
   const chat=(await createConversations({title:(project.name+' · '+job.title).slice(0,80),groupTitle:project.name})).conversations[0];chat.project={id:project.id,jobId:job.id,repoId:job.repoId||null};await changed(chat);return chat.id;
@@ -702,7 +709,7 @@ world=await new WorldState(data,{getProjects:()=>projects.value.items,getChats:(
 startupStage('world-layout');
 await world.observe({migration:true});
 startupStage('activity-sync');
-residentTwin=await new ResidentTwinService({directory:data,getChats:()=>conversations,canRun:()=>!closing&&!activeLocalTurn,
+residentTwin=await new ResidentTwinService({directory:data,getChats:()=>conversations,canRun:()=>!closing&&!activeLocalTurns.size,
  persist:persistResidentDialogue,onChange:()=>{if(activityReady&&!closing)emit();}}).load();
 activityReady=true;await queueActivitySync();
 const activityTimer=setInterval(()=>{residentTwin.tick();queueActivitySync();queueScheduledExecution();queueBoardExecution();projects?.kick();},1000);activityTimer.unref();
@@ -808,7 +815,7 @@ async function readyForQuest(model){
  if(hasScheduledRun())throw Error('予約した処理の結果を確認しています。完了後に操作してください。');
  if(scheduledStarting)throw Error('予約の開始を確認しています。完了後に操作してください。');
  const gate=modelPolicy();if(!gate.ok)throw Error(gate.reason);
- if(conversations.some(c=>['starting','running','stopping'].includes(c.status)))throw Error('実行中の会話が終わってから出発・再開してください。');
+ if(anyConversationBusy())throw Error('実行中の会話が終わってから出発・再開してください。');
  if(!state.models.some(item=>item.model===model))throw Error('利用可能なモデルを選択してください。');
 }
 function boardBusy(){return boardStarting||['gathering','starting','running'].includes(boardDispatch.value.active?.status);}
@@ -872,7 +879,7 @@ async function runBoardExecution(){
   await boardDispatch.finish({id:active.id,status:'blocked',error:modelPolicy().reason||'Codexとの接続が変わりました。集合を停止しました。'});return;
  }
  if(closing||conversationWorkspaces.pending.size||!boardDispatch.value.enabled||!state.connected||state.login)return;
- if(projects?.active.size||hasScheduledRun()||scheduledStarting||teamsWaiter||generationWaiter||startingTodo||parties.unfinished||conversations.some(chat=>['starting','running','stopping'].includes(chat.status)))return;
+ if(projects?.active.size||hasScheduledRun()||scheduledStarting||teamsWaiter||generationWaiter||startingTodo||parties.unfinished||anyConversationBusy())return;
  let item=active?.status==='gathering'?todos.item(active.todoId):eligibleBoardTodos(todos.value.items,{teamsEnabled:plugins.value.teams.enabled})[0];
  if(!item)return;
  if(active?.status==='gathering'&&Date.now()<active.gatherUntil)return;
@@ -958,7 +965,7 @@ function queueScheduledExecution(){
 async function runScheduledExecution(){
  await reconcileScheduledExecutions();
  // Startup keeps the Connect gate: overdue jobs wait for an explicit account connection.
- if(state.executionMode!=='online'||closing||conversationWorkspaces.pending.size||projects?.active.size||boardBusy()||hasScheduledRun()||!state.connected||state.account?.type!=='chatgpt'||state.login||teamsWaiter||generationWaiter||startingTodo||parties.unfinished||conversations.some(chat=>['starting','running','stopping'].includes(chat.status)))return;
+ if(state.executionMode!=='online'||closing||conversationWorkspaces.pending.size||projects?.active.size||boardBusy()||hasScheduledRun()||!state.connected||state.account?.type!=='chatgpt'||state.login||teamsWaiter||generationWaiter||startingTodo||parties.unfinished||anyConversationBusy())return;
  const due=schedules.due();if(!due.length)return;
  scheduledStarting={id:due[0].id};emit();let item,runtime;
  try{
@@ -1070,7 +1077,7 @@ async function dispatchEncounterTodo({encounterId,participants,assigneeId,title,
  }catch(error){return {id,started:false,error:error.message};}
 }
 function modelBusyForGeneration(ownQuestId){
- return closing||persistenceError||conversationWorkspaces.pending.size||projects?.active.size||boardBusy()||hasScheduledRun()||scheduledStarting||teamsWaiter||generationWaiter||((startingTodo||parties.unfinished)&&!(ownQuestId&&parties.currentId===ownQuestId))||conversations.some(chat=>['starting','running','stopping'].includes(chat.status));
+ return closing||persistenceError||conversationWorkspaces.pending.size||projects?.active.size||boardBusy()||hasScheduledRun()||scheduledStarting||teamsWaiter||generationWaiter||((startingTodo||parties.unfinished)&&!(ownQuestId&&parties.currentId===ownQuestId))||anyConversationBusy();
 }
 async function generateText({kind,model,effort='medium',instructions,prompt,prepare,check=()=>{},onAccepted,ownQuestId}){
  requireOnline();
@@ -1162,7 +1169,7 @@ function finishTeamsMessage(message){
 }
 async function generateTeamsDraft(input){
  requireOnline();
- if(projects?.active.size||boardBusy()||hasScheduledRun()||scheduledStarting||teamsWaiter||generationWaiter||startingTodo||parties.active||conversations.some(chat=>['starting','running','stopping'].includes(chat.status)))throw Error('実行中の処理が完了してから返信案を作成してください。');
+ if(projects?.active.size||boardBusy()||hasScheduledRun()||scheduledStarting||teamsWaiter||generationWaiter||startingTodo||parties.active||anyConversationBusy())throw Error('実行中の処理が完了してから返信案を作成してください。');
  const chat=conversations.find(chat=>chat.id===input.conversationId);if(!chat)throw Error('返信案を記録するチャットを選択してください。');
  let done,finished=false,generation;
  const completed=new Promise(resolve=>{done=resolve;});
@@ -1449,10 +1456,10 @@ const server=http.createServer(async(req,res)=>{
     return json(res,200,{models,selectedModel:prior?.localModel||models.find(m=>m.provider==='bundled')?.name||null});
    }
    if(p==='/api/connect'){
-    if(b.allowCloud===true&&activeLocalTurn)throw Error('ローカル生成を停止または完了してから接続してください。');
+    if(b.allowCloud===true&&activeLocalTurns.size)throw Error('ローカル生成を停止または完了してから接続してください。');
     const revision=executionRevision;
     authVersion++;loginFailure=null;await start();await refreshForConnect();
-    if(b.allowCloud===true&&!activeLocalTurn&&revision===executionRevision){state.executionMode='online';emit();}
+    if(b.allowCloud===true&&!activeLocalTurns.size&&revision===executionRevision){state.executionMode='online';emit();}
     return json(res,200,publicState());
    }
    if(p==='/api/local-mode'){
@@ -1469,7 +1476,7 @@ const server=http.createServer(async(req,res)=>{
     catch(e){state.error=e.message;emit();throw e;}
    }
    if(p==='/api/logout'){
-    if(projects?.active.size||boardBusy()||scheduledStarting||teamsWaiter||generationWaiter||parties.active||conversations.some(c=>['starting','running','stopping'].includes(c.status)))throw Error('実行中の処理を停止してからログアウトしてください。');
+    if(projects?.active.size||boardBusy()||scheduledStarting||teamsWaiter||generationWaiter||parties.active||anyConversationBusy())throw Error('実行中の処理を停止してからログアウトしてください。');
     await rpc('account/logout');executionRevision++;state.executionMode='local';authVersion++;loginFailure=null;state.account=null;state.limits=null;state.models=[];state.login=null;state.error=null;emit();return json(res,200,{ok:true});
    }
    if(p==='/api/chat-groups'){
@@ -1497,7 +1504,8 @@ const server=http.createServer(async(req,res)=>{
     changed(c);return json(res,200,c);
    }
    if(p==='/api/local/send'){await submitLocalConversation(c,b);return json(res,200,{ok:true});}
-   if(p==='/api/stop'&&activeLocalTurn?.id===c.id){
+   if(p==='/api/stop'&&activeLocalTurns.has(c.id)){
+    const activeLocalTurn=activeLocalTurns.get(c.id);
     if(activeLocalTurn.saving)throw Error('返答を保存しています。');
     activeLocalTurn.controller.abort();return json(res,200,{ok:true});
    }
@@ -1524,7 +1532,7 @@ async function shutdown(){
  if(closing)return;closing=true;
  clearInterval(activityTimer);
  clearInterval(cloudTimer);
- const localStopping=activeLocalTurn?.task;activeLocalTurn?.controller.abort();
+ const localStopping=Array.from(activeLocalTurns.values(),run=>{run.controller.abort();return run.task;});
  const twinStopping=residentTwin.close();
  const projectStopping=projects?.close();
  backlog.close();
@@ -1536,7 +1544,7 @@ async function shutdown(){
  await terminals.shutdown();
  if(proc&&proc.exitCode===null){const child=proc;await new Promise(resolve=>{const timer=setTimeout(()=>{child.kill('SIGKILL');resolve();},2000);child.once('exit',()=>{clearTimeout(timer);resolve();});child.kill('SIGTERM');});}
  projectCodex?.disconnect('アプリの終了前の結果を確認してください。');
- await Promise.allSettled([localStopping,twinStopping,projectStopping,partyStopping,parties.task,encounters.task,teamsGenerationTask,workQuestGenerationTask,scheduledWork,boardWork]);
+ await Promise.allSettled([...localStopping,twinStopping,projectStopping,partyStopping,parties.task,encounters.task,teamsGenerationTask,workQuestGenerationTask,scheduledWork,boardWork]);
  if(['gathering','starting','running'].includes(boardDispatch.value.active?.status))await boardDispatch.finish({id:boardDispatch.value.active.id,status:'uncertain',error:'アプリ終了前の受注結果を確認してください。自動では再実行しません。'}).catch(()=>{});
  for(const item of schedules.public().items)if(['starting','running'].includes(item.status))await schedules.finish({...scheduleIdentity(item),status:'uncertain',error:'アプリの終了前の結果を確認してください。自動では再実行しません。',errorCode:'shutdown'}).catch(()=>{});
  await activityWork;

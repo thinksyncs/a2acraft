@@ -22,6 +22,7 @@ from playwright.sync_api import expect, sync_playwright
 from conversation_history_check import check_conversation_history, history_fixture
 from inclusive_dialogue_check import check_dialogue_settings, dialogue_fixture
 from inclusive_text_check import check_large_text, large_text_fixture
+from parallel_workspace_check import parallel_workspace_fixture
 from project_pr_check import check_project_pr, project_pr_fixture
 from project_cloud_check import check_project_cloud, project_cloud_fixture
 from resident_switch_check import check_resident_switch, switch_fixture
@@ -222,6 +223,8 @@ if __name__ == "__main__":
                               large_text_fixture, check_large_text, width=390, height=844, locale="ja-JP")
                 check_fixture(browser, args.root.resolve(), args.output / "dialogue-settings",
                               dialogue_fixture, check_dialogue_settings, width=640, height=480, locale="en-US")
+                check_fixture(browser, args.root.resolve(), args.output / "parallel-workspace",
+                              *parallel_workspace_fixture(), width=390, height=844, locale="ja-JP")
                 for width, locale in [(390, "ja-JP"), (1280, "en-US"), (320, "fr-CA")]:
                     check_fixture(browser, args.root.resolve(), args.output / f"workspace-language-{locale}",
                                   None, check_workspace_language, width=width, height=844, locale=locale)

@@ -59,6 +59,12 @@ body[data-town-tools="open"] #town-navigation button svg{width:18px;height:18px}
 @media(max-width:360px){
  html[lang="en"] body[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions{grid-template-columns:max-content minmax(44px,1fr) max-content minmax(44px,1fr) minmax(44px,1fr)}
 }
+@media (min-width: 600px) and (max-width: 700px) and (max-height: 520px) {
+ body[data-view="town"]:not([data-town-tools="open"]){--app-bottom:calc(48px + env(safe-area-inset-bottom,0px))}
+ body[data-view="town"]:not([data-town-tools="open"]) #town-navigation{margin-bottom:0}
+ body[data-view="town"]:not([data-town-tools="open"]) .main>main{padding-bottom:0}
+ body[data-view="town"]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions button{height:47px;min-height:44px;flex-direction:row;align-items:center;gap:4px;padding:2px}
+}
 @media(prefers-reduced-motion:reduce){#town-navigation button{transition:none}}
 #town-chat-draft:not([hidden]){display:grid;max-width:100%;min-width:0;line-height:1.2}
 #town-chat-draft strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:inherit}

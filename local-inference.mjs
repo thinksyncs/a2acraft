@@ -1,6 +1,7 @@
 // Ollama's explicit :local source prevents forwarding even if a model tag is
 // replaced between inspection and inference. Never retry without that suffix.
 import http from 'node:http';
+import {once} from 'node:events';
 import {bundledModelAvailable,completeBundledChat} from './local-bundled.mjs';
 
 export const bundledModel={name:'a2acraft-builtin:qwen2.5-0.5b',label:'Qwen2.5 0.5B（内蔵）',provider:'bundled'};
@@ -64,6 +65,24 @@ export function localMessages(chat,text){
 }
 
 export function createLocalInference(call=request,native=bundled){
+ // The bundled runtime loads one model process at a time. A different chat
+ // can submit immediately and cancel its own wait without touching that process.
+ let nativeSlot;
+ async function bundledReply(chat,text,cancel,onStart){
+  while(nativeSlot)await once(nativeSlot,'free',{signal:cancel});
+  cancel.throwIfAborted();
+  const slot=new EventTarget();
+  nativeSlot=slot;
+  try{
+   if(!await native.available())throw Error('内蔵モデルを利用できません。モデル付きのMac版を開いてください。');
+   const signal=AbortSignal.any([cancel,AbortSignal.timeout(300000)]);
+   signal.throwIfAborted();
+   await onStart();
+   const reply=await native.reply({messages:localMessages(chat,text),signal});
+   if(typeof reply!=='string'||!reply.trim()||reply.length>32000)throw Error('内蔵モデルの応答を読み込めませんでした。');
+   return reply;
+  }finally{nativeSlot=null;slot.dispatchEvent(new Event('free'));}
+ }
  async function installed(signal){
   const tags=await call('/api/tags',null,signal);
   if(!Array.isArray(tags?.models))throw Error(unavailable);
@@ -93,16 +112,13 @@ export function createLocalInference(call=request,native=bundled){
    }
    return models;
   },
-  async reply(chat,text,model,cancel){
+  async reply(chat,text,model,cancel,onStart=()=>{}){
    if(!model||!(typeof text==='string'&&text.trim())||text.length>8000)throw Error('端末上のモデルと8,000文字以内の本文を指定してください。');
+   if(model===bundledModel.name)return bundledReply(chat,text,cancel,onStart);
    const signal=AbortSignal.any([cancel,AbortSignal.timeout(300000)]);
-   if(model===bundledModel.name){
-    if(!await native.available())throw Error('内蔵モデルを利用できません。モデル付きのMac版を開いてください。');
-    const textReply=await native.reply({messages:localMessages(chat,text),signal});
-    if(typeof textReply!=='string'||!textReply.trim()||textReply.length>32000)throw Error('内蔵モデルの応答を読み込めませんでした。');
-    return textReply;
-   }
    if(!(await installed(signal)).includes(model)||!await isLocalChat(model,signal))throw Error(invalid);
+   signal.throwIfAborted();
+   await onStart();
    const result=await call('/api/chat',{model:localSource(model),messages:localMessages(chat,text),stream:false,
     options:{num_predict:1024,num_ctx:8192}},signal);
    if(result?.done!==true||result.remote_host||result.remote_model||result.message?.role!=='assistant'||

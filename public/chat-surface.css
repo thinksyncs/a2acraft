@@ -337,3 +337,50 @@
   #chat-view #composer :is(#send-btn,#stop-btn),
   #chat-view #composer-options > summary { border: 1px solid ButtonText; }
 }
+
+/* Members outside the current pane layout remain one selection away. */
+body[data-view="chat"] #chat-view.has-other-chats #chat-tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+#chat-view #chat-tabs .chat-tab,
+#chat-view .workspace-chat-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+#chat-view #chat-tabs .chat-tab {
+  flex: 0 0 auto;
+  min-width: 44px;
+  max-width: min(12rem, 55%);
+  min-height: 44px;
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--chat-muted);
+  border: 1px solid transparent;
+  font: inherit;
+}
+#chat-view #chat-tabs .chat-tab[aria-pressed="true"] {
+  border-color: var(--chat-brass);
+  color: var(--chat-paper);
+}
+#chat-view #chat-tabs .tab-name,
+.workspace-chat-tab .workspace-tab-caption {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
+.chat-run-label {
+  flex: none;
+  font-size: .75rem;
+  color: #afddc4;
+  white-space: nowrap;
+}
