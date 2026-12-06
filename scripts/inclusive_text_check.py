@@ -31,6 +31,22 @@ def large_text_fixture(folder):
     return {}
 
 
+def click_map_target(target):
+    target.scroll_into_view_if_needed()
+    bounds = target.evaluate("""el => new Promise(resolve => {
+        const observer = new IntersectionObserver(([entry]) => {
+            observer.disconnect();
+            const visible = entry.intersectionRect, box = entry.boundingClientRect;
+            resolve({width: visible.width, height: visible.height,
+                     left: visible.left - box.left, top: visible.top - box.top});
+        });
+        observer.observe(el);
+    })""")
+    assert min(bounds["width"], bounds["height"]) >= 44, (target, target.page.viewport_size, bounds)
+    # Hit the lower part of the 44px target, beyond the compact text label.
+    target.click(position={"x": bounds["left"] + 22, "y": bounds["top"] + 41})
+
+
 def check_opening_map_space(page, origin, output, shell):
     """Measure the initial map before scrolling or opening the birth report."""
     session = page.context.new_cdp_session(page)
@@ -73,6 +89,18 @@ def check_opening_map_space(page, origin, output, shell):
         results.append(case)
         page.screenshot(path=output / f"opening-{shell}-{width}x{height}-{font}px.png")
         assert geometry["height"] >= minimum, (case, minimum)
+        panel = page.locator("#village-context")
+        summary = panel.locator(":scope > summary")
+        expect(panel).to_have_js_property("open", False)
+        click_map_target(summary)
+        expect(panel).to_have_js_property("open", True)
+        click_map_target(summary)
+        expect(panel).to_have_js_property("open", False)
+        resident_name = page.locator("#village-controller-name").inner_text()
+        click_map_target(page.locator("#village-controller"))
+        heading = page.locator("#village-detail-title")
+        expect(heading).to_be_visible()
+        expect(heading).to_have_text(resident_name)
     (output / f"opening-{shell}.json").write_text(json.dumps(results, indent=2))
     session.detach()
 

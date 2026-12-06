@@ -26,8 +26,10 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-heading h2{font-size:18px;line-height:1.5;font-weight:600;color:#fff0c6;margin:0;letter-spacing:.02em}
 .village-heading h2:focus{outline:none}
 .village-intro{display:none}
-.village-context{position:absolute;z-index:6;top:var(--village-context-top);left:var(--village-hud-left);width:min(300px,calc(100% - 24px));max-height:calc(100% - var(--village-context-top) - var(--village-context-bottom));overflow:auto;padding:10px;border:1px solid #cbd7b344;border-radius:9px;background:#142a26ed;box-shadow:0 5px 18px #10251c33;color:#e9efdd;font-size:12px}
-.village-context>summary{cursor:pointer;font-size:13px;font-weight:600;color:#f7e6ba}
+.village-context{position:absolute;z-index:6;top:min(var(--village-context-top),calc(100% - 54px));left:var(--village-hud-left);width:min(300px,calc(100% - 24px));max-height:max(46px,calc(100% - var(--village-context-top) - var(--village-context-bottom)));overflow:auto;padding:0 9px;border:1px solid #cbd7b344;border-radius:9px;background:#142a26ed;box-shadow:0 5px 18px #10251c33;color:#e9efdd;font-size:12px}
+.village-context:not([open]){width:max-content;max-width:calc(100% - 24px)}
+.village-context>summary{min-height:44px;min-width:44px;box-sizing:border-box;padding:11px 9px;margin-inline:-9px;cursor:pointer;font-size:13px;font-weight:600;color:#f7e6ba}
+.village-context[open]{padding-bottom:9px}
 .village-context>p{margin:7px 0;color:#becdbb;font-size:11px;line-height:1.5}
 .village-context-list{display:grid;gap:7px}
 .village-context-stop{display:grid;min-width:0}
@@ -39,6 +41,15 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-context-row>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;line-height:1.55;color:#e0e7d9}
 .history-village:has(.village-context[open]:not([hidden])) .village-wayfinding{visibility:hidden}
 @media(max-height:620px),(max-width:600px){.village-context{width:min(250px,calc(100% - 24px))}.village-context-stop:nth-child(n+2){display:none}.village-context>p{display:none}}
+/* Keep the disclosure above the bottom navigation on shallow maps. An open
+   panel can use the middle of the map for its independently scrollable list. */
+@media(max-height:520px) and (min-width:480px){
+ .village-context{left:50%;top:auto;bottom:8px;transform:translateX(-50%)}
+ .village-context[open]{max-height:calc(100% - 16px)}
+}
+@media(max-width:479px){
+ .village-context[open]{top:min(var(--village-context-top),max(8px,calc(100% - 192px)));max-height:min(184px,calc(100% - 16px))}
+}
 .village-header-actions{display:flex;gap:5px;pointer-events:auto}
 .history-village .village-header-actions button{display:grid;place-items:center;width:44px;height:44px;padding:0}
 .village-statistics{display:flex;gap:15px;color:#d8dfc4;pointer-events:none}
@@ -524,7 +535,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
  .village-header-actions{flex:none}
 }
 
-.history-village button.village-controller{min-height:32px;padding:0 4px;pointer-events:auto;font-size:12px;border:0;background:none;box-shadow:none}
+.history-village button.village-controller{min-height:44px;min-width:44px;padding:0 4px;pointer-events:auto;font-size:12px;border:0;background:none;box-shadow:none}
 
 .work-dialog-body .work-document-body{white-space:pre-wrap}.work-dialog-body section summary{padding:8px 0;cursor:pointer;color:#f1dba7;text-decoration:underline}
 
