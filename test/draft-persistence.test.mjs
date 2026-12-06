@@ -67,7 +67,7 @@ async function answerFixture({selected='chat',draft='answer',storageRemovalFails
   const pending=deferred(),composer={},prompt={value:draft},notices=[],calls=[];
   const context=vm.createContext({
     $:selector=>selector==='#composer'?composer:selector==='#prompt'?prompt:null,
-    sendBlocked:false,pendingSends:new Set(),selected,drafts:{[selected]:draft},steerPending:false,
+    projectChatCommand:()=>null,sendBlocked:false,pendingSends:new Set(),selected,drafts:{[selected]:draft},steerPending:false,
     chats:[{id:selected,project:{id:'project'}}],state:{projects:{items:[{id:'project',events:[{id:'question',conversationId:selected,kind:'question',status:'open'}]}]}},
     storeKey:'fixture',crypto:{randomUUID:()=> 'request-id'},
     localStorage:{getItem:()=>null,setItem(){},removeItem(){if(storageRemovalFails)throw Error('Storage blocked');}},

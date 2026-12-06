@@ -68,6 +68,11 @@ pub fn trusted_external(value: &str) -> bool {
                 url.path() == "/devicelogin" && url.query().is_none() && url.fragment().is_none()
             }
             Some("teams.microsoft.com") => url.path().starts_with("/l/") && url.path().len() > 3,
+            Some("cli.github.com") => {
+                matches!(url.path(), "/" | "/manual/gh_auth_login")
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            }
             _ => false,
         }
     })
@@ -219,6 +224,26 @@ mod tests {
         }
     }
     #[test]
+    fn allows_only_official_github_cli_setup_pages() {
+        for url in [
+            "https://cli.github.com/",
+            "https://cli.github.com/manual/gh_auth_login",
+        ] {
+            assert!(trusted_external(url));
+            assert!(trusted_login_url(url).is_none());
+        }
+        for url in [
+            "https://cli.github.com/manual/",
+            "https://cli.github.com/?next=x",
+            "https://cli.github.com/manual/gh_auth_login#other",
+            "http://cli.github.com/",
+            "https://cli.github.com.example.org/",
+            "https://cli.github.com:8443/",
+        ] {
+            assert!(!trusted_external(url));
+        }
+    }
+    #[test]
     fn teams_links_are_bounded_to_device_login_and_official_app_paths() {
         for url in [
             "https://microsoft.com/devicelogin",
@@ -272,6 +297,32 @@ mod tests {
     }
 }
 
+fn observed_pull_link(value: &str, url: &Url, pr: &Value) -> bool {
+    let Some(saved) = pr["url"].as_str() else { return false; };
+    if saved == value { return true; }
+    let Some(path) = saved.strip_prefix("https://github.com/") else { return false; };
+    let parts: Vec<_> = path.split('/').collect();
+    if parts.len() != 4 || parts[2] != "pull" || parts[3].parse::<u64>().unwrap_or(0) == 0 ||
+        !url.path().starts_with(&format!("/{}/{}/", parts[0], parts[1])) {
+        return false;
+    }
+    if value == format!("{saved}/files") { return true; }
+    let matches_snapshot = |snapshot: &Value| {
+        if let Some(sha) = snapshot["headSha"].as_str() {
+            if sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())
+                && value == format!("{saved}/commits/{sha}") {
+                return true;
+            }
+        }
+        snapshot["delivery"]["latestRelease"]["url"].as_str() == Some(value)
+            || [&snapshot["ci"]["checks"], &snapshot["delivery"]["evidence"]]
+                .iter().any(|list| list.as_array().is_some_and(|items|
+                    items.iter().any(|item| item["url"].as_str() == Some(value))))
+    };
+    matches_snapshot(&pr["github"]) || pr["githubHistory"].as_array()
+        .is_some_and(|history| history.iter().any(matches_snapshot))
+}
+
 pub fn registered_project_link(value: &str, artifacts: &Value, projects: &Value) -> bool {
     let Ok(url) = Url::parse(value) else {
         return false;
@@ -292,12 +343,12 @@ pub fn registered_project_link(value: &str, artifacts: &Value, projects: &Value)
                 && item["target"].as_str() == Some(value)
         })
     }) || (url.scheme() == "https"
-        && url.host_str() == Some("github.com")
+        && url.host_str() == Some("github.com") && url.port_or_known_default() == Some(443)
         && projects["items"].as_array().is_some_and(|items| {
             items.iter().any(|project| {
                 project["pullRequests"]
                     .as_array()
-                    .is_some_and(|prs| prs.iter().any(|pr| pr["url"].as_str() == Some(value)))
+                    .is_some_and(|prs| prs.iter().any(|pr| observed_pull_link(value, &url, pr)))
             })
         }))
 }
@@ -305,6 +356,22 @@ pub fn registered_project_link(value: &str, artifacts: &Value, projects: &Value)
 #[cfg(test)]
 mod project_link_tests {
     use super::*;
+    #[test]
+    fn opens_observed_checks_and_artifacts_for_the_matching_repo() {
+        let pr = "https://github.com/o/r/pull/1";
+        let run = "https://github.com/o/r/actions/runs/42";
+        let other = "https://github.com/o/other/actions/runs/42";
+        let sha = "a".repeat(40);
+        let artifact = format!("{run}/artifacts/7");
+        let projects = json!({"items":[{"pullRequests":[{"url":pr,"github":{
+            "headSha":sha,"ci":{"checks":[{"url":run},{"url":other}]},"delivery":{"evidence":[{"url":artifact}]}
+        }}]}]});
+        for url in [run, &artifact, &format!("{pr}/files"), &format!("{pr}/commits/{sha}")] {
+            assert!(registered_project_link(url, &Value::Null, &projects));
+        }
+        assert!(!registered_project_link(other, &Value::Null, &projects));
+        assert!(!registered_project_link(&format!("{run}/artifacts/8"), &Value::Null, &projects));
+    }
     #[test]
     fn opens_only_exact_saved_artifacts_and_prs() {
         let artifacts = json!({"items":[{"kind":"preview","target":"http://127.0.0.1:5132/"}]});

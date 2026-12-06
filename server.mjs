@@ -34,6 +34,10 @@ import {AdventureStore,adventureRequest} from './adventure.mjs';
 import {DiscoveryStore} from './discovery-store.mjs';
 import {VillageStore} from './village.mjs';
 import {ProjectService} from './projects.mjs';
+import {ProjectCloud} from './project-cloud.mjs';
+import {ProjectCloudImport} from './project-cloud-import.mjs';
+import {queueProjectRepair} from './project-repair.mjs';
+import {handleProjectChatCommand} from './project-chat-commands.mjs';
 import {WorldState} from './world-state.mjs';
 import {ProjectWorkspaces} from './project-workspaces.mjs';
 import {ProjectCodex} from './project-codex.mjs';
@@ -133,15 +137,18 @@ for(const conversation of conversations){
 }
 const namedCharacters=assignCharacterNames(conversations);
 if(migratedGroups||namedCharacters||recoveredDelegations)await save();
-function newConversation(title,index){return {id:randomUUID(),title:String(title||`会話 ${index+1}`).slice(0,80),status:'idle',threadId:null,turnId:null,messages:[],model:null,error:null};}
+function newConversation(title,index){return {id:randomUUID(),title:String(title||`会話 ${index+1}`).slice(0,80),status:'idle',createdAt:Date.now(),threadId:null,turnId:null,messages:[],model:null,error:null};}
 const requestedLocale = value => value === 'en' ? 'en' : 'ja';
-function createConversations({title,groupTitle,newGroup=false,single=false,initial=false,locale='ja'}){
+function createConversations({title,groupTitle,newGroup=false,single=false,initial=false,locale='ja',projectContextId}){
  writing=writing.catch(()=>{}).then(async()=>{
   const current=groupsFor(conversations),revision=current.revision+1;
   if(initial&&conversations.length)return {conversations:[conversations[0]],chatGroups:current};
-  let group=newGroup?null:current.items.findLast(item=>item.conversationIds.length<4);
-  if(!group)group={id:randomUUID(),title:groupTitle||(locale==='en'?`Chat ${current.items.length+1}`:`チャット ${current.items.length+1}`),conversationIds:[]};
-  const created=Array.from({length:newGroup&&!single?4:1},(_,index)=>({...newConversation((!newGroup&&title)||(locale==='en'?`Chat ${conversations.length+index+1}`:null),conversations.length+index),chatGroup:groupMetadata(group,revision)}));
+  const project=projectContextId===undefined?null:projects.public().items.find(item=>item.id===projectContextId);
+  if(projectContextId!==undefined&&!project)throw Error('プロジェクトが見つかりません。');
+  const memberById=new Map(conversations.map(chat=>[chat.id,chat]));
+  let group=newGroup?null:current.items.findLast(item=>item.conversationIds.length<4&&item.conversationIds.every(id=>memberById.get(id)?.projectContextId===projectContextId));
+  if(!group)group={id:randomUUID(),title:groupTitle||project?.name||(locale==='en'?`Chat ${current.items.length+1}`:`チャット ${current.items.length+1}`),conversationIds:[]};
+  const created=Array.from({length:newGroup&&!single?4:1},(_,index)=>({...newConversation((!newGroup&&title)||(locale==='en'?`Chat ${conversations.length+index+1}`:null),conversations.length+index),chatGroup:groupMetadata(group,revision),...(project?{projectContextId:project.id}:{})}));
   assignCharacterNames([...conversations,...created],{locale});
   // Publish only after a durable save; failure creates neither chats nor an empty tab.
   await writeConversations([...conversations,...created]);
@@ -498,7 +505,7 @@ function residentTurnContext(visit,conversation){
   getVillageState:currentVillageState});
 }
 function currentVillageState(){
- return {party:parties.public(),todos:todos.public(),boardDispatch:boardPublic()};
+ return {party:parties.public(),todos:todos.public(),boardDispatch:boardPublic(),village:village.public()};
 }
 function assertMapChatRecipient(squadId,conversation){
  if(squadId===undefined)return;
@@ -656,9 +663,29 @@ projects=await new ProjectService(data,{
   const existing=conversations.find(c=>c.project?.id===project.id&&c.project?.jobId===job.id);if(existing)return existing.id;
   const chat=(await createConversations({title:(project.name+' · '+job.title).slice(0,80),groupTitle:project.name})).conversations[0];chat.project={id:project.id,jobId:job.id,repoId:job.repoId||null};await changed(chat);return chat.id;
  },
- record:async({conversationId,id,role,text})=>{const chat=conversations.find(c=>c.id===conversationId);if(!chat)throw Error('担当会話がありません。');if(!chat.messages.some(m=>m.id===id)){chat.messages.push({id,role,text,createdAt:Date.now()});await changed(chat);}},
+ record:async({conversationId,id,role,text,projectInstruction})=>{
+  const chat=conversations.find(c=>c.id===conversationId);if(!chat)throw Error('担当会話がありません。');
+  if(!projectInstruction){if(!chat.messages.some(m=>m.id===id)){chat.messages.push({id,role,text,createdAt:Date.now()});await changed(chat);}return;}
+  // Authorize a project command only after its immutable target is on disk.
+  // Retaining it in memory before a failed write would make a retry look durable.
+  writing=writing.catch(()=>{}).then(async()=>{
+   const existing=chat.messages.find(m=>m.id===id);
+   if(existing){if(existing.role!==role||existing.text!==text||JSON.stringify(existing.projectInstruction)!==JSON.stringify(projectInstruction))throw Error('保存済みの指示または対象が変わっています。');return;}
+   const updatedAt=Date.now(),message={id,role,text,projectInstruction,createdAt:updatedAt};
+   await writeConversations(conversations.map(c=>c===chat?{...c,updatedAt,messages:[...c.messages,message]}:c));
+   chat.messages.push(message);chat.updatedAt=updatedAt;broadcast('conversation',chat);
+  });
+  await writing;
+ },
  onChange:value=>{broadcast('projects',value);if(activityReady)emit();world?.observe().catch(error=>broadcast('activity-error',{error:error.message}));}
 }).load();
+const projectCloud=new ProjectCloud({
+ projects,data,executable:process.env.CODEX_BIN||'codex',
+ authorized:()=>!closing&&!persistenceError&&state.executionMode==='online'&&state.connected&&!state.login&&state.account?.type==='chatgpt'&&modelPolicy().ok,
+});
+const projectCloudImport=new ProjectCloudImport(projectCloud);
+const cloudTimer=setInterval(()=>void projectCloud.observePending(),30000);
+cloudTimer.unref();
 startupStage('world-load');
 world=await new WorldState(data,{getProjects:()=>projects.value.items,getChats:()=>conversations,adventure,onChange:()=>{if(activityReady)emit();}}).load();
 startupStage('world-layout');
@@ -1329,6 +1356,17 @@ const server=http.createServer(async(req,res)=>{
    }
    if(p==='/api/projects/configure'){await projects.configure(b);return json(res,200,projects.public());}
    if(p==='/api/projects/revise')return json(res,200,await projects.revise(b));
+   if(p==='/api/projects/cloud/preview')return json(res,200,await projectCloud.preview(b));
+   if(p==='/api/projects/cloud/start')return json(res,200,await projectCloud.start(b));
+   if(p==='/api/projects/cloud/refresh')return json(res,200,await projectCloud.refresh(b));
+   if(p==='/api/projects/cloud/environments')return json(res,200,await projectCloud.environments(b));
+   if(p==='/api/projects/cloud/prepare-pr')return json(res,200,await projectCloudImport.prepare(b));
+   if(p==='/api/projects/cloud/publish-pr')return json(res,200,await projectCloudImport.publish(b));
+   if(p==='/api/projects/cloud/diff')return json(res,200,await projectCloud.diff(b));
+   if(p==='/api/projects/pr/refresh')return json(res,200,await projects.refreshPullRequest(b));
+   if(p==='/api/projects/pr/merge')return json(res,200,await projects.mergePullRequest(b));
+   if(p==='/api/projects/chat-command'){const chat=conversations.find(c=>c.id===b.conversationId);await handleProjectChatCommand(projects,chat,b,world.value.links);return json(res,200,{ok:true});}
+   if(p==='/api/projects/pr/repair')return json(res,200,await queueProjectRepair(projects,b));
    if(p==='/api/projects/read')return json(res,200,await projects.read(b));
    if(p==='/api/projects/answer')return json(res,200,await projects.answer(b));
    if(p==='/api/discoveries/copy')return json(res,200,await discoveries.copy(adventure.value.journal,b.questId));
@@ -1425,7 +1463,7 @@ const server=http.createServer(async(req,res)=>{
     if(b.title!==undefined&&typeof b.title!=='string')throw Error('チャットの名前を確認してください。');
     return json(res,200,await createConversations({newGroup:true,single:b.single===true,groupTitle:b.title?.trim().slice(0,80),locale:requestedLocale(b.locale)}));
    }
-   if(p==='/api/conversations')return json(res,200,(await createConversations({title:b.title,initial:b.initial===true,locale:requestedLocale(b.locale)})).conversations[0]);
+   if(p==='/api/conversations')return json(res,200,(await createConversations({title:b.title,initial:b.initial===true&&b.projectContextId===undefined,locale:requestedLocale(b.locale),projectContextId:b.projectContextId})).conversations[0]);
    const c=conversations.find(c=>c.id===b.id);if(!c)throw Error('会話が見つかりません。');
    if(p==='/api/conversation-mode')return json(res,200,await conversationWorkspaces.change(c,b.mode));
    if(p==='/api/equipment'){
@@ -1472,6 +1510,7 @@ server.on('error',e=>{process.send?.({type:'startup-error',message:e.message});c
 async function shutdown(){
  if(closing)return;closing=true;
  clearInterval(activityTimer);
+ clearInterval(cloudTimer);
  const localStopping=activeLocalTurn?.task;activeLocalTurn?.controller.abort();
  const twinStopping=residentTwin.close();
  const projectStopping=projects?.close();

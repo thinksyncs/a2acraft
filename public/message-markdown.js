@@ -1,5 +1,7 @@
 // Render conversation Markdown as DOM nodes. Raw HTML stays text and image
 // destinations are links, so displaying a conversation never loads remote media.
+import {parseConversationLink} from './conversation-history.js';
+
 const rendered = new WeakMap();
 const punctuation = /[\\`*_~\[!<\n]/;
 
@@ -23,6 +25,12 @@ function appendText(parent, value, document) {
 }
 
 function link(document, label, destination, options) {
+  if(options.onConversationLink && parseConversationLink(destination)) {
+    const button=node(document,'button',label);
+    button.type='button';button.className='conversation-source-link';
+    button.addEventListener('click', event=>{event.stopPropagation();options.onConversationLink(destination);});
+    return button;
+  }
   const href = safeMarkdownUrl(destination);
   if (!href) return document.createTextNode(label);
   const result = node(document, 'a');
@@ -75,6 +83,11 @@ function inline(parent, text, document, options, depth = 0) {
         parent.append(node(document, 'code', code)); index = end + marker.length; continue;
       }
     }
+    if (!options.linksDisabled && options.onConversationLink &&
+        (match = /^(?:codex:\/\/threads\/[a-zA-Z0-9_-]+|a2acraft:\/\/conversation\/[a-zA-Z0-9%._~-]+(?:\?message=[a-zA-Z0-9%._~-]+)?)/.exec(rest)) &&
+        parseConversationLink(match[0])) {
+      parent.append(link(document,match[0],match[0],options));index+=match[0].length;continue;
+    }
     const image = rest.startsWith('!['), start = image ? index + 1 : index;
     if (text[start] === '[') {
       const labelEnd = bracketEnd(text, start, '[', ']', options.budget);
@@ -117,7 +130,8 @@ function inline(parent, text, document, options, depth = 0) {
     }
     if (rest.startsWith('\n')) { parent.append(node(document, 'br')); index++; continue; }
     let end = index + 1;
-    while (end < text.length && !punctuation.test(text[end])) end++;
+    while (end < text.length && !punctuation.test(text[end]) &&
+      (!options.onConversationLink || (!text.startsWith('codex://threads/',end) && !text.startsWith('a2acraft://conversation/',end)))) end++;
     appendText(parent, text.slice(index, end), document); index = end;
   }
 }

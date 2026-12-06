@@ -1,5 +1,7 @@
 import {projectText} from './i18n-projects.js';
-import { projectLink } from "./project-link.js";
+import {projectCloudControls} from './project-cloud-controls.js';
+import {projectPullRequests} from "./project-pr.js";
+import {writeProjectIssue} from "./project-link.js";
 import { node, button } from "./world-room.js";
 import { jobLabel, projectBuildings } from "./project-buildings.js";
 import { topicNames } from "./world-geography.js";
@@ -15,6 +17,7 @@ export function createProjectDetail({
   onState,
   onWorld,
   onChat,
+  onProjectChats,
   onBoard,
   onEvent,
   world,
@@ -23,6 +26,7 @@ export function createProjectDetail({
   let selectedId = null,
     selectedJob = null,
     dirty = false;
+  const prCard = projectPullRequests({api, demo, onState, render, notify});
   drawer.addEventListener("input", () => (dirty = true));
   drawer.addEventListener("close", () => (dirty = false));
   async function configure(p, action) {
@@ -209,15 +213,21 @@ export function createProjectDetail({
       button(projectText("閉じる"), () => drawer.close()),
     );
     const actions = node("div", undefined, "project-actions");
-    const pause = button(p.paused ? projectText("作業を再開") : projectText("作業を休止"), () =>
-      configure(p, p.paused ? "resume" : "pause"),
-    );
+    const cloudRepairs = p.executionEnvironment === "cloud" ? p.jobs.filter(job => job.cloudRepair && job.status !== "done") : [];
+    const repairRunning = cloudRepairs.some(job => job.localRepairAllowed);
+    const pauseAction = cloudRepairs.length ? (repairRunning ? "pause-repairs" : "resume-repairs") : (p.paused ? "resume" : "pause");
+    const pauseLabel = cloudRepairs.length ? (repairRunning ? "CI修正を休止" : "CI修正を再開") :
+      (p.paused ? (p.executionEnvironment === "cloud" ? "この端末で作業を始める" : "作業を再開") : "作業を休止");
+    const pause = button(projectText(pauseLabel), () => configure(p, pauseAction));
     const mode = button(
       p.automatic ? projectText("自動モードを止める") : projectText("自動モードにする"),
       () => configure(p, p.automatic ? "manual" : "automatic"),
     );
     pause.disabled = mode.disabled = demo;
     actions.append(pause, mode, button(projectText("この地区の掲示板"), () => onBoard(p.id)));
+    if(onProjectChats)actions.append(button(projectText("この地区の会話"),()=>{
+      drawer.close();onProjectChats(p.id);
+    }));
     drawer.append(actions);
     if (p.status === "delivered") {
       const accepted = getState().adventure?.journal?.some(
@@ -258,18 +268,18 @@ export function createProjectDetail({
           world.enter(p, b);
         }),
       );
-    drawer.append(sites);
+    drawer.append(sites, projectCloudControls(p, {
+      api, onState, notify, demo,
+      render: () => { dirty = false; render(); },
+    }));
     for (const job of p.jobs) {
       const row = node("article", undefined, "project-job");
       row.append(
         node("strong", job.title),
         node("span", jobLabel(job)),
-        node(
-          "p",
-          job.status === "blocked"
-            ? job.error || projectText("判断を待っています。")
-            : job.output || job.criteria || "",
-        ),
+        job.status === "blocked"
+          ? writeProjectIssue(node("p"), job.error || projectText("判断を待っています。"))
+          : node("p", job.output || job.criteria || ""),
       );
       row.dataset.job = job.id;
       if (job.id === selectedJob) {
@@ -303,21 +313,8 @@ export function createProjectDetail({
       drawer.append(row);
     }
     for (const pr of p.pullRequests || []) {
-      try {
-        const url = new URL(pr.url);
-        if (url.protocol === "https:" && url.hostname === "github.com") {
-          const link = projectLink(
-            projectText("成果のPRを開く →"),
-            url.href,
-            "project-pr",
-            notify,
-          );
-          link.href = url.href;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          drawer.append(link);
-        }
-      } catch {}
+      const card = prCard(p, pr);
+      if (card) drawer.append(card);
     }
     drawer.append(geography(p), revision(p));
     drawer.scrollTop = scroll;

@@ -51,14 +51,22 @@ COPY = {
 }
 
 
-def build(output):
+def build(output, revision=None):
+    if revision is not None and not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Expected a full Git revision")
     media = output / "media"
     media.mkdir(parents=True, exist_ok=True)
     sample = output / "try"
     for folder in (sample / "shared", sample / "assets"):
         folder.mkdir(parents=True, exist_ok=True)
-    for name in ("index.html", "try.js", "try.css"):
+    for name in ("try.js", "try.css"):
         shutil.copyfile(SITE / "try" / name, sample / name)
+    def write_page(path, html):
+        if revision:
+            html = html.replace("<head>", f'<head>\n  <meta name="a2acraft-revision" content="{revision}">', 1)
+        path.write_text(html, encoding="utf-8")
+
+    write_page(sample / "index.html", (SITE / "try/index.html").read_text(encoding="utf-8"))
     for name in ("village-demo.js", "resident-demo.js", "i18n.js", "i18n-world.js"):
         shutil.copyfile(ROOT / "public" / name, sample / "shared" / name)
     for name in ("arrival-landscape.png", "resident-portraits.png"):
@@ -74,7 +82,7 @@ def build(output):
                                    en_current=' aria-current="page"' if lang == "en" else "",
                                    ja_current=' aria-current="page"' if lang == "ja" else "",
                                    **{key: escape(value) for key, value in strings.items()})
-        (page / "index.html").write_text(html, encoding="utf-8")
+        write_page(page / "index.html", html)
         for name in (f"a2acraft-{lang}-45s.mp4", f"poster-{lang}.jpg"):
             shutil.copyfile(ROOT / "media" / name, media / name)
         srt = (ROOT / "subtitles" / f"{lang}.srt").read_text(encoding="utf-8-sig")
@@ -88,4 +96,6 @@ def build(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    build(parser.parse_args().output)
+    parser.add_argument("--revision")
+    args = parser.parse_args()
+    build(args.output, args.revision)

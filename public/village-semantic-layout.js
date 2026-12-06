@@ -157,7 +157,7 @@ export function buildVillageSemanticLayout({residents=[],projects=[],affinity,is
       for(const group of connectedGroups)roadCounts.set(group,(roadCounts.get(group)||0)+1);
     }
   }
-  for(const members of clusters)groups.push({conversationId:members[0],count:members.length,
+  for(const members of clusters)groups.push({conversationId:members[0],members,count:members.length,
     x:members.reduce((s,id)=>s+homes.get(id).x,0)/members.length,y:members.reduce((s,id)=>s+homes.get(id).y,0)/members.length});
   return {version:'conversation-world-v1',homes,projects:placedProjects,roads,neighborhoods:groups,mountains,clearings,unplaced:ids.filter(id=>!homes.has(id))};
 }

@@ -1,5 +1,6 @@
 import {projectVillageActivities} from './village-activity.js';
-import {villageControlTarget} from './village-party-control.js';
+import {projectVillage} from './village-model.js';
+import {controlledResidentId, villageControlTarget} from './village-party-control.js';
 
 const maxMembers = 8, maxMemberContext = 2000, maxContext = 8000;
 const sources = new Set(['village', 'projects']);
@@ -66,8 +67,10 @@ function recentContext(chat, allowance) {
 }
 
 export function residentSquadParty(squadId, villageState, conversations) {
+  const residentId = controlledResidentId(squadId);
+  const residents = residentId ? projectVillage([conversations.find(chat => chat.id === residentId)], villageState?.village?.overrides).residents : [];
   const party = typeof squadId === 'string' && squadId !== 'protagonist'
-    && villageControlTarget(projectVillageActivities(villageState, conversations), squadId);
+    && villageControlTarget(projectVillageActivities(villageState, conversations), squadId, residents);
   if (!party) throw Error('この隊の操作権限を確認できません。地図で隊を選び直してください。');
   return party;
 }

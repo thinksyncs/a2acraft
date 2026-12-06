@@ -2,6 +2,8 @@ import path from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
 import {LocalStore} from './local-store.mjs';
 import {repositorySource} from './project-workspaces.mjs';
+import {checkRepairWorkspace,pushProjectRepair} from './project-repair.mjs';
+import {storedPullTarget, observePull, mergeStoredPull} from './project-github.mjs';
 
 const text=(value,max,label)=>{if(typeof value!=='string'||!value.trim()||value.length>max)throw Error(label+'を1〜'+max+'文字で入力してください。');return value.trim();};
 const busy=new Set(['preparing','running','stopping']);
@@ -60,6 +62,7 @@ export class ProjectService extends LocalStore{
  constructor(directory,{workspaces,execute,ensureConversation,record,gate=()=>({ok:true}),externalBusy=()=>false,onChange=()=>{},concurrency=2}={}){
   super(path.join(directory,'projects.json'),{version:1,revision:0,items:[]},onChange);
   Object.assign(this,{workspaces,execute,ensureConversation,record,gate,externalBusy});
+  this.pullOperations=new Map();this.githubAbort=new AbortController();
   this.concurrency=Math.max(2,Math.min(4,concurrency));this.active=new Map();this.closed=false;this.ticking=false;this.cursor=0;this.fault=null;
  }
  async load(){
@@ -96,18 +99,56 @@ export class ProjectService extends LocalStore{
   const repositories=sources.map((source,index)=>({id:'r'+(index+1),source:repositorySource(typeof source==='string'?source:source.source),base:typeof source==='object'?source.base||'':'',name:path.basename((typeof source==='string'?source:source.source).replace(/\/$/,'')).replace(/\.git$/,'')}));
   if(new Set(repositories.map(r=>r.source)).size!==repositories.length)throw Error('同じrepoが重複しています。');
   for(const repo of repositories)if(typeof repo.base!=='string'||repo.base.length>200||repo.base.startsWith('-'))throw Error('基準ブランチを確認してください。');
-  const fingerprint=createHash('sha256').update(json({name,goal,repositories})).digest('hex');
+  if(input.executionEnvironment!==undefined&&!['local','cloud'].includes(input.executionEnvironment))throw Error('作業環境を確認してください。');
+  const cloud=input.executionEnvironment==='cloud';
+  const fingerprint=createHash('sha256').update(json({name,goal,repositories,...(cloud?{executionEnvironment:'cloud'}:{})})).digest('hex');
   const result=await this.mutate(value=>{
    const saved=value.items.find(p=>p.requestId===requestId);if(saved){if(saved.fingerprint!==fingerprint)throw Error('同じ登録IDで内容が変わっています。');return saved;}
    if(value.items.length>=100)throw Error('projectは100件まで保存できます。');
-   const p={id:randomUUID(),requestId,fingerprint,name,goal,repositories,automatic:true,paused:false,status:'queued',model:input.model||null,effort:input.effort||'medium',createdAt:Date.now(),updatedAt:Date.now(),events:[],jobs:[{id:'prepare',kind:'prepare',title:'作業場所の準備',status:'queued',dependencies:[],attempt:0,answers:[]},{id:'plan',kind:'plan',title:'調査とクエストの分解',task:goal,status:'queued',dependencies:['prepare'],attempt:0,answers:[]}],pullRequests:[]};
+   const p={id:randomUUID(),requestId,fingerprint,name,goal,repositories,...(cloud?{executionEnvironment:'cloud'}:{}),automatic:true,paused:cloud,status:'queued',model:input.model||null,effort:input.effort||'medium',createdAt:Date.now(),updatedAt:Date.now(),events:[],jobs:[{id:'prepare',kind:'prepare',title:'作業場所の準備',status:'queued',dependencies:[],attempt:0,answers:[]},{id:'plan',kind:'plan',title:'調査とクエストの分解',task:goal,status:'queued',dependencies:['prepare'],attempt:0,answers:[]}],pullRequests:[]};
    value.items.push(p);return p;
   });this.kick();return result;
  }
+ async pullOperation(input, kind, action){
+  if(this.closed)throw Error('アプリを終了しています。');
+  // Only a stored project+repo+PR can enter the queue. Serialize observations
+  // and merges so a slower pre-merge read never wins over the confirmed write.
+  const {id,repoId,number}=input;
+  storedPullTarget(this.find(id),repoId,number);
+  const key=JSON.stringify([id,repoId,number]),previous=this.pullOperations.get(key);
+  if(kind.startsWith('refresh')&&previous?.kind===kind)return previous.promise;
+  const promise=(previous?.promise||Promise.resolve()).catch(()=>{}).then(async()=>{
+   if(this.closed)throw Error('アプリを終了しています。');
+   await action();return this.public();
+  });
+  this.pullOperations.set(key,{kind,promise});
+  try{return await promise;}finally{if(this.pullOperations.get(key)?.promise===promise)this.pullOperations.delete(key);}
+ }
+ refreshPullRequest(input){return this.pullOperation(input,input.includeDelivery===false?'refresh-ci':'refresh',()=>observePull(this,input));}
+ mergePullRequest(input){return this.pullOperation(input,'merge',()=>mergeStoredPull(this,input));}
  async configure({id,action}){
-  if(!['pause','resume','manual','automatic'].includes(action))throw Error('projectの操作を確認してください。');
-  await this.mutate(value=>{const p=this.find(id,value);if(action==='pause'){p.paused=true;}else if(action==='resume'){p.paused=false;for(const job of p.jobs)if(job.status==='paused')job.status='queued';}else p.automatic=action==='automatic';p.updatedAt=Date.now();});
-  if(action==='pause')for(const run of this.active.values())if(run.projectId===id)run.controller.abort();
+  if(!['pause','resume','manual','automatic','pause-repairs','resume-repairs'].includes(action))throw Error('projectの操作を確認してください。');
+  await this.mutate(value=>{
+   const p=this.find(id,value);
+   if(action==='pause-repairs'||action==='resume-repairs'){
+    if(p.executionEnvironment!=='cloud')throw Error('CloudのCI修正を確認してください。');
+   }
+   if(action==='pause'||action==='pause-repairs'||action==='resume-repairs'){
+    if(action==='pause')p.paused=true;
+    for(const job of p.jobs.filter(j=>j.cloudRepair && j.status!=='done')){
+     job.localRepairAllowed=action==='resume-repairs';
+     if(job.localRepairAllowed&&job.status==='paused')job.status='queued';
+    }
+   }else if(action==='resume'){
+    p.paused=false;if(p.executionEnvironment==='cloud')p.executionEnvironment='local';
+    for(const job of p.jobs)if(job.status==='paused')job.status='queued';
+   }else p.automatic=action==='automatic';
+   p.updatedAt=Date.now();
+  });
+  if(action==='pause'||action==='pause-repairs')for(const run of this.active.values()){
+   if(run.projectId!==id)continue;
+   if(action==='pause'||this.find(id).jobs.some(j=>j.id===run.jobId&&j.cloudRepair))run.controller.abort();
+  }
   this.kick();return this.find(id);
  }
  async read({id,eventId}){await this.mutate(value=>{const p=this.find(id,value),event=p.events.find(e=>e.id===eventId);if(!event)throw Error('お知らせが見つかりません。');event.seen=true;if(event.kind==='progress')event.status='resolved';});return this.public();}
@@ -139,7 +180,14 @@ export class ProjectService extends LocalStore{
   this.kick();return this.public();
  }
  kick(){if(this.closed||this.ticking||this.fault)return;this.ticking=true;queueMicrotask(()=>this.tick().catch(error=>{this.fault=error.message;this.onChange(this.public());}).finally(()=>{this.ticking=false;}));}
- eligible(p){if(p.paused||!p.automatic)return [];return p.jobs.filter(j=>j.status==='queued'&&j.dependencies.every(id=>this.job(p,id).status==='done'));}
+ eligible(p){
+  if(!p.automatic)return [];
+  const cloudOnly=p.executionEnvironment==='cloud';
+  if(p.paused&&!cloudOnly)return [];
+  return p.jobs.filter(job=>job.status==='queued' && (!cloudOnly||
+   (job.cloudRepair && job.localRepairAllowed && ['repair','push-repair'].includes(job.kind))) &&
+   job.dependencies.every(id=>this.job(p,id).status==='done'));
+ }
  async tick(){
   if(this.closed||!this.gate().ok||this.externalBusy())return;
   const items=this.value.items;
@@ -173,6 +221,17 @@ export class ProjectService extends LocalStore{
     });await this.update(projectId,jobId,(_,j)=>Object.assign(j,location));
    }
    p=this.find(projectId);job=this.job(p,jobId);
+   if(job.kind==='push-repair'){
+    const repair=this.job(p,job.dependencies[0]);
+    uncertain=true;
+    await pushProjectRepair(this.workspaces,projectId,repo,job,repair.commit,signal);
+    await this.update(projectId,jobId,(project,j)=>{
+     j.status='done';j.commit=repair.commit;j.completedAt=Date.now();j.output='修正を既存PRに送信しました。新しいCI結果を確認してください。';
+     const pr=project.pullRequests.find(item=>item.repoId===repo.id&&item.url===`https://github.com/${repo.github}/pull/${job.repairPR}`);
+     if(pr?.github && pr.github.headSha!==repair.commit){pr.github.stale=true;pr.github.canMerge=false;}
+     this.resolve(project,j);this.progress(project,j,'修正をPRに送信しました');
+    });return;
+   }
    if(job.kind==='publish'){
     const verified=this.job(p,job.dependencies[0]);
     await this.update(projectId,jobId,(_,j)=>{j.workspace=verified.workspace;j.branch=verified.branch;j.output=verified.output;j.checks=verified.checks;j.status='running';});
@@ -182,6 +241,10 @@ export class ProjectService extends LocalStore{
    }
    await this.update(projectId,jobId,(_,j)=>{j.status='running';});
    p=this.find(projectId);job=this.job(p,jobId);
+   if(job.kind==='repair'){
+    await checkRepairWorkspace(this.workspaces,job,signal,!job.repairStartedAt);
+    if(!job.repairStartedAt)await this.update(projectId,jobId,(_,j)=>{j.repairStartedAt=Date.now();});
+   }
    for(const answer of job.answers||[])await this.record?.({conversationId:job.conversationId,id:answer.id,role:'user',text:answer.text});
    const result=await this.execute({project:p,job,cwd:job.workspace||this.workspaces.directory(p.id),readOnly:job.kind==='plan',prompt:projectPrompt(p,job),signal});uncertain=Boolean(result.uncertain);
    if(result.failed)throw Error(result.error||'工程の実行に失敗しました。');
@@ -189,7 +252,8 @@ export class ProjectService extends LocalStore{
    if(output.status==='needs_input'){
     await this.update(projectId,jobId,(p,j)=>{j.checks=result.checks||[];this.handleInput(p,j,output,{uncertain,aborted:signal.aborted});});return;
    }
-   if(job.kind==='verify'&&!successfulChecks(result.checks))throw Error('成功したテスト・ビルド・動作確認の実行記録がありません。確認を実行し、失敗があれば修正してください。');
+   if((job.kind==='verify'||job.kind==='repair')&&!successfulChecks(result.checks))throw Error('成功したテスト・ビルド・動作確認の実行記録がありません。確認を実行し、失敗があれば修正してください。');
+   if(job.kind==='repair')await checkRepairWorkspace(this.workspaces,job,signal);
    const commit=repo?await this.workspaces.commit(job.workspace,'feat: '+job.title,signal):null;
    await this.update(projectId,jobId,(p,j)=>{
     j.status='done';j.output=output.summary;j.decisions=output.decisions;j.checks=result.checks||[];j.artifacts=output.artifacts||[];j.commit=commit;j.completedAt=Date.now();j.error=null;delete j.routineReview;this.resolve(p,j);
@@ -203,7 +267,9 @@ export class ProjectService extends LocalStore{
    uncertain=error.uncertain??uncertain;
    await this.update(projectId,jobId,(p,j)=>{
     j.error=error.message;
-    if(signal.aborted&&p.paused&&!uncertain){j.status='paused';return;}
+    if(signal.aborted&&p.paused&&!uncertain){
+     j.status=j.cloudRepair&&j.localRepairAllowed?'queued':'paused';return;
+    }
     if(error.needsInput){this.handleInput(p,j,error.needsInput,{uncertain,aborted:signal.aborted});return;}
     // Recoverable agent errors get a bounded repair attempt. Unknown deliveries
     // and interrupted turns are never silently repeated.
@@ -213,5 +279,5 @@ export class ProjectService extends LocalStore{
   }
  }
  resolve(p,job){for(const event of p.events)if(event.jobId===job.id&&event.kind!=='progress'&&event.status!=='resolved'){event.status='resolved';event.resolvedAt=Date.now();}}
- async close(){this.closed=true;for(const run of this.active.values())run.controller.abort();await Promise.allSettled([...this.active.values()].map(run=>run.task));await this.writing;}
+ async close(){this.closed=true;this.githubAbort.abort();await Promise.allSettled([...this.pullOperations.values()].map(operation=>operation.promise));for(const run of this.active.values())run.controller.abort();await Promise.allSettled([...this.active.values()].map(run=>run.task));await this.writing;}
 }

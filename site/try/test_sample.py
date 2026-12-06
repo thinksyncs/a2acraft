@@ -39,7 +39,16 @@ def visible_choices(page):
         }).map(el => el.getAttribute('aria-label') || el.textContent.trim())""")
 
 
-def first_reply(page, landing, lang, width, height):
+class RevisionPending(Exception):
+    pass
+
+
+def verify_revision(page, revision):
+    if revision and page.locator('meta[name="a2acraft-revision"]').evaluate_all("nodes => nodes.map(n => n.content)") != [revision]:
+        raise RevisionPending(f"{page.url} is not serving {revision} yet")
+
+
+def first_reply(page, landing, lang, width, height, revision=None):
     output = os.environ.get("UX_OUTPUT_DIR")
     prefix = None
     if output:
@@ -62,8 +71,10 @@ def first_reply(page, landing, lang, width, height):
             target.click()
 
     page.goto(landing)
+    verify_revision(page, revision)
     activate(page.locator("a.cta"), "landing")
     page.locator("#village").wait_for()
+    verify_revision(page, revision)
     if page.locator("button.ask").count():  # The previous version needed a second click.
         activate(page.locator("button.ask"), "question")
     answer = page.locator("#dialogue .line p").nth(1)

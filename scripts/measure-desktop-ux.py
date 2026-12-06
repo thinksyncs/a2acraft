@@ -19,6 +19,12 @@ import tempfile
 
 from playwright.sync_api import expect, sync_playwright
 
+from conversation_history_check import check_conversation_history, history_fixture
+from project_pr_check import check_project_pr, project_pr_fixture
+from project_cloud_check import check_project_cloud, project_cloud_fixture
+from resident_switch_check import check_resident_switch, switch_fixture
+from village_work_check import check_village_work, work_fixture
+
 
 # Rendering the full sample map can take several seconds on software-rendered CI.
 expect.set_options(timeout=45000)
@@ -59,11 +65,13 @@ VISIBLE_ACTIONS = """() => {
 
 
 @contextmanager
-def server(root):
+def server(root, prepare=None):
     with tempfile.TemporaryDirectory() as tmp:
         token = secrets.token_hex(32)
         env = dict(os.environ, PORT="0", CHAT_UI_DESKTOP="1", CHAT_UI_SESSION_TOKEN=token,
                    CHAT_UI_DATA_DIR=tmp, CODEX_BIN=str(root / "test/fake-codex.mjs"))
+        if prepare:
+            env.update(prepare(Path(tmp)))
         process = subprocess.Popen(["node", "server.mjs"], cwd=root, env=env, text=True,
                                    stdout=subprocess.PIPE)
         try:
@@ -185,6 +193,18 @@ if __name__ == "__main__":
             for width, height, locale in [(1024, 646, "ja-JP"), (1280, 800, "en-US")]:
                 results.append(exercise(browser, args.root.resolve(), args.output / locale,
                                         width, height, locale))
+            if args.check:
+                for seed, test, name in [(switch_fixture, check_resident_switch, "resident-switch"),
+                                          (history_fixture, check_conversation_history, "conversation-history"),
+                                          (work_fixture, check_village_work, "village-work"),
+                                          (project_pr_fixture, check_project_pr, "project-pr"),
+                                          (project_cloud_fixture, check_project_cloud, "project-cloud")]:
+                    with server(args.root.resolve(), prepare=seed) as (origin, token), browser.new_context(
+                        viewport={"width": 1024, "height": 646}, locale="ja-JP"
+                    ) as context:
+                        context.add_cookies([{"name": "chat_ui_session", "value": token, "url": origin}])
+                        context.add_init_script(BRIDGE)
+                        test(context.new_page(), origin, args.output / name)
     output = json.dumps(results, ensure_ascii=False, indent=2) + "\n"
     (args.output / "metrics.json").write_text(output, encoding="utf-8")
     print(output)

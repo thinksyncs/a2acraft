@@ -17,6 +17,7 @@ import {assignCharacterNames} from './character-names.js';
 import {initActivity} from './activity.js';
 import {createLocalChatControls} from './local-chat.js';
 import {initHistory} from './history.js';
+import {findAnchoredMessage} from './conversation-history.js';
 import {initConnectionReadiness} from './connection-readiness.js';
 import {initAdventure} from './adventure.js';
 import {initVillage} from './village.js';
@@ -26,6 +27,8 @@ import {residentDemoReply} from './resident-demo.js';
 import {residentVisitFor,residentSquadParty,companionRoster,buildResidentContext} from './resident-companions.js';
 import {initDiscoverySharing} from './discovery-sharing.js';
 import {initProjects} from './projects.js';
+import {observeProjectPullRequests} from './project-pr.js';
+import {commandProjectId,projectChatInstruction,projectChatTarget} from './project-chat-command.js';
 import {projectVillageActivities} from './village-activity.js';
 import {createWorldRoom,button as roomButton} from './world-room.js';
 import {projectDemo} from './project-demo.js';
@@ -58,6 +61,7 @@ let state = {connected:false, account:null, limits:null, models:[], policy:{ok:f
 let chats = [], selected = null, layout = 1, drafts = {}, sendRequests = {}, view = demo ? 'town' : 'chat', steerPending = false, sendBlocked = true;
 const groupSelections=new Map();
 const pendingSends=new Set();
+const pendingProjectInstructions=new Map();
 const conversationModeRequests=new Map();
 let demoCharacterNames={};
 let villageChatSeed, projectSeed;
@@ -225,7 +229,7 @@ async function acceptVillageIdea(invite){
  return todoView.startInvitation(invite,{party,sampleItem});
 }
 function receiveEncounters(value){state.encounters=value;village.render();}
-const village=initVillage({api,demo,encounterActions:{
+const village=initVillage({api,demo,getWorkOffline:()=>serverUnavailable,onOpenWorkChat:openWorkConversation,onOpenWorkProject:(id,jobId)=>projects.openWork(id,jobId),encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
 },initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenTwin:()=>residentTwin.open(),onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
@@ -244,7 +248,12 @@ const residentTwin=initResidentTwin({api,demo,getState:()=>state,getChats:()=>ch
 });
 const adventure=initAdventure({api,demo,getState:()=>state,getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onState:applyAdventureState,onProgress:()=>openFacilityView('progress'),onTown:()=>{townSection('town');village.focus();},notify:toast});
 const discoveries=initDiscoverySharing({host:$('#adventure-world'),api,demo,getState:()=>state.discoveries,getAdventure:()=>state.adventure,onState:applyDiscoveryState,notify:toast});
-const projects=initProjects({api,demo,castleRecords,getState:()=>state,getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onChat:openResidentChat,onMap:showProjectMap,onLegacy:()=>{townSection('town');village.focus();},onNavigate:openFacilityView,onState:value=>{state.projects=value;projects.render();updateComposer();},notify:toast});
+const projects=initProjects({api,demo,castleRecords,getState:()=>state,getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onChat:openResidentChat,onProjectChats:projectId=>history.open({projectId}),onMap:showProjectMap,onLegacy:()=>{townSection('town');village.focus();},onNavigate:openFacilityView,onState:applyProjectState,notify:toast});
+function applyProjectState(value){
+  if(!value || (state.projects?.revision||0)>(value.revision||0))return;
+  state.projects=value;projects.render();residentTwin.render();village.render();updateComposer();
+}
+const pollProjectPRs=demo?null:observeProjectPullRequests({api,getProjects:()=>state.projects?.items||[],visible:()=>!booting&&!serverUnavailable&&view==='town'&&!$('#workspace').hidden,onState:applyProjectState});
 // Panels are detached when switching a single-pane conversation. Keep the
 // question card itself reachable while its previous transcript is off-screen.
 const projectChatContext=$('#project-chat-context');
@@ -301,12 +310,37 @@ const localChat=createLocalChatControls({api,onChange:()=>updateComposer()});
 const history=initHistory({api,getDemo:()=>demo,isLocal:()=>state.executionMode!=='online',getPersistenceError:()=>state.persistenceError,onRetrySave:async()=>{await api('history/save');state.persistenceError=null;updateState();history.render();},onImported:result=>{
   for(const chat of result.conversations||[])if(!chats.some(item=>item.id===chat.id))chats.push(chat);
   applyChatGroups(result.chatGroups);historyLoaded=true;historyLoadError='';residentTwin.render();renderChats();
-},getChats:()=>chats,getSelected:()=>selected,isLoaded:()=>historyLoaded,getError:()=>historyLoadError,onSelect:id=>{
+},getChats:()=>chats,getProjects:()=>state.projects?.items||[],getProjectLinks:()=>state.world?.links,getSelected:()=>selected,isLoaded:()=>historyLoaded,getError:()=>historyLoadError,
+canQuote:id=>view==='chat'&&selected===id&&!$('#composer').hidden&&!$('#prompt').readOnly&&!$('#prompt').disabled,
+onQuote:(id,quote)=>{
+  if(id!==selected)return chatText('追加先が変わりました。引用を開き直してください。');
+  const prompt=$('#prompt'),next=[prompt.value,quote].filter(Boolean).join('\n\n');
+  if(next.length>8000)return chatText('下書きが長すぎます。引用する範囲を小さくしてください。');
+  prompt.value=next;drafts[id]=next;persist();updateComposer();
+  requestAnimationFrame(()=>{if(selected===id&&view==='chat')prompt.focus();});
+},onCreate:async projectContextId=>{
+  const chat=await api('conversations',{projectContextId,locale:getLocale()});
+  if(!chats.some(item=>item.id===chat.id))chats.push(chat);
+  select(chat.id,'chat',()=>$('#prompt').focus());
+},onSelect:openHistorySource});
+function openWorkConversation(id,anchor){
+  const chat=chats.find(item=>item.id===id);
+  if(!chat)return toast(chatText('元の会話が見つかりません。'));
+  const source=anchor&&findAnchoredMessage(chat,anchor);
+  if(anchor&&!source)toast(chatText('元の発言が見つかりません。'));
+  openHistorySource(id,source?.domId);
+}
+function openHistorySource(id,messageId){
   residentTwin.close();
   offlineBrowsing=true;updateState();
-  select(id,'chat',()=>panels.get(id)?.element.focus({preventScroll:true}));
+  select(id,'chat',()=>requestAnimationFrame(()=>{
+    if(selected!==id||view!=='chat')return;
+    const panel=panels.get(id),source=messageId&&panel?.messages.get(messageId);
+    if(source){source.tabIndex=-1;source.focus({preventScroll:true});source.scrollIntoView({block:'center'});}
+    else panel?.element.focus({preventScroll:true});
+  }));
   renderChats();
-}});
+}
 function openActivitySource(source){
  const target=source.type==='schedule'?source.target:source;
  if(!target||target.type==='none')return switchView('schedules');
@@ -664,6 +698,7 @@ function applyView(next) {
   projects.setVisible(next==='town'&&currentTownSection==='projects',{preserveEncounter:activeEncounter?.source==='projects'&&next==='chat'});
   adventure.render();discoveries.render();
   workspaceTabs.render();
+  if(next==='town')pollProjectPRs?.();
   if(next==='chat'){if(activeEncounter)renderChats();else updateComposer();}
 }
 function finishViewTransition() {
@@ -851,7 +886,7 @@ function updatePanel(chat, index) {
     }
     node.querySelector('.msg-label b').textContent = messageAuthorLabel(message, residentView ? activeEncounter.name : null, demo);
     const text = node.querySelector('.msg-text');
-    renderMessageMarkdown(text, body, {openLink:desktop ? url=>desktop.openExternal(url) : undefined,onLinkError:error=>toast(error.message)});
+    renderMessageMarkdown(text, body, {onConversationLink:url=>history.openReference(url),openLink:desktop ? url=>desktop.openExternal(url) : undefined,onLinkError:error=>toast(error.message)});
     attachments.renderMessage(node.querySelector('.message-attachments'),message.attachments || []);
     equipment.renderMessage(node,message.skills||[]);
     let partyLabel=node.querySelector('.party-message-label');
@@ -1031,6 +1066,8 @@ function updateComposer() {
   if(chat?.project)sendBlocked=local||demo||!question||serverUnavailable||$('#workspace').hidden||steerPending||!$('#prompt').value.trim()||files.length>0;
   else if(state.projects?.activeCount)sendBlocked=true;
   if(connectionReadiness?.busy)sendBlocked=true;
+  const command=projectChatCommand(chat);
+  if(command)sendBlocked=serverUnavailable||$('#workspace').hidden||pendingSends.has(selected);
   attachments.render();
   $('#send-btn').setAttribute('aria-disabled', String(sendBlocked));
   $('#send-btn').innerHTML = steering ? chatText('追加') + ' <span>↗</span>' : chatText('送信') + ' <span>↑</span>';
@@ -1046,6 +1083,12 @@ function updateComposer() {
   $('#prompt').placeholder = !local&&steering ? chatText('追加の指示…') : chatText('メッセージを入力…');
   $('#prompt').readOnly = Boolean(chat?.project && (demo || !question));
   if ($('#prompt').readOnly) $('#prompt').placeholder = demo ? question?chatText('回答を選ぶ'):chatText('作業の記録') : chatText('相談が届くと回答できます');
+  if(command){
+    const hint=command.target?`${command.target.repository} #${command.target.number} · ${command.target.headSha.slice(0,8)} → ${command.target.base}`:command.instruction.action==='status'?command.project.name:
+      getLocale()==='en'?'Include the PR number or open its record in the village.':'PR番号を入力するか、村で対象のPRを開いてください。';
+    const localRepair=command.target&&command.instruction.action==='repair'&&command.project.executionEnvironment==='cloud';
+    setText('#send-hint',localRepair ? [getLocale()==='en'?'CI repair on this device':'この端末でCI修正',hint].join(' · ') : hint);$('#send-btn').textContent=chatText('送信');$('#send-btn').setAttribute('aria-label',chatText('メッセージを送信'));
+  }
   $('#prompt').title=$('#send-hint').textContent;
   $('#stop-btn').hidden = !active(chat);
   $('#stop-btn').disabled = chat?.status !== 'running';
@@ -1420,9 +1463,47 @@ function startDemoResponse(chat,residentContext=null,fromMap=false) {
     demoStream = setInterval(() => { cursor += 7; response.text = output.slice(0,cursor); if (cursor >= output.length) { clearInterval(demoStream); chat.status = 'completed'; } renderChats(); },70);
   },900);
 }
+function savedProjectInstruction(key){
+  if(pendingProjectInstructions.has(key))return pendingProjectInstructions.get(key);
+  try{return JSON.parse(localStorage.getItem(key));}catch{return null;}
+}
+function projectChatCommand(chat){
+  const projectId=commandProjectId(chat,state.world?.links);
+  if(demo||!projectId||attachments.busy(chat.id)||attachments.get(chat.id).length)return null;
+  const text=$('#prompt').value,instruction=projectChatInstruction(text),project=state.projects?.items.find(p=>p.id===projectId);
+  if(!instruction||!project)return null;
+  const key=storeKey+'-work-instruction-'+chat.id,saved=savedProjectInstruction(key);
+  // A lost HTTP response can leave a completed PR and a different open one.
+  // Keep showing the original target until this particular request is settled.
+  const retry=saved?.text===text?saved:null;
+  const moved=Boolean(retry&&retry.projectId!==projectId);
+  const target=moved?null:retry?retry.target:projectChatTarget(project,instruction);
+  return {instruction,project,target,retry,key,moved};
+}
+async function submitProjectChatCommand(chat,command){
+  const id=chat.id,text=$('#prompt').value,{key}=command;
+  if(command.moved){
+    toast(getLocale()==='en'?'This conversation changed projects. Open the original PR in the village to check the earlier request.':'この会話の所属が変わりました。村で元のPRを開き、先ほどの指示の結果を確認してください。');return;
+  }
+  if(!command.target&&command.instruction.action!=='status'){
+    toast(getLocale()==='en'?'Include the PR number and check its current revision in the village.':'PR番号を入力し、村の作業記録で現在のコミットを確認してください。');return;
+  }
+  const delivery=command.retry||{text,projectId:command.project.id,target:command.target,requestId:crypto.randomUUID()};
+  pendingProjectInstructions.set(key,delivery);
+  try{localStorage.setItem(key,JSON.stringify(delivery));}catch{}
+  pendingSends.add(id);updateComposer();
+  try{
+    await api('projects/chat-command',{conversationId:id,text,requestId:delivery.requestId,target:delivery.target,locale:getLocale()});
+    if(drafts[id]===text)drafts[id]='';
+    if(selected===id&&$('#prompt').value===text)$('#prompt').value='';
+    pendingProjectInstructions.delete(key);
+    try{localStorage.removeItem(key);}catch{}persist();
+  }catch(error){toast(error.message);}finally{pendingSends.delete(id);updateComposer();}
+}
 $('#composer').onsubmit = async event => {
   event.preventDefault(); if (sendBlocked||pendingSends.has(selected)) return;
   const projectChat=chats.find(chat=>chat.id===selected);
+  const command=projectChatCommand(projectChat);if(command)return submitProjectChatCommand(projectChat,command);
   if(projectChat?.project){
     const project=state.projects.items.find(p=>p.id===projectChat.project.id),question=project.events.find(e=>e.conversationId===selected&&e.kind!=='progress'&&e.status==='open');if(!question)return;
     const submittedDraft=$('#prompt').value,text=submittedDraft.trim(),id=selected,deliveryKey=storeKey+'-project-answer-'+question.id;let delivery;
@@ -1568,7 +1649,7 @@ function subscribeEvents() {
   eventStream.addEventListener('discoveries',event=>applyDiscoveryState(JSON.parse(event.data)));
   eventStream.addEventListener('adventure',event=>applyAdventureState(JSON.parse(event.data)));
   eventStream.addEventListener('village',event=>applyVillageState(JSON.parse(event.data)));
-  eventStream.addEventListener('projects',event=>{state.projects=JSON.parse(event.data);projects.render();residentTwin.render();village.render();updateComposer();});
+  eventStream.addEventListener('projects',event=>applyProjectState(JSON.parse(event.data)));
   eventStream.addEventListener('backlog',event=>pluginView.statusChanged(JSON.parse(event.data)));
   eventStream.addEventListener('teams',event=>{state.teams=JSON.parse(event.data);pluginView.teamsStatusChanged(state.teams);town.render();});
   eventStream.addEventListener('teams-drafts',event=>{state.teamsDrafts=JSON.parse(event.data);pluginView.teamsDraftsChanged(state.teamsDrafts);town.render();});
