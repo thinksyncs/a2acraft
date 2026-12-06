@@ -59,6 +59,10 @@ Tauri 0.4.24では、⌘Rで下書きを保存して画面を再読み込みで�
 
 Rust/Tauri版はMac標準のWebKitで地図と会話を表示します。保存先はそれぞれの版で独立しています。
 
+## 別の利用者のエージェントに質問する
+
+エージェント間の質問機能を含むビルドでは、双方の利用者が相手を登録すると、2者専用の共有フォルダを介して質問と返答を交換できます。CLIの引数は `node agent-exchange-cli.mjs describe` で取得できます。[エージェント向けの開始手順とMCP設定](docs/agent-exchange.md)に、登録から返答の確認までの例があります。
+
 ## A2ACraftを開発する
 
 両版の開発・配布元は [thinksyncs/a2acraft](https://github.com/thinksyncs/a2acraft) です。開発には `main` を使い、公開版を再現する場合は対応するリリースタグを使います。地図とチャットの共通画面は `public/`、共通のCodexバックエンドはリポジトリ直下、デスクトップ固有の実装は `src-tauri/` と `electron/` にあります。

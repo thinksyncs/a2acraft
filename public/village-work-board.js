@@ -1,6 +1,7 @@
 import {getLocale} from './i18n.js';
 import {worldText} from './i18n-world.js';
 import {projectLink} from './project-link.js';
+import {createVillageAgentExchange} from './village-agent-exchange.js';
 import {createVillageWorkMap} from './village-work-map.js';
 import {renderQuestHandoff,documentRegistration} from './village-work-handoff.js';
 import {projectVillageWorkRecords} from './village-work-records.js';
@@ -74,6 +75,7 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
   editor.hidden = true;
   dialogHead.append(back, dialogTitle, close); dialog.append(dialogHead, body, editor);
   host.append(head, summary, dialog);
+  const exchange = demo ? null : createVillageAgentExchange(host, head);
   let records = [], scoped = [], projects = new Map(), scope = '', activeId = null;
   let dialogTrigger, history = [], pageSize = 30, signature, visibleRecords = [], district = null;
   let registration, registrationKey, renderedDetailKey, detailSignature;
@@ -282,6 +284,7 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
   return {
     render(state, chats, offline, changed, activities) {
       const locale = getLocale(), revision = state.projects?.revision;
+      if (previousLocale !== locale) exchange?.render();
       if (!changed && previousProjects === state.projects && previousOffline === offline && previousLocale === locale && previousRevision === revision && previousLinks === state.world?.links) return;
       previousProjects = state.projects; previousOffline = offline; previousLocale = locale; previousRevision = revision; previousLinks = state.world?.links;
       clearTimeout(refreshTimer);
@@ -293,7 +296,8 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
       if (key === signature) return;
       signature = key; records = next; drawSummary(); if (dialog.open) drawDialog(true);
     },
-    hide() { map.clearTrace(); clearTimeout(refreshTimer); previousLocale = null; if (dialog.open) dialog.close(); host.hidden = true; },
+    setExchangeActive(value) { exchange?.setActive(value); },
+    hide() { exchange?.setActive(false); exchange?.close(); map.clearTrace(); clearTimeout(refreshTimer); previousLocale = null; if (dialog.open) dialog.close(); host.hidden = true; },
     markerLayer:map.layer,
     positionMarkers:map.position,
     clearTrace:map.clearTrace,

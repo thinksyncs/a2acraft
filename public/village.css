@@ -455,6 +455,15 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 .work-evidence{margin:0;padding:0;list-style:none}.work-evidence li{padding:7px 0;border-bottom:1px solid #395348}.work-evidence p{white-space:pre-wrap;margin:2px 0}
 .work-dialog-body a{color:#f1dba7;text-underline-offset:2px}.work-dialog-body footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.work-stale{color:#f1d2ae}
 .work-list{display:grid;gap:6px}.work-list .work-record{gap:2px}
+#village-exchanges{max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;font-size:.875rem}
+#village-exchanges bdi{display:inline-block;max-width:12em;vertical-align:bottom;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.village-exchange-dialog .work-dialog-body{font-size:1rem}
+.village-exchange-dialog label>span{display:block}
+.village-exchange-dialog select{width:100%;max-width:100%;min-height:44px;font:inherit}
+.village-exchange-dialog .work-dialog-body dl{grid-template-columns:fit-content(42%) minmax(0,1fr)}
+.village-exchange-dialog p[dir=auto]{white-space:pre-wrap;overflow-wrap:anywhere}
+.village-exchange-dialog summary{min-height:44px;align-content:center;cursor:pointer}
+.village-exchange-dialog :is(button,summary,select):focus-visible{outline:3px solid #ffe4a0;outline-offset:2px}
 .village-work-board :is(button,select,a):focus-visible{outline:3px solid #ffe4a0;outline-offset:2px}
 @container(max-width:760px){.work-summary section{display:block}.work-summary h4{margin-bottom:2px}.work-summary .work-record{width:100%}}
 @container(max-width:470px){.work-summary{gap:4px}.village-work-board>header{gap:5px}.village-work-board h3{font-size:13px}.work-record>strong{font-size:12px}.work-summary .work-record{padding:4px}.work-summary h4{font-size:10px}.work-stage{font-size:11px}}

@@ -27,6 +27,7 @@ from project_pr_check import check_project_pr, project_pr_fixture
 from project_cloud_check import check_project_cloud, project_cloud_fixture
 from resident_switch_check import check_resident_switch, switch_fixture
 from resident_birth_check import birth_fixture, check_resident_birth
+from village_agent_exchange_check import village_agent_exchange_fixture
 from village_work_check import check_handoff_refresh, check_village_work, handoff_refresh_fixture, work_fixture
 from workspace_language_check import check_workspace_language
 
@@ -225,6 +226,8 @@ if __name__ == "__main__":
                               dialogue_fixture, check_dialogue_settings, width=640, height=480, locale="en-US")
                 check_fixture(browser, args.root.resolve(), args.output / "parallel-workspace",
                               *parallel_workspace_fixture(), width=390, height=844, locale="ja-JP")
+                check_fixture(browser, args.root.resolve(), args.output / "village-agent-exchanges",
+                              *village_agent_exchange_fixture(args.root.resolve()), width=390, height=844, locale="ja-JP")
                 for width, locale in [(390, "ja-JP"), (1280, "en-US"), (320, "fr-CA")]:
                     check_fixture(browser, args.root.resolve(), args.output / f"workspace-language-{locale}",
                                   None, check_workspace_language, width=width, height=844, locale=locale)

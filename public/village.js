@@ -1201,6 +1201,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  if(navigationMenu)modalObserver.observe(navigationMenu,{attributes:true,attributeFilter:['hidden']});
  function syncVisibleActivities(){
   const active=visible&&!document.hidden;
+  workBoard?.setExchangeActive(active);
   if(active)updateProjection();
   rail.setActive(active);meetings?.setActive(active);world3D?.setVisible(active&&insetVisible);
  }
