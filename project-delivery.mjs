@@ -7,13 +7,14 @@ const macWorkflow = '.github/workflows/notarized-macos.yml';
 // run, release and ZIP as evidence, without interpreting their verification jobs.
 const pagesWorkflow = '.github/workflows/film-pages.yml';
 const reviewed = {
-  [macWorkflow]: '857e06c574febeb9b3200948fe0e841a75768870',
-  'scripts/package-macos-ci.py': 'dd0c3c4ed01be9d5a82af9347ad9e053baabd307',
-  'scripts/verify-macos-first-launch.sh': '6944c5a0ab38ba7e865fe7c5e5db01dea77fcfe6',
-  'scripts/macos-first-launch': 'e0b1c760949e10ff636d9fe51ce43c2e28299666',
-  [pagesWorkflow]: '4e3bf8a111ed7fc684f2d524e876dcf0172bb16e',
-  'site/try/test_published.py': '58b98ecf04f4d6ad3087254ccbf7360cd16fe456',
-  'site/try/test_sample.py': 'c98eccd026eba936915c06121be9f6fbb065ab81',
+  [macWorkflow]: ['857e06c574febeb9b3200948fe0e841a75768870'],
+  'scripts/package-macos-ci.py': ['dd0c3c4ed01be9d5a82af9347ad9e053baabd307'],
+  'scripts/verify-macos-first-launch.sh': ['6944c5a0ab38ba7e865fe7c5e5db01dea77fcfe6'],
+  'scripts/macos-first-launch': ['e0b1c760949e10ff636d9fe51ce43c2e28299666'],
+  // The second revision also runs PR checks for the village exchange browser fixture.
+  [pagesWorkflow]: ['4e3bf8a111ed7fc684f2d524e876dcf0172bb16e', '57ff6e06724c96cc2ca3dc7ad86a2ff2f3f028ee'],
+  'site/try/test_published.py': ['58b98ecf04f4d6ad3087254ccbf7360cd16fe456'],
+  'site/try/test_sample.py': ['c98eccd026eba936915c06121be9f6fbb065ab81'],
 };
 const shaPattern = /^[0-9a-f]{40}$/;
 const digestPattern = /^sha256:([0-9a-f]{64})$/;
@@ -146,7 +147,8 @@ export async function readProjectDelivery({repository, headSha, mergeSha}, read,
   async function reviewedFiles(sha, paths) {
     if (!sourceTrees.has(sha)) sourceTrees.set(sha, fetchPart('verification',`git/trees/${sha}?recursive=1`));
     const tree = await sourceTrees.get(sha);
-    return Array.isArray(tree?.tree) && paths.every(path => tree.tree.some(entry => entry.path === path && entry.sha === reviewed[path]));
+    return Array.isArray(tree?.tree) && paths.every(path =>
+      tree.tree.some(entry => entry.path === path && reviewed[path]?.includes(entry.sha)));
   }
   const officialRun = run => official && run.repository.id === officialRepositoryId && run.head_repository?.id === officialRepositoryId && validId(run.run_attempt);
   const jobsFor = async run => {

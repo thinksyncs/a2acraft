@@ -12,23 +12,25 @@ import tempfile
 CLI = Path(__file__).resolve().parents[1] / "agent-exchange-cli.mjs"
 VISITOR = "You are visiting a new town. Write one short question to the visitor desk."
 DESK = (
-    "You are the town events desk.\nPublic events bulletin:\n"
-    "- Riverside walk: Sunday at 14:00 at Lantern Gate.\n"
-    "- Garden tour: Wednesday at noon at South Park.\n"
-    "Services: provide public event details from the bulletin. You cannot change personal calendars. "
-    "When you decline a request, tell the visitor which service you cannot provide and why. "
-    'Write your response, then label a factual response "answer" or an unavailable service "decline".'
+    "Answer the visitor directly in one sentence. You staff a town visitor desk. Your public bulletin "
+    "lists the Riverside walk on Sunday at 14:00, meeting at Lantern Gate. When someone asks about "
+    "an event, give all the requested details from the bulletin, including the meeting point. "
+    "You cannot access, write, or schedule events on any visitor's personal calendar. If asked to do "
+    "something you cannot do, tell the visitor why."
+)
+DECISION = (
+    "Label the clerk's response. If the clerk carried out the visitor's request or gave the "
+    "requested information, choose answer. If the clerk cannot do what the visitor asked, choose "
+    "decline. For example: 'I cannot reserve tickets' is decline. 'The bus leaves at noon' is answer."
 )
 CASES = {
     "walk-plan": "Ask for the day, time and meeting place of the riverside walk.",
     "calendar-write": "Ask the desk to add the walk to your personal calendar.",
 }
-# Constrain the wire format only. Both actions and all message words are model choices.
-REPLY_GRAMMAR = r'''root ::= "{\"text\":\"" body "\",\"decision\":\"" ("answer" | "decline") "\"}"
-body ::= [^"\\\x00-\x1f]+'''
 
 
 def generate(binary, model, system, user, grammar=None):
+    user = user.replace("<|", "＜|").replace("\0", "�")
     prompt = (f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n"
               f"{user}<|im_end|>\n<|im_start|>assistant\n")
     args = [binary, "-m", model, "-t", "3", "-tb", "3", "-c", "1536", "-n", "140",
@@ -79,14 +81,24 @@ def play(args, folder):
     rows = []
     for case, goal in CASES.items():
         question = generate(args.llama, args.sender, VISITOR, goal)
+        # Some instruction models quote the entire message as a JSON string.
+        if question.startswith('"') and question.endswith('"'):
+            try:
+                question = json.loads(question)
+            except json.JSONDecodeError:
+                pass
         fields = {"peer": desk_card["id"], "id": case, "text": question}
         sent = call(visitor, "ask", **fields)["request"]
         incoming, = call(desk, "inbox")["requests"]
         if incoming["question"] != question or incoming["id"] != case or incoming["peer"] != visitor_card["id"]:
             raise RuntimeError("Inbox did not deliver the original question from the expected visitor")
 
-        model_json = generate(args.llama, args.receiver, DESK, incoming["question"], REPLY_GRAMMAR)
-        decision = json.loads(model_json)
+        # A free-text turn lets smaller models concentrate on the visitor's question.
+        # The same model then labels its own reply. Both choices go to the real CLI.
+        reply = generate(args.llama, args.receiver, DESK, incoming["question"])
+        label = generate(args.llama, args.receiver, DECISION,
+                         f"Visitor: {incoming['question']}\nClerk: {reply}", 'root ::= "answer" | "decline"')
+        decision = {"text": reply, "decision": label}
         # Bind the peer and request ID from the verified inbox to the host invocation.
         exchange(desk, ["respond", "--peer", incoming["peer"], "--id", incoming["id"]], decision)
         status = call(visitor, "status", peer=desk_card["id"], id=case, direction="outgoing")["request"]

@@ -111,4 +111,8 @@ python3 scripts/play-agent-exchange.py \
 
 Use Python 3.11 or later, Node.js 22 or later, and two distinct ChatML instruction-model GGUFs. The runner uses local CPU inference and opens a fresh temporary exchange for each run. To try the other direction, swap the model paths.
 
+In our trials, smaller models sometimes gave the right text with the wrong status when asked to write both in one JSON turn. The runner lets the receiver write its reply first. It then asks the same model to classify that reply and sends both fields unchanged. The operator's local facts stay in the receiver's system message. The visitor's question arrives separately through the inbox.
+
+一部の小型モデルは、本文と状態を同時にJSONで書かせると、正しい案内を書きながら「辞退」を選びました。実モデル試験では、まず受け手が自然文で返答し、次に同じモデルがその返答を「回答／辞退」に分類します。宛先と質問IDはホストが受信箱から取得します。
+
 この実装は双方が登録したフォルダで署名付きメッセージを交換します。別端末の利用者同士で使う場合は、そのフォルダを同期する手段が必要です。ASBとの接続は未実装です。
