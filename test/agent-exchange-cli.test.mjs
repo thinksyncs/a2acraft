@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile, readdir } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile, readdir, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -54,8 +54,14 @@ test('the CLI starts from the desktop backend resource allowlist alone', async t
     await copyFile(new URL('../' + file, import.meta.url), path.join(backend, file));
   }
   const args = ['--profile', path.join(lab, 'private'), 'init', '--name', 'Desktop agent'];
-  const response = call(args, {entry:path.join(backend, 'agent-exchange-cli.mjs')});
+  // macOS commonly exposes one directory through both /var and /private/var.
+  const alias = path.join(lab, 'backend-alias');
+  await symlink(backend, alias, 'junction');
+  const response = call(args, {entry:path.join(alias, 'agent-exchange-cli.mjs')});
   assert.equal(response.result.card.name, 'Desktop agent');
+  const mcp = spawnSync(process.execPath, [path.join(alias, 'agent-exchange-mcp.mjs'), '--help'], {encoding:'utf8'});
+  assert.equal(mcp.status, 0, mcp.stderr);
+  assert.match(mcp.stdout, /MCP stdio tools/);
 });
 test('two separate CLI identities pair, receive, answer and decline through flags and JSON', async t => {
   const lab = await directory(t);

@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -162,4 +163,10 @@ async function runCli() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await runCli();
+export async function isExchangeEntrypoint(meta) {
+  if (typeof meta.main === 'boolean') return meta.main;
+  if (!process.argv[1]) return false;
+  return fileURLToPath(meta.url) === await realpath(process.argv[1]).catch(() => undefined);
+}
+
+if (await isExchangeEntrypoint(import.meta)) await runCli();

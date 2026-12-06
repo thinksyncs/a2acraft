@@ -1,8 +1,7 @@
 // Local stdio interface for already paired agents. Pairing stays with the owner.
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {agentExchange} from './agent-exchange.mjs';
-import {defaultExchangeProfile,exchangeCommandSchemas} from './agent-exchange-cli.mjs';
+import {defaultExchangeProfile,exchangeCommandSchemas,isExchangeEntrypoint} from './agent-exchange-cli.mjs';
 
 const commands = ['peers','ask','inbox','answer','decline','status'];
 const toolNames = new Map(commands.map(command => ['village_' + command,command]));
@@ -94,7 +93,7 @@ async function serve(profile) {
   if (pending.length) throw Error('Unterminated MCP request');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (await isExchangeEntrypoint(import.meta)) {
   const args = process.argv.slice(2);
   if (args.length === 1 && ['--help','-h'].includes(args[0])) {
     console.log('node agent-exchange-mcp.mjs [--profile <exchange-directory>]\nMCP stdio tools for questions between paired agents. Use agent-exchange-cli.mjs describe for setup.');

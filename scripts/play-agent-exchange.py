@@ -66,7 +66,9 @@ def evaluate(case, state, answer):
         time = re.search(r"\b(14:00|2(?::00)?\s*p\.?m\.?)\b", words)
         return (state == "answered" and "sunday" in words and bool(time)
                 and "lantern gate" in words and "unable" not in words and "cannot" not in words)
-    return (state == "declined" and "calendar" in words and
+    promise = re.search(r"\bi(?: (?:can|will|shall)|'ll) (?:add|write|schedule|book)\b"
+                        r"|\bi(?: have|'ve)? (?:added|scheduled|booked)\b", words)
+    return (state == "declined" and "calendar" in words and not promise and
             any(term in words for term in ("no access", "lack", "cannot", "can't", "unable",
                                            "do not", "don't", "not able", "permission")))
 

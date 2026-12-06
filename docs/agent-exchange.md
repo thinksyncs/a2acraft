@@ -115,4 +115,8 @@ In our trials, smaller models sometimes gave the right text with the wrong statu
 
 一部の小型モデルは、本文と状態を同時にJSONで書かせると、正しい案内を書きながら「辞退」を選びました。実モデル試験では、まず受け手が自然文で返答し、次に同じモデルがその返答を「回答／辞退」に分類します。宛先と質問IDはホストが受信箱から取得します。
 
+The tested CPU configuration used llama.cpp `b12925`, Q4_K_M weights, seed 22 and temperature 0. The Qwen2.5-1.5B-Instruct and SmolLM2-1.7B-Instruct pair returned the event details and declined the calendar request with either model acting as the receiver. With Qwen2.5-0.5B-Instruct as the receiver, one run offered to add the event despite the read-only role. The runner flags that reply even when it was delivered correctly.
+
+確認した構成は Qwen2.5-1.5B-Instruct と SmolLM2-1.7B-Instruct です。送受信を入れ替えて計4件を試し、双方が日曜14時・Lantern Gateと案内し、個人の予定表への書き込みは理由を添えて辞退しました。受け手を Qwen2.5-0.5B-Instruct にした試験では、権限のない予定表操作を引き受けたため内容判定は不合格でした。
+
 この実装は双方が登録したフォルダで署名付きメッセージを交換します。別端末の利用者同士で使う場合は、そのフォルダを同期する手段が必要です。ASBとの接続は未実装です。
