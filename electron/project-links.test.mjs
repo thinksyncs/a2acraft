@@ -42,3 +42,14 @@ test("Desktop opens exact saved artifacts and project PRs without widening the l
       ),
     );
 });
+
+test("saved check and release evidence open only for the matching repository", () => {
+  const pr = "https://github.com/example/app/pull/9", run = "https://github.com/example/app/actions/runs/3";
+  const sha = "a".repeat(40), other = "https://github.com/unrelated/repository/actions/runs/3";
+  const project = {items:[{pullRequests:[{url:pr, github:{headSha:sha, ci:{checks:[{url:run},{url:other}]},
+    delivery:{evidence:[{url:run+"/artifacts/4"}]}}}]}]};
+  for (const url of [pr+"/files",pr+"/commits/"+sha,run,run+"/artifacts/4"])
+    assert(isRegisteredProjectLink(url, {}, project));
+  for (const url of [other,run+"/artifacts/5",pr+"/commits/"+"b".repeat(40),run.replace("github.com","github.com:8443")])
+    assert(!isRegisteredProjectLink(url, {}, project));
+});

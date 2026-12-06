@@ -2,9 +2,9 @@ import {getLocale} from './i18n.js';
 import {chatText, messageCount} from './i18n-chat.js';
 
 import {rolloutSessions} from './history-files.js';
-import {historyEntries} from './conversation-history.js';
+import {historyEntries,parseConversationLink,matchesConversationLink,messageAnchor,findAnchoredMessage,quoteText} from './conversation-history.js';
 
-export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api,isLocal=()=>true,onImported=()=>{},getDemo=()=>false,getPersistenceError=()=>null,onRetrySave}) {
+export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api,isLocal=()=>true,onImported=()=>{},getDemo=()=>false,getPersistenceError=()=>null,onRetrySave,getProjects=()=>[],getProjectLinks=()=>({}),canQuote=()=>false,onQuote,onCreate}) {
   const dialog=document.querySelector('#history-dialog'),search=document.querySelector('#history-search');
   const list=document.querySelector('#history-list'),status=document.querySelector('#history-status'),error=document.querySelector('#history-error');
   const saveError=document.querySelector('#history-save-error'),retrySave=document.querySelector('#history-retry-save');
@@ -14,7 +14,13 @@ export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api
   const showSaved=document.querySelector('#history-show-saved'),showImport=document.querySelector('#history-show-import');
   const reload=document.querySelector('#history-reload'),finish=document.querySelector('#history-finish');
   let rendered='',saving=false,retryError='',fromVillage=false;
+  const field=id=>document.getElementById(id);
+  const project=field('history-project'),create=field('history-create'),quote=field('history-show-quote');
+  const editor=field('history-excerpt'),messageList=field('history-message'),body=field('history-quote-text');
+  let destination=null,sourceId=null,choices=[],notice='',creating=false,projectKey='';
   function showPanel(importing) {
+    destination=null;sourceId=null;notice='';
+    editor.hidden=true;field('history-browser').hidden=false;
     savedPanel.hidden=importing;importPanel.hidden=!importing;
     showSaved.setAttribute('aria-pressed',String(!importing));showImport.setAttribute('aria-pressed',String(importing));
     if(importing)migration.openCandidates();
@@ -38,9 +44,33 @@ export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api
     saveError.hidden=!persistenceError&&!retryError;saveError.textContent=retryError||persistenceError||'';
     retrySave.hidden=!persistenceError;retrySave.disabled=saving||getDemo()||typeof onRetrySave!=='function';
     retrySave.textContent=saving?chatText('履歴を保存しています…'):chatText('履歴の保存を再試行');
-    const failure=getError(),loaded=isLoaded(),all=historyEntries(getChats()),entries=search.value?historyEntries(getChats(),{query:search.value}):all;
+    const chats=getChats(),projects=getProjects();
+    const target=chats.find(chat=>chat.id===getSelected());
+    quote.hidden=!target||!canQuote(target.id)||!onQuote;
+    quote.setAttribute('aria-pressed',String(Boolean(destination)));
+    showSaved.setAttribute('aria-pressed',String(!destination));
+    const available=JSON.stringify([getLocale(),projects.map(p=>[p.id,p.name])]);
+    if(projectKey!==available){
+      const previous=project.value;project.replaceChildren();
+      for(const [id,name] of [['',chatText('すべてのプロジェクト')],...projects.map(p=>[p.id,p.name])]){
+        const option=document.createElement('option');option.value=id;option.textContent=name;project.append(option);
+      }
+      project.value=projects.some(p=>p.id===previous)?previous:'';
+      projectKey=available;
+    }
+    project.hidden=field('history-project-label').hidden=!projects.length;
+    create.hidden=!project.value||!onCreate||getDemo()||Boolean(destination);
+    create.disabled=creating;
+    if(sourceId)return;
+    const failure=getError(),loaded=isLoaded(),all=historyEntries(chats,{projects,links:getProjectLinks(),projectId:project.value});
+    const entries=(search.value?historyEntries(chats,{projects,links:getProjectLinks(),projectId:project.value,query:search.value}):all)
+      .filter(entry=>!destination||entry.messageCount&&entry.id!==destination);
     error.hidden=!failure;error.textContent=failure||'';reload.hidden=!failure;
     status.textContent=failure?chatText('履歴を読み込めませんでした。'):!loaded?chatText('履歴を読み込んでいます…'):chatText('{shown}件 / {total}件の会話', {shown:entries.length,total:all.length});
+    if(notice)status.textContent=notice;
+    else if(parseConversationLink(search.value.trim())&&!entries.length&&loaded&&!failure)
+      status.textContent=chatText('見つからない会話リンクです。参照できる履歴を「会話を取り込む」から取り込めます。');
+    else if(destination&&target)status.textContent=chatText('引用元の会話を選択 · 追加先「{title}」',{title:target.title});
     savedPanel.setAttribute('aria-busy',String(!loaded&&!failure));
     const signature=JSON.stringify([getLocale(),loaded,failure,search.value,getSelected(),entries]);
     if(signature===rendered)return;
@@ -58,8 +88,8 @@ export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api
       button.setAttribute('aria-current',String(entry.id===getSelected()));
       const heading=document.createElement('strong');heading.textContent=entry.title;
       const metadata=document.createElement('span');metadata.className='history-metadata';
-      metadata.textContent=[entry.characterName,entry.updatedAt===null?chatText('更新日時不明'):dates.format(entry.updatedAt),messageCount(entry.messageCount),chatText(labels[entry.status])||chatText('保存済み')].filter(Boolean).join(' · ');
-      const preview=document.createElement('span');preview.className='history-preview';preview.textContent=entry.preview||chatText('本文のないメッセージ');
+      metadata.textContent=[entry.projectName||chatText('個人の会話'),entry.characterName,entry.updatedAt===null?chatText('更新日時不明'):dates.format(entry.updatedAt),messageCount(entry.messageCount),chatText(labels[entry.status])||chatText('保存済み')].filter(Boolean).join(' · ');
+      const preview=document.createElement('span');preview.className='history-preview';preview.textContent=entry.preview||chatText(entry.messageCount?'本文のないメッセージ':'まだ発言がありません。');
       button.append(heading,metadata,preview);list.append(button);
     }
     if(focused)list.querySelector(`[data-history-id="${CSS.escape(focused)}"]`)?.focus({preventScroll:true});
@@ -70,6 +100,7 @@ export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api
     rendered='';
     const importing=fromVillage&&!getDemo();
     showPanel(importing);
+    if(options.projectId){project.value=options.projectId;search.value='';render();}
     (importing?showImport:search).focus();
   }
   for(const button of document.querySelectorAll('[data-history-open]'))button.addEventListener('click',open);
@@ -80,13 +111,80 @@ export function initHistory({getChats,getSelected,isLoaded,getError,onSelect,api
     try{await onRetrySave();}catch(reason){retryError=reason?.message||chatText('履歴を保存できませんでした。');}
     finally{saving=false;render();}
   });
-  search.addEventListener('input',render);
+  search.addEventListener('input',()=>{notice='';render();});
+  project.addEventListener('change',()=>{notice='';render();});
+  create.addEventListener('click',async()=>{
+    if(creating||!project.value||!onCreate)return;
+    creating=true;render();
+    try{await onCreate(project.value);dialog.close();}
+    catch(reason){notice=reason.message;render();}
+    finally{creating=false;render();}
+  });
+  quote.addEventListener('click',()=>{
+    const id=getSelected();if(!id||!canQuote(id))return;
+    showPanel(false);destination=id;rendered='';render();search.focus();
+  });
+  function author(chat,message){return message.role==='user'?chatText('あなた'):chat.characterName||'AI';}
+  function previewMessage(){
+    const choice=choices[messageList.value];
+    body.value=choice?.text||'';
+    field('history-quote-add').disabled=!choice;
+    field('history-quote-status').textContent='';
+  }
+  function pickMessage(chat){
+    sourceId=chat.id;choices=[];
+    messageList.replaceChildren();
+    for(const [index,message] of chat.messages.entries()){
+      if(!['user','assistant'].includes(message?.role)||!message.text?.trim())continue;
+      const option=document.createElement('option');option.value=String(choices.length);
+      option.textContent=author(chat,message)+' · '+message.text.trim().replace(/\s+/gu,' ').slice(0,90);
+      choices.push({text:message.text,anchor:messageAnchor(message,index)});messageList.append(option);
+    }
+    messageList.value=String(choices.length-1);previewMessage();
+    field('history-browser').hidden=true;editor.hidden=false;
+    field('history-source-title').textContent=chat.title;
+    field('history-quote-add').textContent=chatText('「{title}」の下書きに追加',{title:getChats().find(c=>c.id===destination)?.title||''});
+    messageList.focus();
+  }
+  messageList.addEventListener('change',previewMessage);
+  field('history-quote-back').addEventListener('click',()=>{
+    sourceId=null;editor.hidden=true;field('history-browser').hidden=false;render();search.focus();
+  });
+  field('history-quote-add').addEventListener('click',()=>{
+    const source=getChats().find(chat=>chat.id===sourceId),choice=choices[messageList.value];
+    const ref=source&&choice&&findAnchoredMessage(source,choice.anchor);
+    const feedback=field('history-quote-status');
+    if(!ref||ref.message.text!==choice.text){feedback.textContent=chatText('元の発言が更新または削除されました。会話から発言を選び直してください。');return;}
+    if(getSelected()!==destination||!canQuote(destination)){feedback.textContent=chatText('追加先が変わりました。引用を開き直してください。');return;}
+    const excerpt=body.selectionEnd>body.selectionStart?body.value.slice(body.selectionStart,body.selectionEnd):body.value;
+    const label=chatText('出典 · {title} · {author}',{title:source.title,author:author(source,ref.message)});
+    const draft=quoteText(source,ref.message,source.messages.indexOf(ref.message),excerpt,label);
+    if(!draft){feedback.textContent=chatText('元の発言に含まれる箇所を選んでください。');return;}
+    const problem=onQuote(destination,draft);
+    if(problem){feedback.textContent=problem;return;}
+    dialog.close();
+  });
+  function openReference(url){
+    const reference=parseConversationLink(url);if(!reference)return;
+    const matches=getChats().filter(chat=>matchesConversationLink(chat,reference));
+    if(matches.length===1){
+      const found=reference.message&&findAnchoredMessage(matches[0],reference.message);
+      if(!reference.message||found){if(dialog.open)dialog.close();onSelect(matches[0].id,found?.domId);return;}
+    }
+    open();project.value='';search.value=url;
+    notice=chatText(!matches.length?'見つからない会話リンクです。参照できる履歴を「会話を取り込む」から取り込めます。':matches.length>1?'同じ出典の履歴が複数あります。開く会話を選んでください。':'元の発言が更新または削除されました。会話から発言を選び直してください。');render();search.focus();
+  }
   list.addEventListener('click',event=>{
     const button=event.target.closest('[data-history-id]');
     if(!button||!getChats().some(chat=>chat.id===button.dataset.historyId))return;
-    const id=button.dataset.historyId;dialog.close();onSelect(id);
+    const id=button.dataset.historyId;
+    const chat=getChats().find(item=>item.id===id);
+    if(destination){pickMessage(chat);return;}
+    const reference=parseConversationLink(search.value.trim());
+    const found=reference?.message&&findAnchoredMessage(chat,reference.message);
+    dialog.close();onSelect(id,found?.domId);
   });
-  return {render,open};
+  return {render,open,openReference};
 }
 
 function importSummary(imported, skipped, failed) {

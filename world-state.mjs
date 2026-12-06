@@ -1,4 +1,5 @@
 import path from "node:path";
+import {districtResidentChat} from "./public/conversation-history.js";
 import { LocalStore } from "./local-store.mjs";
 import {
   placeDistricts,
@@ -52,11 +53,7 @@ export class WorldState extends LocalStore {
     };
   }
   chats() {
-    return this.getChats().map((c) =>
-      this.value.links[c.id]
-        ? { ...c, project: { id: this.value.links[c.id] } }
-        : c,
-    );
+    return this.getChats().map(chat=>districtResidentChat(chat,this.value.links));
   }
   observe(options = {}) {
     this.observing = (this.observing || Promise.resolve())

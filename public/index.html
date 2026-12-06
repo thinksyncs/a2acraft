@@ -175,6 +175,7 @@
       <section id="town-view" class="detail-page" aria-labelledby="town-title" hidden>
         <div class="town-heading"><div><div class="eyebrow">ADVENTURER’S TOWN</div><h2 id="town-title" tabindex="-1"><!--i18n:shell.town.name-->旅人の街</h2><p data-i18n="shell.town.intro">依頼を達成して、新しい仲間の技と土地を見つけよう。</p></div><span id="town-party-caption"></span></div>
         <section id="adventure-world" aria-label="成長と冒険の世界地図" data-i18n-aria-label="shell.map.world"></section>
+        <section id="village-work-board" class="village-work-board" hidden></section>
         <section id="history-village" aria-label="会話が育てる村" data-i18n-aria-label="shell.map.village"></section>
         <section id="project-village" aria-label="開発の全体マップ" data-i18n-aria-label="shell.map.development" hidden></section>
         <details id="town-facilities"><summary data-i18n="shell.town.legacy">旧パーティの広場・依頼の受注</summary>
@@ -412,9 +413,14 @@
   <div class="history-heading"><h2 id="history-title"><!--i18n:shell.menu.history-->会話の履歴</h2><button id="history-close" type="button" class="outline"><!--i18n:shell.close-->閉じる</button></div>
   <div class="history-switch" role="group" aria-labelledby="history-title">
     <button id="history-show-saved" type="button" aria-controls="history-saved" aria-pressed="true" data-i18n="shell.history.saved">保存した会話</button>
+    <button id="history-show-quote" hidden type="button" aria-controls="history-saved" aria-pressed="false" data-i18n="shell.history.quote">発言を引用</button>
     <button id="history-show-import" type="button" aria-controls="history-migration" aria-pressed="false" data-i18n="shell.history.import">会話を取り込む</button>
   </div>
   <section id="history-saved" aria-labelledby="history-show-saved">
+    <div id="history-browser">
+    <label for="history-project" id="history-project-label" hidden data-i18n="shell.history.project">プロジェクト</label>
+    <select id="history-project" hidden></select>
+    <button type="button" id="history-create" class="outline" hidden data-i18n="shell.history.create">このプロジェクトで会話を作る</button>
     <label for="history-search" data-i18n="shell.history.searchLabel">タイトル・本文・仲間の名前で検索</label>
     <input id="history-search" type="search" placeholder="会話を検索" data-i18n-placeholder="shell.history.search" autocomplete="off" aria-controls="history-list">
     <p id="history-status" class="history-status" role="status" aria-live="polite"></p>
@@ -423,6 +429,17 @@
     <p id="history-save-error" class="history-error" role="alert" hidden></p>
     <button id="history-retry-save" class="outline" type="button" hidden><!--i18n:shell.history.retry-->履歴の保存を再試行</button>
     <div id="history-list" class="history-list" aria-label="保存された会話" data-i18n-aria-label="shell.history.saved"></div>
+    </div>
+    <section id="history-excerpt" hidden aria-labelledby="history-source-title">
+      <button type="button" class="outline" id="history-quote-back" data-i18n="shell.history.backSources">会話を選び直す</button>
+      <h3 id="history-source-title"></h3>
+      <label for="history-message" data-i18n="shell.history.message">引用する発言</label>
+      <select id="history-message"></select>
+      <label for="history-quote-text" data-i18n="shell.history.range">引用する本文（使う箇所を選択するか、前後を削除）</label>
+      <textarea id="history-quote-text" rows="6" spellcheck="false"></textarea>
+      <p id="history-quote-status" role="status"></p>
+      <button type="button" class="primary" id="history-quote-add"></button>
+    </section>
   </section>
   <section id="history-migration" class="history-migration" aria-labelledby="history-show-import" hidden>
     <details id="history-file-source">

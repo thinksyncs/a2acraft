@@ -1,9 +1,11 @@
+import {districtResidentChat} from './conversation-history.js';
 import {getLocale} from './i18n.js';
 import {projectText, projectLabel, writeProjectLabel} from './i18n-projects.js';
 import { createProjectWorld } from "./project-world.js";
 import { createWorldRoom } from "./world-room.js";
 import { createArtifactView } from "./world-artifact-view.js";
 import { createProjectDetail } from "./project-detail.js";
+import { projectLink } from "./project-link.js";
 import { createAgentBoard } from "./agent-board.js";
 import { residentReport, acknowledgeResidentReport, associationSpeech, mapTranscriptText } from "./world-dialogue.js";
 import {renderConversationDetails,renderEncounterContext} from './conversation-details.js';
@@ -30,6 +32,7 @@ export function initProjects({
   getChats,
   getModel,
   onChat,
+  onProjectChats,
   onMap,
   onLegacy,
   onState,
@@ -152,17 +155,33 @@ export function initProjects({
       8200,
     );
   repo.placeholder = "https://github.com/owner/repository";
+  const environmentLabel = node("label", projectLabel("作業場所"));
+  const environment = node("select"); environment.id = "project-execution-environment";
+  for (const [value, label] of [["local", "この端末"], ["cloud", "Codex Cloud"]]) {
+    const option = node("option", projectLabel(label)); option.value = value; environment.append(option);
+  }
+  environmentLabel.append(environment); form.append(environmentLabel);
   const note = node(
     "p",
     projectLabel("専用の作業場所とブランチで進めます。PRのマージと本番公開は含みません。Git・GitHub CLIの認証とCodex接続を使います。"),
     "project-form-note",
   );
+  const updateEnvironment = () => {
+    note.replaceChildren();
+    writeProjectLabel(note, projectLabel(environment.value === "cloud" ? "公開済みブランチとCloud環境を選んで依頼を送ります。端末の作業は開始しません。" : "専用の作業場所とブランチで進めます。PRのマージと本番公開は含みません。Git・GitHub CLIの認証とCodex接続を使います。"));
+  };
+  environment.onchange = updateEnvironment;
+  const githubHelp=node("details"), install=projectLink("", "https://cli.github.com/", "", notify),
+    login=projectLink("", "https://cli.github.com/manual/gh_auth_login", "", notify);
+  writeProjectLabel(install,projectLabel("GitHub CLIをインストール"));
+  writeProjectLabel(login,projectLabel("ログイン手順"));
+  githubHelp.append(node("summary",projectLabel("GitHubの接続方法")),install,node("p",projectLabel("GitHub CLIにログイン済みなら、その接続を使います。初回はターミナルで gh auth login --hostname github.com --web を実行します。")),login);
   const error = node("p", undefined, "error");
   error.setAttribute("role", "alert");
   const submit = node("button", projectLabel("地区をつくって任せる"), "primary");
   submit.type = "submit";
   const cancel = button(projectLabel("閉じる"), () => create.close());
-  form.append(note, error, submit, cancel);
+  form.append(note, githubHelp, error, submit, cancel);
   create.append(form);
   document.body.append(create);
   let requestId = null,
@@ -181,6 +200,7 @@ export function initProjects({
     const input = {
         name: name.value.trim(),
         goal: goal.value.trim(),
+        executionEnvironment: environment.value,
         repositories: repo.value
           .split("\n")
           .map((v) => v.trim())
@@ -202,7 +222,7 @@ export function initProjects({
         current.items.push(result);
       onState(current);
       create.close();
-      form.reset();
+      form.reset(); updateEnvironment();
       requestId = null;
       fingerprint = "";
       onMap();
@@ -242,9 +262,7 @@ export function initProjects({
     if (source !== chatsSource || links !== linksSource) {
       chatsSource = source;
       linksSource = links;
-      chatsCache = source.map((c) =>
-        links?.[c.id] ? { ...c, project: { id: links[c.id] } } : c,
-      );
+      chatsCache = source.map(chat=>districtResidentChat(chat,links));
     }
     return chatsCache;
   }
@@ -426,6 +444,7 @@ export function initProjects({
     onState,
     onWorld: updateWorld,
     onChat,
+    onProjectChats,
     onEvent: eventOpen,
     world,
     notify,
@@ -584,6 +603,8 @@ export function initProjects({
         p.name,
         p.updatedAt,
         p.jobs.map((j) => j.status),
+        p.pullRequests?.map(pr=>pr.github?.attemptedAt),
+        p.cloudTasks?.map(task=>[task.id,task.updatedAt,task.checkedAt]),
         p.events,
       ]),
     );
@@ -614,6 +635,7 @@ export function initProjects({
     endEncounter: () => world.endEncounter(),
     chatContext,
     openBoard: () => agentBoard.open(),
+    openWork: (projectId, jobId) => detail.open(projectId, jobId),
     setVisible(value, {preserveEncounter = false} = {}) {
       root.hidden = !value;
       if (!value && !preserveEncounter && speech.open) speech.close();

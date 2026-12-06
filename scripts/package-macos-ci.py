@@ -73,15 +73,20 @@ def macho_files(app):
     return binaries
 
 
-def sign_bundle(app, work, args):
-    binaries = macho_files(app)
+def bundle_version(app):
     with (app / "Contents/Info.plist").open("rb") as source:
         info = plistlib.load(source)
     version = info["CFBundleShortVersionString"]
     if (info["CFBundleIdentifier"] != "com.thinksyncs.chatui.tauri"
             or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}(?:[-+][a-zA-Z0-9.-]+)?", version)):
         raise ValueError("Unexpected A2ACraft bundle identifier or version")
-    main = app / "Contents/MacOS" / info["CFBundleExecutable"]
+    return version, info["CFBundleExecutable"]
+
+
+def sign_bundle(app, work, args):
+    binaries = macho_files(app)
+    version, executable = bundle_version(app)
+    main = app / "Contents/MacOS" / executable
     backend = app / "Contents/Resources/backend"
     runtime = backend / "runtime/chat-ui-node"
     if main.parent != app / "Contents/MacOS" or main not in binaries or runtime not in binaries:
@@ -141,22 +146,33 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument("--identity", required=True, help="Developer ID Application certificate SHA-1")
+    parser.add_argument("--phase", choices=("all", "sign", "notarize"), default="all")
+    parser.add_argument("--identity", help="Developer ID Application certificate SHA-1")
     parser.add_argument("--team-id", required=True)
     parser.add_argument("--keychain", required=True, type=Path)
-    parser.add_argument("--notary-profile", required=True)
+    parser.add_argument("--notary-profile")
     args = parser.parse_args()
-    if not re.fullmatch(r"[A-Fa-f0-9]{40}", args.identity) or not re.fullmatch(r"[A-Z0-9]{10}", args.team_id):
+    if (args.phase != "notarize" and not re.fullmatch(r"[A-Fa-f0-9]{40}", args.identity or "")) or not re.fullmatch(r"[A-Z0-9]{10}", args.team_id):
         parser.error("Expected a certificate SHA-1 and a 10-character Apple team ID")
+    if args.phase != "sign" and not args.notary_profile:
+        parser.error("A notarization profile is required")
     if args.app.name != "A2ACraft.app" or args.app.is_symlink() or not args.app.is_dir():
         parser.error("Expected an A2ACraft.app build directory")
     os.environ["LC_ALL"] = "C"
     args.output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".notarize-", dir=args.output_dir) as directory:
         work = Path(directory).resolve()
+        if args.phase == "sign":
+            sign_bundle(args.app, work, args)
+            return
         app = work / "A2ACraft.app"
         run(DITTO, args.app, app)
-        version = sign_bundle(app, work, args)
+        if args.phase == "notarize":
+            version, _ = bundle_version(app)
+            verify_code(app, args.team_id)
+            run(CODESIGN, "--verify", "--strict", "--deep", app)
+        else:
+            version = sign_bundle(app, work, args)
         filename = f"A2ACraft-{version}-Tauri-mac-arm64-notarized.zip"
         destination = args.output_dir / filename
         if destination.exists():

@@ -1,11 +1,27 @@
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdir,realpath,writeFile} from 'node:fs/promises';
+import {accessSync,constants,statSync} from 'node:fs';
 import path from 'node:path';
 import {ensureAgentWorkspace} from './codex-workspace-policy.mjs';
 
 const execute=promisify(execFile);
 const idPattern=/^[a-zA-Z0-9-]{1,80}$/;
+const githubHelp=new Map([
+ ['github-cli-missing','GitHub CLIが見つかりません。公式ページ https://cli.github.com/ からインストールして、もう一度試してください。'],
+ ['github-login-required','GitHub CLIでログインが必要です。ターミナルで gh auth login --hostname github.com --web を実行して、同じ作業を再試行してください。手順 https://cli.github.com/manual/gh_auth_login'],
+]);
+export function githubHelpMessage(error){return githubHelp.get(error?.code);}
+function executable(file){
+ try {accessSync(file,constants.X_OK);return statSync(file).isFile();}catch{return false;}
+}
+export function projectGithubExecutable(configured,platform=process.platform,searchPath=process.env.PATH||'',canExecute=executable){
+ if(configured&&configured!=='gh')return configured;
+ if(platform!=='darwin')return 'gh';
+ const paths=[...searchPath.split(':').filter(dir=>path.isAbsolute(dir)), '/opt/homebrew/bin','/usr/local/bin'];
+ // Finder starts apps with a short PATH. Resolve only absolute directories and never the checkout.
+ return [...new Set(paths)].map(dir=>path.join(dir,'gh')).find(canExecute)||'/opt/homebrew/bin/gh';
+}
 export function projectCommandEnvironment(base=process.env){
  const env={};
  for(const [key,value] of Object.entries(base))if(typeof value==='string'&&!/^(?:GIT_|SSH_|GCM_|DYLD_|LD_)/i.test(key)&&!/^(?:BASH_ENV|ENV|ZDOTDIR|NODE_OPTIONS|NODE_PATH)$/i.test(key))env[key]=value;
@@ -33,14 +49,39 @@ function githubSlug(remote){
 }
 const safeFile=name=>!/(^|\/)(?:\.env(?:\.(?!example$|sample$|template$)[^/]+)?|id_rsa|id_ed25519|credentials(?:\.json)?|auth\.json)$|\.(?:pem|p12|pfx|key)$/i.test(name);
 
+export function guardProjectPaths(files){
+ if(files.some(name=>!safeFile(name)))throw Error('認証情報に使われる名前のファイルが変更に含まれています。コミット対象を確認してください。');
+}
+
 export class ProjectWorkspaces{
- constructor(directory,{gh=process.env.CHAT_UI_GH_BIN||'gh'}={}){this.root=path.join(directory,'project-workspaces');this.gh=gh;}
+ constructor(directory,{gh=process.env.CHAT_UI_GH_BIN}={}){this.root=path.join(directory,'project-workspaces');this.configuredGh=gh;}
+ get gh(){return projectGithubExecutable(this.configuredGh);}
  directory(projectId){if(!idPattern.test(projectId))throw Error('Invalid project ID');return path.join(this.root,projectId);}
- async command(file,args,cwd,{timeout=120000,signal,raw=false}={}){
-  try{const result=await execute(file,args,{cwd,timeout,signal,maxBuffer:2*1024*1024,env:projectCommandEnvironment()});return raw?result.stdout:result.stdout.trim();}
-  catch(error){if(signal?.aborted)throw Object.assign(Error('作業を停止しました。'),{code:'stopped'});throw Error((error.stderr||error.message||'コマンドが失敗しました。').slice(0,3000));}
+ async command(file,args,cwd,{timeout=120000,signal,raw=false,credentialCli,indexFile}={}){
+  const env=projectCommandEnvironment();
+  if(indexFile)env.GIT_INDEX_FILE=indexFile;
+  if(credentialCli)env.A2ACRAFT_GITHUB_CLI=credentialCli;
+  try{const result=await execute(file,args,{cwd,timeout,signal,maxBuffer:2*1024*1024,env});return raw?result.stdout:result.stdout.trim();}
+  catch(error){
+   if(signal?.aborted)throw Object.assign(Error('作業を停止しました。'),{code:'stopped'});
+   const message=String(error.stderr||error.message||'コマンドが失敗しました。');
+   const usingCli=file!== 'git'&&file===this.gh;
+   const missing=usingCli&&error.code==='ENOENT'||credentialCli&&/auth git-credential[^\n]*: (?:not found|No such file)|: (?:gh|[^\n:]+\/gh): (?:not found|No such file)/i.test(message);
+   const login=(usingCli&&/gh auth login|bad credentials|requires authentication|not logged in|HTTP 401\b/i.test(message))||
+    (credentialCli&&/could not read Username for ['"]https:\/\/github\.com|Authentication failed for ['"]https:\/\/github\.com\//i.test(message));
+   const code=missing?'github-cli-missing':login?'github-login-required':null;
+   if(code)throw Object.assign(Error(githubHelp.get(code)),{code});
+   throw Error(message.slice(0,3000));
+  }
  }
- git(cwd,args,options){return this.command('git',['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','core.sshCommand=/usr/bin/false','-c','protocol.ssh.allow=never','-c','protocol.ext.allow=never','-c','credential.helper=','-c','user.name=Village Agent','-c','user.email=village-agent@users.noreply.github.com',...args],cwd,options);}
+ async githubApi(projectId,args,signal){
+  const output=await this.command(this.gh,['api','--hostname','github.com',...args],this.directory(projectId),{timeout:20000,signal});
+  return JSON.parse(output);
+ }
+ git(cwd,args,options){
+  // Git runs ! helpers through a shell. Keep the command literal; pass the chosen executable as one quoted argument.
+  return this.command('git',['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','core.sshCommand=/usr/bin/false','-c','protocol.ssh.allow=never','-c','protocol.ext.allow=never','-c','credential.helper=','-c','credential.https://github.com.helper=!"$A2ACRAFT_GITHUB_CLI" auth git-credential','-c','user.name=Village Agent','-c','user.email=village-agent@users.noreply.github.com',...args],cwd,{...options,credentialCli:this.gh});
+ }
  async prepare(project,signal){
   const directory=this.directory(project.id);await mkdir(directory,{recursive:true,mode:0o700});
   const result=[];
@@ -87,7 +128,7 @@ export class ProjectWorkspaces{
  }
  async guardFiles(cwd,signal){
   const files=(await this.git(cwd,['diff','--name-only','-z','HEAD'],{signal,raw:true})+await this.git(cwd,['ls-files','--others','--exclude-standard','-z'],{signal,raw:true})).split('\0').filter(Boolean);
-  if(files.some(name=>!safeFile(name)))throw Error('認証情報に使われる名前のファイルが変更に含まれています。コミット対象を確認してください。');
+  guardProjectPaths(files);
   await this.git(cwd,['diff','--check'],{signal});
  }
  async commit(cwd,message,signal){

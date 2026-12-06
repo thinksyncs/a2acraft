@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {ProjectService} from '../projects.mjs';
+import {ProjectWorkspaces} from '../project-workspaces.mjs';
+import {queueProjectRepair,pushProjectRepair} from '../project-repair.mjs';
+import {handleProjectChatCommand} from '../project-chat-commands.mjs';
+import {projectChatInstruction,projectChatTarget} from '../public/project-chat-command.js';
+
+test('a CI fix reuses the verified branch, pushes a descendant once and rejects a changed remote',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'village-repair-'));t.after(()=>rm(root,{recursive:true,force:true}));
+  const ws=new ProjectWorkspaces(root), id='project-123',repoId='r1',branch='village/project-/verify-r1';
+  const cwd=path.join(ws.directory(id),'work','verify-r1'), bare=path.join(root,'remote.git');
+  await mkdir(cwd,{recursive:true});await ws.git(root,['init','--bare',bare]);await ws.git(cwd,['init','--initial-branch='+branch]);
+  await ws.git(cwd,['commit','--allow-empty','-m','initial']);
+  await writeFile(path.join(cwd,'checked'),'v1');const head=await ws.commit(cwd,'baseline');await ws.git(cwd,['push',bare,`HEAD:refs/heads/${branch}`]);
+  const repo={id:repoId,github:'example/repo',remote:'https://github.com/example/repo.git',base:'main'};
+  const pr={repoId,url:'https://github.com/example/repo/pull/7',github:{state:'open',headSha:head,headRef:branch,headRepository:'example/repo',baseRef:'main',ci:{status:'failure',checks:[{name:'build',status:'failure'}]}}};
+  const project={id,events:[],automatic:true,paused:false,title:'repair test',repositories:[repo],jobs:[{id:'verify-r1',branch,workspace:cwd,status:'done'}],pullRequests:[pr]};
+  const service={workspaces:ws,find:()=>project,public:()=>project,mutate:async fn=>fn({}),refreshPullRequest:async()=>{},kick(){}};
+  const input={id,repoId,number:7,headSha:head};
+  await queueProjectRepair(service,input);await queueProjectRepair(service,input);
+  assert.equal(project.jobs.length,3);assert.equal(project.jobs[1].workspace,cwd);assert.match(project.jobs[1].task,/build/);
+  assert.equal(project.jobs[2].dependencies[0],project.jobs[1].id);
+  const pull={number:7,state:'open',head:{ref:branch,sha:head,repo:{full_name:repo.github}},base:{ref:repo.base,repo:{full_name:repo.github}}};
+  const workspaces={git:(dir,args,opts)=>ws.git(dir,args.map(arg=>arg===repo.remote?bare:arg),opts),githubApi:async()=>pull,commit:ws.commit.bind(ws)};
+  let attempts=0;
+  const runner=await new ProjectService(root,{workspaces,gate:()=>({ok:false}),
+    ensureConversation:async(_p,job)=>job.id,execute:async({cwd:location,job})=>{
+      assert.equal(location,cwd);assert.equal(job.kind,'repair');
+      attempts++;
+      await writeFile(path.join(cwd,'checked'),'v2');
+      return {output:JSON.stringify({status:'done',summary:'build'}),checks:[{command:'npm test',exitCode:attempts===1?1:0}]};
+    }}).load();
+  await runner.mutate(data=>data.items.push(project));
+  const signal=new AbortController().signal, repairId=project.jobs[1].id, pushId=project.jobs[2].id;
+  await writeFile(path.join(cwd,'local'),'user work');
+  for(let n=0;n<2;n++) await runner.run(id,repairId,signal);
+  assert.equal(attempts,0);assert.equal(runner.job(runner.find(id),repairId).repairStartedAt,undefined);
+  await rm(path.join(cwd,'local'));
+  await runner.run(id,repairId,signal);
+  assert.equal(await ws.git(cwd,['rev-parse','HEAD']),head);
+  await runner.run(id,repairId,signal);
+  const repair=runner.job(runner.find(id),repairId), commit=repair.commit;
+  assert.equal(repair.status,'done');assert.equal(repair.checks[0].exitCode,0);assert.notEqual(commit,head);
+  await runner.run(id,pushId,signal);
+  assert.equal(runner.job(runner.find(id),pushId).status,'done');
+  assert.equal(runner.find(id).pullRequests[0].github.stale,true);
+  await runner.close();
+  pull.state='closed';await assert.rejects(pushProjectRepair(workspaces,id,repo,project.jobs[2],commit),/終了/);pull.state='open';
+  await pushProjectRepair(workspaces,id,repo,project.jobs[2],commit);await pushProjectRepair(workspaces,id,repo,project.jobs[2],commit);
+  assert.equal(await ws.git(bare,['rev-parse','refs/heads/'+branch]),commit);
+  await ws.git(cwd,['commit','--allow-empty','-m','another fix']);const other=await ws.git(cwd,['rev-parse','HEAD']);
+  await assert.rejects(pushProjectRepair(workspaces,id,repo,project.jobs[2],other),/別の変更/);
+});
+
+test('only exact project requests select a single visible PR and target head',async()=>{
+  for(const request of ['マージして','PR #33 をマージしてください','merge it','CIエラーの修正','状況は？'])assert.ok(projectChatInstruction(request));
+  for(const request of ['マージしていい？','merge if everything is green','I was told to merge it','マージしないで'])assert.equal(projectChatInstruction(request),null);
+  const makePr=n=>({repoId:'r',url:`https://github.com/example/repo/pull/${n}`,github:{number:n,state:'open',headSha:'a'.repeat(40),baseRef:'main'}});
+  const p={id:'p',name:'P',jobs:[],repositories:[{id:'r',github:'example/repo'}],pullRequests:[makePr(33),makePr(34)]};
+  const chat={id:'a',messages:[],projectContextId:'p'};let merges=0;
+  const service={find:()=>p,record:async msg=>{if(!chat.messages.some(item=>item.id===msg.id))chat.messages.push(msg);},mergePullRequest:async()=>{merges++;}};
+  assert.equal(projectChatTarget(p,projectChatInstruction('マージして')),null);
+  const text='PR #33 をマージしてください';const target=projectChatTarget(p,projectChatInstruction(text));
+  const input={text,requestId:'delivery-1',target};
+  await assert.rejects(handleProjectChatCommand(service,chat,{...input,target:{...target,headSha:'b'.repeat(40)}}));
+  await handleProjectChatCommand(service,chat,input);await handleProjectChatCommand(service,chat,input);
+  assert.equal(merges,1);assert.equal(chat.messages.length,2);assert.match(chat.messages[1].text,/repo #33/);
+  await assert.rejects(handleProjectChatCommand(service,{id:'outside',messages:[]},input));
+});

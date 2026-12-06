@@ -23,7 +23,7 @@ async function fixture({write,files=[]}={}){
   context=vm.createContext({chatText,
     $:selector=>({'#composer':composer,'#prompt':prompt,'#model':{value:'model'},'#effort':{value:'medium'}})[selector],
     residentVisitForChat:()=>null,
-    demo:false,sendBlocked:false,pendingSends:new Set(),selected:'chat',drafts:{chat:'original'},sendRequests:{},steerPending:false,
+    demo:false,projectChatCommand:()=>null,sendBlocked:false,pendingSends:new Set(),selected:'chat',drafts:{chat:'original'},sendRequests:{},steerPending:false,
     chats:[{id:'chat',status:'idle',messages:[]}],state:{policy:{ok:true}},desktopDrafts,
     requestForSend:(...args)=>requestForSend(...args,()=> 'request-'+(++sequence)),sendWasAccepted,restoreSendDraft,
     attachments:{take:()=>files,restore:(id,value)=>restores.push({id,files:value})},

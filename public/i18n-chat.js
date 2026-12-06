@@ -3,6 +3,19 @@ import {registerMessages, t} from './i18n.js';
 // Japanese message IDs are also the fallback copy. Only product-owned labels
 // and diagnostic reasons belong here. Keep saved chat text and filenames intact.
 const english = {
+  "すべてのプロジェクト": "All projects",
+  "個人の会話": "Personal chat",
+  "まだ発言がありません。": "No messages yet.",
+  "引用元の会話を選択 · 追加先「{title}」": "Choose a source chat · Destination: {title}",
+  "「{title}」の下書きに追加": "Add to the draft in “{title}”",
+  "あなた": "You",
+  "出典 · {title} · {author}": "Source · {title} · {author}",
+  "見つからない会話リンクです。参照できる履歴を「会話を取り込む」から取り込めます。": "This chat link is unavailable here. Use Import chats if you have access to its history.",
+  "同じ出典の履歴が複数あります。開く会話を選んでください。": "Several local chats share this source. Choose the chat to open.",
+  "元の発言が更新または削除されました。会話から発言を選び直してください。": "The source message changed or was removed. Select the passage again.",
+  "追加先が変わりました。引用を開き直してください。": "The destination changed. Reopen the quote picker.",
+  "元の発言に含まれる箇所を選んでください。": "Choose a passage from the original message.",
+  "下書きが長すぎます。引用する範囲を小さくしてください。": "The draft is too long. Select a shorter passage.",
   "端末内AI": "On-device AI",
   "Qwen2.5 0.5B（内蔵）": "Qwen2.5 0.5B (built-in)",
   "端末のモデルを確認しています…": "Checking this device for models…",

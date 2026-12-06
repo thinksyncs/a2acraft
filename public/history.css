@@ -38,3 +38,9 @@
 .toolbar-right [data-history-open]{max-width:none;width:auto;font-size:10px;padding:5px 9px}
 .toolbar-right [data-history-open]::before{content:none}
 @media(max-width:600px){.history-dialog{padding:16px}.history-entry{padding:12px}.history-metadata{font-size:11px}}
+.history-dialog [hidden]{display:none!important}
+.history-dialog :is(#history-project,#history-message,#history-quote-text){width:100%;box-sizing:border-box;max-width:100%;margin-bottom:10px;border:1px solid #64756c;border-radius:6px;background:#152322;color:inherit;font:inherit;padding:8px}
+#history-quote-text{white-space:pre-wrap;resize:vertical;min-height:8em}
+#history-create{margin-bottom:10px}
+#history-quote-status{white-space:pre-wrap}
+.message-markdown .conversation-source-link{display:inline;padding:0;border:none;background:none;color:#b6d9cb;text-decoration:underline;cursor:pointer;font:inherit;overflow-wrap:anywhere}

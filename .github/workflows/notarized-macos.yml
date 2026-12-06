@@ -113,6 +113,8 @@ jobs:
     runs-on: macos-15
     environment: macos-distribution
     timeout-minutes: 330
+    outputs:
+      team_id: ${{ steps.sign.outputs.team_id }}
     steps:
       - *runner_rules
       - name: Fetch the signing helper at the workflow revision
@@ -184,15 +186,24 @@ jobs:
           fi
           /usr/bin/security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_password" "$kc" >/dev/null
           /usr/bin/xcrun notarytool store-credentials A2ACraft --keychain "$kc" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APP_PASSWORD"
-      - name: Sign, notarize, staple and validate the distributable
+      - name: Sign and verify the candidate app
+        id: sign
         env:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
           kc="$RUNNER_TEMP/a2acraft-signing/ci.keychain-db"
           identity=$(/usr/bin/security find-identity -v -p codesigning "$kc" | awk -v team="($APPLE_TEAM_ID)\"" '/Developer ID Application:/ && index($0,team) { print $2 }')
-          /usr/bin/python3 -I -B "$RUNNER_TEMP/package-macos-ci.py" \
+          /usr/bin/python3 -I -B "$RUNNER_TEMP/package-macos-ci.py" --phase sign \
             --app "$RUNNER_TEMP/unsigned/A2ACraft.app" --output-dir "$RUNNER_TEMP/verified" \
-            --identity "$identity" --team-id "$APPLE_TEAM_ID" --keychain "$kc" --notary-profile A2ACraft
+            --identity "$identity" --team-id "$APPLE_TEAM_ID" --keychain "$kc"
+          echo "team_id=$APPLE_TEAM_ID" >> "$GITHUB_OUTPUT"
+      - name: Notarize, staple and validate the candidate ZIP
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          /usr/bin/python3 -I -B "$RUNNER_TEMP/package-macos-ci.py" --phase notarize \
+            --app "$RUNNER_TEMP/unsigned/A2ACraft.app" --output-dir "$RUNNER_TEMP/verified" \
+            --team-id "$APPLE_TEAM_ID" --keychain "$RUNNER_TEMP/a2acraft-signing/ci.keychain-db" --notary-profile A2ACraft
       - name: Remove signing keys from the ephemeral runner
         if: always()
         run: |
@@ -268,6 +279,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+    outputs:
+      asset_id: ${{ steps.release.outputs.asset_id }}
+      sha256: ${{ steps.release.outputs.sha256 }}
     steps:
       - *runner_rules
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -276,6 +290,7 @@ jobs:
           path: ${{ runner.temp }}/release
           digest-mismatch: error
       - name: Add the verified ZIP to the published release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
@@ -292,3 +307,69 @@ jobs:
           existing=$(asset_digest)
           if [ -z "$existing" ]; then gh release upload "$TAG" "$1" --repo "$GITHUB_REPOSITORY"; fi
           test "$(asset_digest)" = "sha256:$sha"
+          asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate | jq -er --arg n "$name" '.[] | select(.name == $n) | .id')
+          echo "asset_id=$asset_id" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+
+  verify-published:
+    needs: [publish, notarize]
+    if: github.repository_id == '1444541368' && github.event_name == 'release' && github.workflow_sha == github.sha
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    name: Published ZIP / ${{ matrix.os }} / ${{ needs.publish.outputs.asset_id }} / ${{ needs.publish.outputs.sha256 }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - *runner_rules
+      - name: Download the public release ZIP and compare its digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ needs.publish.outputs.asset_id }}
+          ASSET_SHA: ${{ needs.publish.outputs.sha256 }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          url=$(gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" --jq '.browser_download_url')
+          version=${RELEASE_TAG#v}; version=${version%-tauri}
+          test "$url" = "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/A2ACraft-$version-Tauri-mac-arm64-notarized.zip"
+          /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 "$url" -o "$RUNNER_TEMP/public.zip"
+          test "$(/usr/bin/shasum -a 256 "$RUNNER_TEMP/public.zip" | cut -d' ' -f1)" = "$ASSET_SHA"
+          /usr/bin/ditto -x -k "$RUNNER_TEMP/public.zip" "$RUNNER_TEMP/public"
+          app="$RUNNER_TEMP/public/A2ACraft.app"
+          test "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$version"
+          test "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = com.thinksyncs.chatui.tauri
+      - name: Inspect the downloaded application signature
+        id: signature
+        run: |
+          /usr/bin/codesign -dvv "$RUNNER_TEMP/public/A2ACraft.app" 2>"$RUNNER_TEMP/signature" || :
+          if grep -Fqx 'Signature=adhoc' "$RUNNER_TEMP/signature"; then echo 'kind=adhoc' >> "$GITHUB_OUTPUT"; fi
+      - name: Ad hoc signature detected on the downloaded app
+        if: steps.signature.outputs.kind == 'adhoc'
+        run: exit 1
+      - name: Verify the Developer ID Application signature of the downloaded app
+        env:
+          TEAM_ID: ${{ needs.notarize.outputs.team_id }}
+        run: |
+          test -n "$TEAM_ID"
+          app="$RUNNER_TEMP/public/A2ACraft.app"
+          /usr/bin/codesign --verify --deep --strict "$app"
+          /usr/bin/codesign -dvv "$app" 2>"$RUNNER_TEMP/signature"
+          grep -q '^Authority=Developer ID Application:' "$RUNNER_TEMP/signature"
+          grep -Fqx "TeamIdentifier=$TEAM_ID" "$RUNNER_TEMP/signature"
+      - name: Validate the stapled ticket and Gatekeeper assessment
+        run: |
+          app="$RUNNER_TEMP/public/A2ACraft.app"
+          /usr/bin/xcrun stapler validate "$app"
+          /usr/sbin/spctl --assess --type execute --verbose=4 "$app" 2>"$RUNNER_TEMP/assessment"
+          grep -Fqx 'source=Notarized Developer ID' "$RUNNER_TEMP/assessment"
+      - name: Fetch the first-launch test at the verified revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
+          tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
+      - name: Exercise first launch from the downloaded ZIP
+        run: scripts/verify-macos-first-launch.sh "$RUNNER_TEMP/public/A2ACraft.app"

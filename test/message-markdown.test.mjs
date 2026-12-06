@@ -97,3 +97,12 @@ test('long imported text with unmatched delimiters is bounded and remains readab
     assert.ok(performance.now()-start<1500,'Unmatched delimiters must not cause quadratic parsing');
   }
 });
+
+test('written and pasted conversation references open locally only after activation',()=>{
+  const root=fixture(),sources=[],external=[];
+  renderMessageMarkdown(root,'[Review](a2acraft://conversation/one?message=m1)\nPrevious: codex://threads/original-1',{onConversationLink:url=>sources.push(url),openLink:url=>external.push(url)});
+  const buttons=all(root,'button');
+  assert.equal(buttons.length,2);assert.deepEqual(sources,[]);
+  for(const button of buttons)button.events.click({stopPropagation(){}});
+  assert.deepEqual(sources,['a2acraft://conversation/one?message=m1','codex://threads/original-1']);assert.deepEqual(external,[]);
+});

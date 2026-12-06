@@ -9,6 +9,10 @@ on:
       - 'package*.json'
       - 'scripts/measure-desktop-ux.py'
       - 'scripts/resident_switch_check.py'
+      - 'scripts/conversation_history_check.py'
+      - 'scripts/village_work_check.py'
+      - 'scripts/project_pr_check.py'
+      - 'scripts/project_cloud_check.py'
       - 'test/fake-codex.mjs'
       - 'media/*.mp4'
       - 'media/poster-*.jpg'
@@ -65,7 +69,7 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
           tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
-      - run: python3 site/build.py _site
+      - run: python3 site/build.py _site --revision "$GITHUB_SHA"
       - name: Check the published conversation sample in Japanese and English
         env:
           UX_OUTPUT_DIR: ${{ runner.temp }}/visual-ux/web
@@ -105,8 +109,38 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - *runner_rules
       - name: Deploy film
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  public-first-reply:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *runner_rules
+      - name: Fetch the first-reply test at the published revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
+          tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
+      - name: Read the first reply from the deployed revision
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          UX_OUTPUT_DIR: ${{ runner.temp }}/published-ux
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sample-check"
+          "$RUNNER_TEMP/sample-check/bin/pip" install --disable-pip-version-check playwright==1.62.0
+          CHROMIUM_PATH="$(command -v google-chrome)" "$RUNNER_TEMP/sample-check/bin/python" site/try/test_published.py "$PAGE_URL" "$GITHUB_SHA"
+      - name: Save published screenshots and measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published-visual-ux
+          path: ${{ runner.temp }}/published-ux
+          retention-days: 14
