@@ -87,7 +87,7 @@ async function bootFixture(getUiState,{actorId='',account=null,messages=[]}={}){
     drafts:{chat:'local buffer'},sendRequests:{},selected:'chat',layout:1,motionPreference:'system',applyMotion(){},
     subscribeEvents(){calls.push('subscribe');},fetch:async()=>{calls.push('history');return {ok:true,json:async()=>({account,conversations:[{id:'chat',messages}],attachmentDrafts:[]})};},
     state:{},chats:[],contextBoard:[],attachments:{hydrate(){}},recoverSendDrafts,persist(){calls.push('persist');},
-    historyLoaded:false,historyLoadError:'',projectSample:false,subagentSample:false,
+    historyLoaded:false,historyLoadError:'',projectSample:false,subagentSample:false,birthSample:false,
     $:()=>prompt,updateState(){},renderChats(){calls.push('render');}
   });
   installDraftScope(context,source);

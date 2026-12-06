@@ -20,11 +20,14 @@ import tempfile
 from playwright.sync_api import expect, sync_playwright
 
 from conversation_history_check import check_conversation_history, history_fixture
+from inclusive_dialogue_check import check_dialogue_settings, dialogue_fixture
+from inclusive_text_check import check_large_text, large_text_fixture
 from project_pr_check import check_project_pr, project_pr_fixture
 from project_cloud_check import check_project_cloud, project_cloud_fixture
 from resident_switch_check import check_resident_switch, switch_fixture
 from resident_birth_check import birth_fixture, check_resident_birth
 from village_work_check import check_handoff_refresh, check_village_work, handoff_refresh_fixture, work_fixture
+from workspace_language_check import check_workspace_language
 
 
 # Rendering the full sample map can take several seconds on software-rendered CI.
@@ -215,6 +218,13 @@ if __name__ == "__main__":
                               birth_fixture, check_resident_birth, width=390, height=844, locale="ja-JP")
                 check_fixture(browser, args.root.resolve(), args.output / "resident-switch-en-narrow",
                               switch_fixture, check_resident_switch, width=390, height=844, locale="en-US")
+                check_fixture(browser, args.root.resolve(), args.output / "large-text",
+                              large_text_fixture, check_large_text, width=390, height=844, locale="ja-JP")
+                check_fixture(browser, args.root.resolve(), args.output / "dialogue-settings",
+                              dialogue_fixture, check_dialogue_settings, width=640, height=480, locale="en-US")
+                for width, locale in [(390, "ja-JP"), (1280, "en-US"), (320, "fr-CA")]:
+                    check_fixture(browser, args.root.resolve(), args.output / f"workspace-language-{locale}",
+                                  None, check_workspace_language, width=width, height=844, locale=locale)
     output = json.dumps(results, ensure_ascii=False, indent=2) + "\n"
     (args.output / "metrics.json").write_text(output, encoding="utf-8")
     print(output)

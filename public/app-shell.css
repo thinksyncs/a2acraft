@@ -47,6 +47,7 @@ body[data-town-tools="open"] #town-navigation button svg{width:18px;height:18px}
  body[data-view]:not([data-town-tools="open"]) #town-navigation-title{font-size:17px}
  body[data-view]:not([data-town-tools="open"]) #town-connection-status{font-size:12px;letter-spacing:.02em}
  body[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions{left:0;right:0;top:auto;bottom:0;width:auto;height:var(--app-bottom);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:0 4px env(safe-area-inset-bottom,0px);border-right:0;border-top:1px solid #ffffff13;background:#121a20f5;backdrop-filter:blur(18px)}
+ body[data-view]:not([data-town-tools="open"]) #town-navigation #town-tools-toggle{grid-column:auto}
  body[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions button{height:71px;gap:4px;padding:8px 2px;border-radius:0;font-size:14px}
  body[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions button[aria-current="page"],
  body[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions button[aria-expanded="true"]{background:transparent}
@@ -54,6 +55,9 @@ body[data-town-tools="open"] #town-navigation button svg{width:18px;height:18px}
  body[data-view]:not([data-town-tools="open"]) #toast{bottom:calc(var(--app-bottom) + 12px)}
  body[data-view]:not([data-town-tools="open"]) .workspace-menu-heading{border-radius:20px 20px 0 0}
  body.desktop-app[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions{top:auto}
+}
+@media(max-width:360px){
+ html[lang="en"] body[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions{grid-template-columns:max-content minmax(44px,1fr) max-content minmax(44px,1fr) minmax(44px,1fr)}
 }
 @media(prefers-reduced-motion:reduce){#town-navigation button{transition:none}}
 #town-chat-draft:not([hidden]){display:grid;max-width:100%;min-width:0;line-height:1.2}

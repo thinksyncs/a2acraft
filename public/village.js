@@ -113,6 +113,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  const places=make('div',undefined,'village-places');setWorldLabel(places,'道の先にある施設','aria-label');
  for(const place of VILLAGE_PLACES){const entry=button('village-enter-'+place.id,worldText("{name}に入る →", {name:place.shortName}),()=>{cancelTravel();onNavigate?.(place.id);},'village-place');entry.dataset.villagePlace=place.id;entry.hidden=true;entry.setAttribute('aria-label',worldText("{name}に入る",{name:place.name}));places.append(entry);}
  const visitMarker=make('span',undefined,'village-visit-marker');visitMarker.id='village-visit-marker';visitMarker.hidden=true;
+ const visitBar=document.querySelector('#birth-visit');
  visitMarker.setAttribute('aria-hidden','true');
  frame.append(canvas,sites,questSites);if(workBoard)frame.append(workBoard.markerLayer);frame.append(places,empty,speech,visitMarker);
  const mapControls=make('div',undefined,'village-map-controls'),cameraControls=make('div',undefined,'village-camera-controls');
@@ -399,7 +400,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   result.stats.population=result.residents.length;result.stats.projects=result.projects.length;
   return {value:result,changed};
  }
- function updateProjection(recheckActivities=false,ensureResidentId=null){
+ function updateProjection(recheckActivities=false,ensureResidentId=null,localizing=false){
   if(disposed)return;
   const chats=getChats()||[],cached=cachedProjection(chats);lastProjection=performance.now();
   const state=getState()||{},references=[state.party,state.todos,state.boardDispatch];let activityChanged=false;
@@ -413,15 +414,25 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   }
   if(activityChanged)for(const id of parkedPoses.keys())if(id!==homeSquadId&&!villageControlTarget(activities,id))parkedPoses.delete(id);
   const needsHome=ensureResidentId&&!semanticLayout?.homes.has(ensureResidentId)&&cached.value.residents.some(r=>r.conversationId===ensureResidentId);
-  if(!needsHome&&!cached.changed&&!activityChanged&&!released&&signature&&!(savedControl&&isVillageReady())){syncAnimation();return;}signature='ready';projection=cached.value;
+  if(!needsHome&&!cached.changed&&!activityChanged&&!released&&signature&&!(savedControl&&isVillageReady())){syncAnimation();return;}
+  const samePlaces=localizing&&['residents','projects'].every(kind=>{
+   const before=projection[kind],after=cached.value[kind];
+   return before.length===after.length&&before.every((item,index)=>item.conversationId===after[index].conversationId);
+  });
+  signature='ready';projection=cached.value;
   // A streaming delta never moves somebody's home underneath the player.
   // Recompute after settled content changes and preserve the current camera.
   if(needsHome||!semanticLayout||!chats.some(chat=>['starting','running','stopping'].includes(chat.status))){
    const affinity=buildConversationAffinity(chats),key=affinity.signature+'|'+projection.projects.map(p=>p.conversationId).sort().join('|');
    if(needsHome||!semanticLayout||key!==semanticSignature){
-    const base=village3DScene({population:projection.residents.length});
-    semanticLayout=buildVillageSemanticLayout({residents:projection.residents,projects:projection.projects,affinity,island:villageIsland(),
-     terrain:base,obstacles:sceneBuildingObstacles(base),biomes:villageBiomes()});semanticSignature=key;
+    // Translating example conversations changes their word similarity, but the
+    // residents are still at the same homes. Future edits use the new signature.
+    if(!samePlaces||!semanticLayout||needsHome){
+     const base=village3DScene({population:projection.residents.length});
+     semanticLayout=buildVillageSemanticLayout({residents:projection.residents,projects:projection.projects,affinity,island:villageIsland(),
+      terrain:base,obstacles:sceneBuildingObstacles(base),biomes:villageBiomes()});
+    }
+    semanticSignature=key;
    }
   }
   roadSigns=conversationRoadSigns(semanticLayout.roads,id=>chatCache.get(id)?.transit);
@@ -566,10 +577,15 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   const target=show&&latestScene.people.find(person=>person.conversationId===visit.id);
   visitMarker.hidden=!target;
   if(!target)return;
-  visitMarker.textContent=target.name||chatCache.get(visit.id)?.chat?.characterName;
-  visitMarker.dataset.placement=dimensions.height<320?'below':'above';
+  const name=target.name||chatCache.get(visit.id)?.chat?.characterName;
+  if(visitMarker.textContent!==name)visitMarker.textContent=name;
+  const targetY=transform.y+target.y*transform.scale;
+  // Large type and wrapped names can reach the return bar even on a tall map.
+  const barBottom=(visitBar?.offsetTop||0)+(visitBar?.offsetHeight||0);
+  const spaceAbove=targetY-32-barBottom; // 32px gap above the resident sprite.
+  visitMarker.dataset.placement=dimensions.height<320||visitMarker.offsetHeight>spaceAbove?'below':'above';
   visitMarker.style.left=(transform.x+target.x*transform.scale)+'px';
-  visitMarker.style.top=(transform.y+target.y*transform.scale)+'px';
+  visitMarker.style.top=targetY+'px';
   visitMarker.dataset.worldX=String(target.x);visitMarker.dataset.worldY=String(target.y);
  }
  function inspectionSquads(){return [...(activities.protagonist&&!activities.protagonist.activityId?[activities.protagonist]:[]),...activities.allSquads];}
@@ -1234,7 +1250,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
    entry.setAttribute('aria-label',worldText('{name}に入る',{name:place.name}));
    guide.setAttribute('aria-label',worldText('{name}へ向かう',{name:place.name}));
   }
-  if(visible){updateProjection(true);syncAnimation();}
+  if(visible||semanticLayout){updateProjection(true,null,demo);syncAnimation();}
  });
  function dispose(){workBoard?.hide();rail.dispose();meetings?.setActive(false);unsubscribeLanguage();saveView();disposed=true;visible=false;inputFrame.cancel();endEncounter({redraw:false});clearTimeout(projectionTimer);if(frameId)cancelAnimationFrame(frameId);world3D?.destroy();observer.disconnect();insetObserver.disconnect();modalObserver.disconnect();media.removeEventListener('change',motionChanged);removeEventListener('chat-ui-motion',motionChanged);document.removeEventListener('visibilitychange',motionChanged);detail.remove();partyChooser.remove();}
  addEventListener('pagehide',dispose,{once:true});

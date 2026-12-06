@@ -259,7 +259,14 @@
           </details>
         </div>
         <section id="workspace-menu" hidden aria-labelledby="workspace-menu-title">
-          <div class="workspace-menu-heading"><div><p data-i18n="shell.menu.tools">旅の道具と記録</p><h2 id="workspace-menu-title"><!--i18n:shell.menu.prompt-->何をしましょう？</h2></div><button id="workspace-menu-close" type="button" class="outline"><!--i18n:shell.close-->閉じる</button></div>
+          <div class="workspace-menu-heading">
+            <div><p data-i18n="shell.menu.tools">旅の道具と記録</p><h2 id="workspace-menu-title"><!--i18n:shell.menu.prompt-->何をしましょう？</h2></div>
+            <button id="workspace-menu-language" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+              <span lang="en">English</span><span lang="ja">日本語</span>
+            </button>
+            <button id="workspace-menu-close" type="button" class="outline"><!--i18n:shell.close-->閉じる</button>
+          </div>
           <nav class="workspace-menu-grid" aria-label="すべての機能" data-i18n-aria-label="shell.nav.all">
             <button id="workspace-menu-settings" type="button" data-view="settings" aria-label="接続設定" data-i18n-aria-label="shell.nav.settings"><strong data-i18n="shell.nav.settings">接続設定</strong><span data-i18n="shell.menu.accounts">アカウント・プラグイン</span></button>
             <button type="button" data-view="town"><strong data-i18n="shell.menu.return">街へ戻る</strong><span data-i18n="shell.menu.map">地図と仲間を見る</span></button>
@@ -388,15 +395,26 @@
 </dialog>
 <dialog id="resident-twin-dialog" class="history-dialog" aria-labelledby="resident-twin-title">
   <div class="history-heading"><h2 id="resident-twin-title" data-i18n="shell.twin.title">住民の対話</h2><button id="resident-twin-close" type="button" class="outline" data-i18n="shell.close">閉じる</button></div>
-  <p data-i18n="shell.twin.intro" class="history-help">参加させた会話に共通の話題があると、住民がこの端末で対話します。対話は新しいチャットとして保存されます。</p>
+  <p id="resident-twin-sample-note" data-i18n="shell.twin.sample" class="history-help" hidden>サンプルの村です。住民の対話から生まれたチャットの例を見られます。</p>
+  <div id="resident-twin-controls">
+    <p data-i18n="shell.twin.intro" class="history-help">2人の住民の会話に共通の話題があると、この端末で新しいチャットが生まれます。Codexの利用枠は使いません。</p>
+    <p id="resident-twin-status" role="status"></p>
+    <div class="twin-actions">
+      <button id="resident-twin-pause" data-i18n="shell.twin.pause" type="button" hidden>自動対話を停止</button>
+      <button id="resident-twin-resume" data-i18n="shell.twin.resume" type="button" hidden>自動対話を再開</button>
+    </div>
+    <p data-i18n="shell.twin.encounters" class="history-help">出会いからオンラインで仕事を始める機能は別設定です。村の「この辺りの会話」→「住民の出会い」で切り替えます。</p>
+  </div>
   <section aria-labelledby="resident-twin-recent">
     <h3 id="resident-twin-recent" data-i18n="shell.twin.results">生まれたチャット</h3>
+    <button id="resident-twin-example" data-i18n="shell.twin.example" type="button" hidden>対話の例を開く</button>
     <div id="resident-twin-results"></div>
     <button id="resident-twin-more-results" data-i18n="shell.twin.more" type="button" hidden>さらに表示</button>
   </section>
-  <section aria-labelledby="resident-twin-members">
+  <section id="resident-twin-settings" aria-labelledby="resident-twin-members">
     <div class="twin-source-heading"><h3 id="resident-twin-members" data-i18n="shell.twin.sources">参加させる会話</h3><button type="button" id="resident-twin-import" data-i18n="shell.history.import">会話を取り込む</button></div>
     <label class="twin-participation"><input type="checkbox" id="resident-twin-automatic"><span data-i18n="shell.twin.automatic">村で作った通常の会話を自動で参加させる</span></label>
+    <p class="history-help" data-i18n="shell.twin.imported">取り込んだ履歴は、自分で選んだものだけが参加します。</p>
     <label data-i18n="shell.twin.search" for="resident-twin-query">タイトル・住民名で検索</label>
     <input id="resident-twin-query" type="search" autocomplete="off" aria-controls="resident-twin-sources">
     <div id="resident-twin-sources"></div>
@@ -404,10 +422,8 @@
     <p id="resident-twin-selection"></p>
     <div class="twin-actions">
       <button id="resident-twin-save" class="primary" type="button"></button>
-      <button id="resident-twin-pause" data-i18n="shell.twin.pause" type="button" hidden>自動対話を停止</button>
       <button id="resident-twin-run" data-i18n="shell.twin.run" type="button" hidden>今すぐ対話する</button>
     </div>
-    <p id="resident-twin-status" role="status"></p>
   </section>
 </dialog>
 <div id="toast" role="alert" hidden></div>

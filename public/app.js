@@ -1,5 +1,5 @@
 import {chatError, chatText, messageAuthorLabel, messageCount, refreshSampleCopy} from './i18n-chat.js';
-import {getLocale, onLocaleChange, t} from './i18n.js';
+import {getLocale, onLocaleChange, setLocale, t} from './i18n.js';
 import {setWorldLabel,worldText} from './i18n-world.js';
 import {characterIcon,characterPortrait} from './character-appearance.js';
 import {initContextSharing} from './context-sharing.js';
@@ -314,6 +314,22 @@ async function acceptVillageIdea(invite){
 function receiveEncounters(value){state.encounters=value;village.render();}
 let birthOrigin=null, birthCamera=null;
 const birthBar=$('#birth-visit'), birthReturn=$('#birth-visit-return');
+// Localize built-in examples before the village refreshes its labels and camera.
+onLocaleChange(() => {
+  if(villageChatSeed?.length){
+    const translated=villageDemoChats();refreshSampleCopy(chats,villageChatSeed,translated);villageChatSeed=translated;
+  }
+  if(birthChatSeed){
+    const {chat}=restoreVillageBirthSample(chats,localStorage);
+    refreshSampleCopy(chats,[birthChatSeed],[chat]);birthChatSeed=chat;
+    const report=state.inbox?.items.find(row=>row.source?.conversationId===chat.id);
+    if(report)report.title=chat.title;
+  }
+  if(projectSeed){
+    const translated=projectDemo();refreshSampleCopy(chats,projectSeed.chats,translated.chats);refreshSampleCopy(state.projects,projectSeed.projects,translated.projects);projectSeed=translated;
+  }
+  if(subagentSample)chats=withAgentDelegationSample(chats,{enabled:true});
+});
 const village=initVillage({api,demo,onResidentVisitChange:updateBirthCamera,isVillageReady:()=>historyLoaded,getWorkOffline:()=>serverUnavailable,onOpenWorkChat:openWorkConversation,onOpenWorkProject:(id,jobId)=>projects.openWork(id,jobId),encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
@@ -331,7 +347,14 @@ const village=initVillage({api,demo,onResidentVisitChange:updateBirthCamera,isVi
   }});
 $('#history-village').append(birthBar);
 birthReturn.addEventListener('click',()=>village.returnFromResidentVisit());
-const residentTwin=initResidentTwin({api,demo,onVisitBirth:id=>visitReportedBirth(id),getState:()=>state,getChats:()=>chats,onOpenChat:openResidentChat,onOpenHistory:()=>history.open({fromVillage:true}),
+const residentTwin=initResidentTwin({api,demo,onOpenExample:()=>{
+  const target = new URL(location.href);
+  target.searchParams.set('demo','1');
+  target.searchParams.set('village','sample');
+  target.searchParams.set('birth','sample');
+  target.hash='resident-twin-example';
+  location.assign(target);
+},onVisitBirth:id=>visitReportedBirth(id),getState:()=>state,getChats:()=>chats,onOpenChat:openResidentChat,onOpenHistory:()=>history.open({fromVillage:true}),
   onState:next=>{if(next && next.revision >= (state.residentTwin?.revision ?? 0))state.residentTwin=next;}
 });
 const adventure=initAdventure({api,demo,getState:()=>state,getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onState:applyAdventureState,onProgress:()=>openFacilityView('progress'),onTown:()=>{townSection('town');village.focus();},notify:toast});
@@ -1610,6 +1633,14 @@ $('#town-tools-toggle').onclick = event => openWorkspaceMenu(event.currentTarget
 $('#chat-navigation').onclick = event => openWorkspaceMenu(event.currentTarget);
 $('#chat-connect').onclick=()=>switchView('settings');
 $('#workspace-menu-close').onclick=()=>closeWorkspaceMenu();
+$('#workspace-menu-language').onclick=async()=>{
+  try {
+    await setLocale(getLocale()==='ja'?'en':'ja');
+    closeWorkspaceMenu();
+  } catch {
+    toast(t('shell.languageSaveFailed','言語の設定を保存できませんでした。もう一度選んでください。'));
+  }
+};
 $('#workspace-menu-resident-twin').onclick=()=>{closeWorkspaceMenu();residentTwin.open();};
 $('#workspace-menu-party-map').onclick=()=>{closeWorkspaceMenu();openPartyMap();};
 $('#workspace-menu-village-preview').onclick=()=>{closeWorkspaceMenu(false);return openVillageSample(view==='chat'?'chat':'village');};
@@ -1949,7 +1980,8 @@ async function boot() {
   if (!chats.some(chat => chat.id === selected)) selected = chats[0]?.id;
   $('#prompt').value = drafts[selected] || ''; updateState(); renderChats();
   if(demo&&new URLSearchParams(location.search).get('village')==='sample')switchView('town',()=>{townSection('town');village.focus();});
-  if(projectSample&&state.projects?.items?.length){currentTownSection='projects';showProjectMap();}
+  if(birthSample && location.hash==='#resident-twin-example')openResidentChat(birthChatSeed.id);
+  else if(projectSample&&state.projects?.items?.length){currentTownSection='projects';showProjectMap();}
 }
 function subscribeEvents() {
   if (eventStream && eventStream.readyState !== EventSource.CLOSED) return;
@@ -1990,19 +2022,6 @@ function subscribeEvents() {
   };
 }
 onLocaleChange(() => {
-  if(villageChatSeed?.length){
-    const translated=villageDemoChats();refreshSampleCopy(chats,villageChatSeed,translated);villageChatSeed=translated;
-  }
-  if(birthChatSeed){
-    const {chat}=restoreVillageBirthSample(chats,localStorage);
-    refreshSampleCopy(chats,[birthChatSeed],[chat]);birthChatSeed=chat;
-    const report=state.inbox?.items.find(row=>row.source?.conversationId===chat.id);
-    if(report)report.title=chat.title;
-  }
-  if(projectSeed){
-    const translated=projectDemo();refreshSampleCopy(chats,projectSeed.chats,translated.chats);refreshSampleCopy(state.projects,projectSeed.projects,translated.projects);projectSeed=translated;
-  }
-  if(subagentSample)chats=withAgentDelegationSample(chats,{enabled:true});
   updateAppNavigation();
   updateAdventureReturn();
   renderBirthCamera();

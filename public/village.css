@@ -374,11 +374,16 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 
 .history-village #village-resident-twin{width:auto;padding-inline:12px;color:#f4dda7;font-weight:700}
 .resident-work-status{display:block;color:#e6cb8e;font-size:.85rem}
-#resident-twin-dialog{width:min(710px,calc(100vw - 24px));border-color:#a99460;background:#142b30;color:#edf2e8;font:16px/1.55 var(--font-ui);scrollbar-color:#718b78 transparent}
+#resident-twin-dialog{width:min(710px,calc(100vw - 24px));border-color:#a99460;background:#142b30;color:#edf2e8;font:1rem/1.55 var(--font-ui);scrollbar-color:#718b78 transparent}
 #resident-twin-dialog [hidden]{display:none!important}
 #resident-twin-dialog h2,#resident-twin-dialog h3,#resident-twin-dialog h4{color:#fff0cb}
+#resident-twin-title{font-size:1.25rem}
+#resident-twin-dialog .history-help{font-size:.875rem}
+#resident-twin-dialog label[for="resident-twin-query"]{font-size:.875rem}
+#resident-twin-dialog .history-heading,#resident-twin-dialog .twin-source-heading{flex-wrap:wrap}
 #resident-twin-dialog h3{margin:0 0 10px;font-size:1.12rem}
 #resident-twin-dialog section{border-top:1px solid #526e6b;padding-block:16px}
+#resident-twin-dialog button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #resident-twin-dialog button,.panel-notice button{min-height:44px;padding:6px 11px;color:#edf2e8;border:1px solid #698679;border-radius:7px;background:#1d3838;font:inherit;cursor:pointer}
 #resident-twin-dialog button.primary{background:#e6cb8e;color:#152824;font-weight:700}
 #resident-twin-dialog button:disabled{opacity:.57;cursor:default}
@@ -522,8 +527,8 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 
 .village-visit-marker{
  position:absolute;z-index:4;pointer-events:none;transform:translate(-50%,calc(-100% - 32px));
- max-width:min(220px,80%);padding:3px 10px;overflow-wrap:anywhere;border:1px solid #f6d68b;
- border-radius:6px;background:#182e28;color:#fff7de;font:600 14px/1.4 var(--font-ui,system-ui,sans-serif);
+ width:max-content;max-width:min(22rem,90%);padding:3px 10px;overflow-wrap:anywhere;border:1px solid #f6d68b;
+ border-radius:6px;background:#182e28;color:#fff7de;font:600 .875rem/1.4 var(--font-ui,system-ui,sans-serif);
  text-align:center;box-shadow:0 2px 5px #10241a66;
 }
 .village-visit-marker::after{
