@@ -33,7 +33,7 @@ export function groupForConversation(groups,chats,conversationId){
   return chatGroupsFor(groups,chats).find(group=>group.conversationIds.includes(conversationId))||null;
 }
 
-export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,onGroup,onAdd}){
+export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,onGroup,onAdd,getCaptions,getDestination}){
   const root=document.querySelector('#workspace-tabs');
   const home=root.parentElement,homeNext=root.nextElementSibling;
   const chatToolbar=document.querySelector('#chat-view .workspace-toolbar');
@@ -98,6 +98,7 @@ export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,
       button.remove();buttons.delete(id);
       if(focused)map.focus({preventScroll:true});
     }
+    const captions=getCaptions();
     groups.forEach((group,index)=>{
       let button=buttons.get(group.id);
       if(!button){
@@ -105,7 +106,9 @@ export function initWorkspaceTabs({getGroups,getChats,getSelected,getView,onMap,
         button.setAttribute('role','tab');button.setAttribute('aria-controls','chat-view');button.dataset.chatGroup=group.id;
         buttons.set(group.id,button);
       }
-      button.textContent=group.title;button.title=chatText('{title} · {count}チャット', {title:group.title,count:group.conversationIds.length});
+      const label=captions.get(getDestination(group))||group.title;
+      if(button.textContent!==label)button.textContent=label;
+      button.title=[group.title,...group.conversationIds.map(id=>captions.get(id))].join(' · ');
       button.setAttribute('aria-selected',String(active?.id===group.id));button.tabIndex=active?.id===group.id?0:-1;
       button.onclick=()=>onGroup(group);
       // Leave nodes in place during ordinary state updates, including while a

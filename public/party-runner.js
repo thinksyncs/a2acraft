@@ -107,15 +107,17 @@ export class PartyRunner{
     for(const step of quest.steps){
       if(step.status==='completed')continue;
       if(this.stopMode)break;
-      step.status='running';step.needsRetry=false;step.error=null;step.turnId=null;step.startedAt=Date.now();delete step.failedAt;step.attempts++;
+      step.status='running';step.needsRetry=false;step.error=null;step.turnId=null;step.startedAt=Date.now();delete step.failedAt;delete step.sourceMessageId;step.attempts++;
       await this.persist();
       if(this.stopMode){step.status='pending';break;}
       try{
         const result=await this.execute({quest,step,prompt:partyPrompt(quest,step),onAccepted:async turnId=>{step.turnId=turnId;step.needsRetry=true;await this.persist();}});
         if(typeof result?.output!=='string'||!result.output.trim())throw Object.assign(Error('成果の本文を確認できませんでした。この役割を確認してから再実行してください。'),{needsRetry:true});
+        if(result.sourceMessageId)step.sourceMessageId=result.sourceMessageId;
         step.output=result.output.slice(0,maxOutput);step.truncated=result.output.length>maxOutput;step.status='completed';step.needsRetry=false;step.error=null;step.completedAt=Date.now();
         await this.persist();
       }catch(error){
+        if(error.sourceMessageId)step.sourceMessageId=error.sourceMessageId;
         step.needsRetry=Boolean(error.needsRetry||step.turnId);step.status=step.needsRetry?(this.stopMode?'interrupted':'failed'):'blocked';step.error=error.message;step.failedAt=Date.now();
         quest.error=error.message;quest.status=this.stopMode==='cancel'?'cancelled':'paused';await this.persist();return;
       }

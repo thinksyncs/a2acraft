@@ -175,6 +175,7 @@
       <section id="town-view" class="detail-page" aria-labelledby="town-title" hidden>
         <div class="town-heading"><div><div class="eyebrow">ADVENTURER’S TOWN</div><h2 id="town-title" tabindex="-1"><!--i18n:shell.town.name-->旅人の街</h2><p data-i18n="shell.town.intro">依頼を達成して、新しい仲間の技と土地を見つけよう。</p></div><span id="town-party-caption"></span></div>
         <section id="adventure-world" aria-label="成長と冒険の世界地図" data-i18n-aria-label="shell.map.world"></section>
+        <button id="village-resume-drafts" type="button" class="outline" hidden></button>
         <section id="village-work-board" class="village-work-board" hidden></section>
         <section id="history-village" aria-label="会話が育てる村" data-i18n-aria-label="shell.map.village"></section>
         <section id="project-village" aria-label="開発の全体マップ" data-i18n-aria-label="shell.map.development" hidden></section>
@@ -282,6 +283,9 @@
         <div id="chat-resident-identity" hidden>
           <div id="chat-controller"><span class="identity-label"></span><strong class="identity-name"></strong></div>
           <div id="chat-addressee"><span class="identity-label"></span><strong class="identity-name"></strong></div>
+          <span id="chat-reply-source"></span>
+          <button id="chat-choose-resident" type="button" class="text-btn"></button>
+          <small id="chat-demo-scope" hidden></small>
         </div>
         <form id="composer" class="composer">
           <div id="local-chat-controls" hidden>
@@ -310,6 +314,7 @@
                 <label for="conversation-mode" data-i18n="shell.chat.scope">実行範囲</label><select id="conversation-mode" aria-label="実行範囲" data-i18n-aria-label="shell.chat.scope" aria-describedby="conversation-mode-note conversation-mode-error"><option value="chat" data-i18n="shell.chat.readOnly">相談（読み取りのみ）</option><option value="work" data-i18n="shell.chat.workspaceOnly">作業（専用フォルダ内）</option></select>
                 <p id="conversation-mode-note"><!--i18n:shell.chat.scopeHint-->相談ではファイルを変更しません。</p>
                 <p id="conversation-mode-error" role="alert" hidden></p><button id="conversation-mode-retry" type="button" class="outline" hidden><!--i18n:shell.chat.retryScope-->実行範囲の保存を再試行</button>
+                <button id="discard-village-draft" type="button" class="text-btn" hidden></button>
                 <p id="send-hint"><!--i18n:shell.chat.keyboard-->Enter 送信 · Shift+Enter 改行</p>
               </div>
             </details>
@@ -351,7 +356,7 @@
       </section>
       <section id="equipment-view" class="detail-page" hidden aria-labelledby="equipment-title">
         <div class="equipment-heading"><div><h2 id="equipment-title" lang="en">Armory</h2></div><button type="button" class="outline" id="equipment-back"><!--i18n:shell.party.backToChat-->チャットへ戻る →</button></div>
-        <div class="equipment-party"><div class="equipment-character" role="img" aria-label="装備を手に持つ冒険者" data-i18n-aria-label="shell.equipment.hero"><svg class="equipment-hero" viewBox="0 0 64 80" aria-hidden="true"><use href="/assets/equipment.svg#hero"/></svg><div id="equipment-hand" aria-hidden="true"></div><div id="equipment-magic" aria-hidden="true"></div></div><div class="equipment-profile"><label for="equipment-chat" data-i18n="shell.equipment.character">この会話のキャラ</label><select id="equipment-chat" aria-label="装備する会話" data-i18n-aria-label="shell.equipment.chat"></select><div id="equipment-slots" class="equipment-slots"></div></div></div>
+        <div class="equipment-party"><div class="equipment-character" role="img" aria-label="装備を手に持つ冒険者" data-i18n-aria-label="shell.equipment.hero"><svg class="equipment-hero" viewBox="0 0 64 80" aria-hidden="true"><use href="/assets/equipment.svg#hero"/></svg><div id="equipment-hand" aria-hidden="true"></div><div id="equipment-magic" aria-hidden="true"></div></div><div class="equipment-profile"><label for="equipment-chat" data-i18n="shell.equipment.character">装備する村人と会話</label><select id="equipment-chat" aria-label="装備する村人と会話" data-i18n-aria-label="shell.equipment.chat"></select><div id="equipment-slots" class="equipment-slots"></div></div></div>
         <div class="equipment-shop-bar"><nav aria-label="お店を選ぶ" data-i18n-aria-label="shell.equipment.shop"><button type="button" class="outline" data-shop="weapon" aria-pressed="true"><svg class="equipment-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="/assets/equipment.svg#sword"/></svg><!--i18n:shell.town.weapons-->武器屋</button><button type="button" class="outline" data-shop="tool" aria-pressed="false"><svg class="equipment-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="/assets/equipment.svg#toolkit"/></svg><!--i18n:shell.equipment.itemShop-->道具屋</button><button type="button" class="outline" data-shop="spell" aria-pressed="false"><svg class="equipment-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="/assets/equipment.svg#staff"/></svg><!--i18n:shell.town.spells-->呪文屋</button></nav><button type="button" class="text-btn" id="equipment-refresh"><!--i18n:shell.equipment.refresh-->品ぞろえを更新 ↻</button></div>
         <p id="equipment-loading" role="status" hidden><!--i18n:shell.equipment.loading-->品ぞろえを確認しています…</p><div id="equipment-error" role="alert" hidden></div><p id="equipment-warnings" class="muted" hidden></p>
         <div class="equipment-shop"><div id="equipment-stock" aria-label="スキルの品ぞろえと消費目安" data-i18n-aria-label="shell.equipment.stock"></div><div id="equipment-detail"><span id="equipment-kind" class="eyebrow">SKILL</span><div id="equipment-preview" aria-hidden="true"></div><h3 id="equipment-name"><!--i18n:shell.equipment.select-->装備を選ぶ</h3><p id="equipment-source"></p><div id="equipment-estimate-box" class="equipment-estimate-box" hidden><span id="equipment-token-caption"><!--i18n:shell.equipment.cost-->消費目安 / 1回</span><strong id="equipment-token-estimate"></strong><p id="equipment-token-scope"></p></div><p id="equipment-description"></p><p id="equipment-use-hint"></p><div class="equipment-actions"><button type="button" id="equipment-equip" class="primary" disabled><!--i18n:shell.equipment.equip-->装備する</button><button type="button" id="equipment-arm" class="outline" hidden><!--i18n:shell.equipment.nock-->矢をつがえる</button><button type="button" id="equipment-use" class="outline" hidden><!--i18n:shell.equipment.use-->チャットで使う →</button></div><p id="equipment-token-note"></p><p id="equipment-status" role="status" aria-live="polite"></p></div></div>
@@ -371,6 +376,10 @@
 <div id="context-transfer-status" role="status" aria-live="polite" hidden></div>
 <dialog id="context-share-dialog"><form method="dialog"><h2 data-i18n="shell.share.title">コンテキストを共有</h2><p id="context-share-source"></p><label for="context-share-target" data-i18n="shell.share.recipient">共有先の会話</label><select id="context-share-target"></select><p data-i18n="shell.share.hint">会話の表示内容を、共有先の次の指示に添付します。</p><div class="setting-buttons"><button value="cancel" class="outline" data-i18n="shell.cancel">キャンセル</button><button id="context-share-confirm" type="button" class="primary"><!--i18n:shell.share.send-->共有する →</button></div></form></dialog>
 
+<dialog id="village-drafts-dialog" class="history-dialog" aria-labelledby="village-drafts-heading">
+  <div class="history-heading"><h2 id="village-drafts-heading"></h2><button type="button" id="village-drafts-close" class="outline"></button></div>
+  <div id="village-drafts-list"></div>
+</dialog>
 <dialog id="resident-twin-dialog" class="history-dialog" aria-labelledby="resident-twin-title">
   <div class="history-heading"><h2 id="resident-twin-title" data-i18n="shell.twin.title">住民の対話</h2><button id="resident-twin-close" type="button" class="outline" data-i18n="shell.close">閉じる</button></div>
   <p data-i18n="shell.twin.intro" class="history-help">参加させた会話に共通の話題があると、住民がこの端末で対話します。対話は新しいチャットとして保存されます。</p>

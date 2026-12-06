@@ -11,6 +11,7 @@ import {deliverSend} from './send-delivery.mjs';
 import {buildResidentContext} from './public/resident-companions.js';
 import {projectVillageActivities} from './public/village-activity.js';
 import {villageControlTarget} from './public/village-party-control.js';
+import {villageChatIdentity} from './public/village-model.js';
 import {teamChatRecipient} from './public/village-team-chat.js';
 import {assertVillageInvitation} from './public/village-initiative.js';
 import {ensureAgentWorkspace,standingAgentInstructions} from './codex-workspace-policy.mjs';
@@ -451,7 +452,7 @@ async function steer(c,text,expectedTurnId,attachmentIds=[],delivery=null,reside
   const index=c.messages.length;
   await rpc('turn/steer',{threadId:c.threadId,expectedTurnId,input:[...(residentContext?.input||[]),...skillInput(skills),...attachments.input(rows),...contextInput(contexts,text)]});
   consumeShot(c,skills);
-  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),steer:true,...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});await changed(c);
+  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),steer:true,...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(residentContext?.sentAs?{sentAs:residentContext.sentAs}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});await changed(c);
   await commitAttachments(rows);await attachContexts(contexts);
  }finally{contextBoard.release(contexts);attachments.release(rows);}
 }
@@ -500,9 +501,15 @@ async function ensureThread(c,model,scope){
  }
  resumed.set(c.threadId,scope.key);
 }
-function residentTurnContext(visit,conversation){
- return buildResidentContext({visit,conversation,conversations,party:parties.state.party,
-  getVillageState:currentVillageState});
+function senderAttribution(senderId){
+ if(senderId===undefined)return {};
+ const actor=villageChatIdentity(conversations.find(chat=>chat.id===senderId));
+ if(!actor)throw Error('操作中の村人を確認してください。');
+ return {sentAs:{conversationId:actor.conversationId,name:actor.name}};
+}
+function residentTurnContext(visit,conversation,senderId){
+ return {...senderAttribution(senderId),...buildResidentContext({visit,conversation,conversations,party:parties.state.party,
+  getVillageState:currentVillageState})};
 }
 function currentVillageState(){
  return {party:parties.public(),todos:todos.public(),boardDispatch:boardPublic(),village:village.public()};
@@ -517,7 +524,8 @@ async function submitLocalConversation(c,b){
  if(typeof b.text!=='string'||!b.text.trim()||b.text.length>8000||typeof b.model!=='string'||typeof b.requestId!=='string')throw Error('ローカル送信のモデル・本文・送信IDを確認してください。');
  if(c.project||b.attachmentIds?.length||b.residentVisit||b.mapSquadId!==undefined)throw Error('ローカルAIは選んだ会話の本文に対応しています。');
  const text=b.text.trim();
- return deliverSend(c,{kind:'local',requestId:b.requestId,model:b.model,text},async receipt=>{
+ return deliverSend(c,{kind:'local',requestId:b.requestId,model:b.model,text,senderId:b.senderId},async receipt=>{
+  const attribution=senderAttribution(b.senderId);
   if(closing||state.executionMode!=='local')throw Error('ローカルモードに切り替えてください。');
   if(historyImportIds.has(c.id))throw Error('履歴の保存が終わるまでお待ちください。');
   if(c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
@@ -534,7 +542,7 @@ async function submitLocalConversation(c,b){
     run.controller.signal.throwIfAborted();
     run.saving=true;
     const now=Date.now(),messages=[...c.messages,
-     {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt},
+     {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution},
      {id:randomUUID(),role:'assistant',text:reply,createdAt:now,origin:'local-ai',provider:b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
     const patch={messages,localModel:b.model,updatedAt:now,status:'completed',error:null,activity:{...c.activity,completedAt:now}};
     // Commit both messages and the idempotency receipt before exposing success.
@@ -565,7 +573,7 @@ async function submitConversation(c,b){
  if(typeof b.text!=='string'||(!b.text.trim()&&!b.attachmentIds?.length))throw Error('メッセージまたは添付ファイルを入力してください。');
  const text=b.text.trim();
  const approval=b.allowImportedContext===true?b.importedContextVersion:null;
- await deliverSend(c,{...b,text,kind:'send'},delivery=>send(c,text,b.model,b.effort||'medium',b.attachmentIds,null,null,delivery,residentTurnContext(b.residentVisit,c),b.mapSquadId,approval));
+ await deliverSend(c,{...b,text,kind:'send'},delivery=>send(c,text,b.model,b.effort||'medium',b.attachmentIds,null,null,delivery,residentTurnContext(b.residentVisit,c,b.senderId),b.mapSquadId,approval));
 }
 async function send(c,text,model,effort,attachmentIds=[],partyStep=null,scheduled=null,delivery=null,residentContext=null,mapSquadId,approval=null){
  requireOnline();
@@ -608,7 +616,7 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
   const r=await rpc('turn/start',{threadId:c.threadId,input:[...importedInput,...(residentContext?.input||[]),...skillInput(skills),...attachments.input(rows),...contextInput(contexts,text)],model,effort,...scope.turn});
   if(c.migration){c.migration.contextSent=true;c.migration.shareApproved=true;}
   consumeShot(c,skills);
-  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(scheduled?{scheduleId:scheduled.id,scheduleAttemptId:scheduled.attemptId}:{}),...(partyStep?{partyQuestId:partyStep.questId,partyStepId:partyStep.stepId,partyRole:partyStep.role}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});c.model=model;await changed(c);
+  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(residentContext?.sentAs?{sentAs:residentContext.sentAs}:{}),...(scheduled?{scheduleId:scheduled.id,scheduleAttemptId:scheduled.attemptId}:{}),...(partyStep?{partyQuestId:partyStep.questId,partyStepId:partyStep.stepId,partyRole:partyStep.role}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});c.model=model;await changed(c);
   await commitAttachments(rows);await attachContexts(contexts);
   if(c.status==='starting'){c.turnId=r.turn.id;c.status='running';changed(c);}
   return r.turn.id;
@@ -724,8 +732,9 @@ async function startTodo(id,model,effort,invitation,locale,automatic=null){
 }
 function finishPartyTurn(c,turn){
  if(partyWaiter?.conversationId!==c.id)return;
- const waiter=partyWaiter,output=c.messages.slice(waiter.messageStart).filter(message=>message.role==='assistant').map(message=>message.text||'').join('\n\n');
- waiter.results.set(turn.id,turn.status==='completed'?{output}:{error:turn.error?.message||(turn.status==='interrupted'?'仲間の処理を停止しました。実行済みの操作があるか確認してください。':'仲間の処理が失敗しました。'),needsRetry:true});waiter.flush();
+ const waiter=partyWaiter,replies=c.messages.slice(waiter.messageStart).filter(message=>message.role==='assistant' && message.text?.trim());
+ const output=replies.map(message=>message.text).join('\n\n'),sourceMessageId=replies.at(-1)?.id;
+ waiter.results.set(turn.id,turn.status==='completed'?{output,sourceMessageId}:{sourceMessageId,error:turn.error?.message||(turn.status==='interrupted'?'仲間の処理を停止しました。実行済みの操作があるか確認してください。':'仲間の処理が失敗しました。'),needsRetry:true});waiter.flush();
 }
 async function interruptPartyStep(){
  if(generationWaiter?.kind==='encounter-task'){generationWaiter.close({error:'出会いから生まれたタスクを停止しました。'});await generationWaiter?.interrupt();return;}
@@ -752,7 +761,7 @@ async function executePartyStep({quest,step,prompt,onAccepted}){
   const turnId=await send(c,prompt,quest.model,quest.effort,[],{questId:quest.id,stepId:step.id,role:step.role,canContinue:()=>parties.currentId===quest.id&&!parties.stopRequested&&!closing&&!boardStops.has(quest.board?.attemptId),onTurnRequest:()=>{requested=true;}});
   waiter.turnId=turnId;waiter.flush();await onAccepted(turnId);
   if(parties.stopRequested)await interruptPartyStep();
-  const result=await completed;if(result.error)throw Object.assign(Error(result.error),{needsRetry:result.needsRetry});return result;
+  const result=await completed;if(result.error)throw Object.assign(Error(result.error),{needsRetry:result.needsRetry,sourceMessageId:result.sourceMessageId});return result;
  }catch(error){error.needsRetry=Boolean(error.needsRetry||requested);if(requested&&c.status==='running')await interruptPartyStep().catch(()=>{});throw error;}
  finally{if(partyWaiter===waiter)partyWaiter=null;}
 }
@@ -1380,6 +1389,7 @@ const server=http.createServer(async(req,res)=>{
    }
    if(p==='/api/work-quests/generate'){const task=generateWorkQuest(b);if(!workQuestGenerationTask)workQuestGenerationTask=task;try{return json(res,200,await task);}finally{if(workQuestGenerationTask===task)workQuestGenerationTask=null;}}
    if(p==='/api/work-quests/register')return json(res,200,await todos.registerPlan(b,conversations,media.public().items));
+   if(p==='/api/todos/handoff-document'){await todos.registerHandoffDocument(b);return json(res,200,todos.public());}
    if(p==='/api/todos/save')return json(res,200,await todos.save(b,conversations,media.public().items));
    if(p==='/api/todos/manual')return json(res,200,await todos.manual(b.id,b.status));
    if(p==='/api/todos/reopen')return json(res,200,await todos.reopen(b.id));
@@ -1490,7 +1500,7 @@ const server=http.createServer(async(req,res)=>{
    }
    if(p==='/api/send'){await submitConversation(c,b);return json(res,200,{ok:true});}
    if(p==='/api/steer'&&c.project)throw Error('この隊への回答は相談が届いてから送信してください。');
-   if(p==='/api/steer'){if(b.mapSquadId!==undefined)throw Error('地図の隊から実行中の会話に追加指示は送れません。');if(typeof b.text!=='string'||(!b.text.trim()&&!b.attachmentIds?.length))throw Error('追加指示または添付ファイルを入力してください。');await deliverSend(c,{...b,text:b.text.trim(),kind:'steer'},delivery=>steer(c,b.text.trim(),b.expectedTurnId,b.attachmentIds,delivery,residentTurnContext(b.residentVisit,c)));return json(res,200,{ok:true});}
+   if(p==='/api/steer'){if(b.mapSquadId!==undefined)throw Error('地図の隊から実行中の会話に追加指示は送れません。');if(typeof b.text!=='string'||(!b.text.trim()&&!b.attachmentIds?.length))throw Error('追加指示または添付ファイルを入力してください。');await deliverSend(c,{...b,text:b.text.trim(),kind:'steer'},delivery=>steer(c,b.text.trim(),b.expectedTurnId,b.attachmentIds,delivery,residentTurnContext(b.residentVisit,c,b.senderId)));return json(res,200,{ok:true});}
    if(p==='/api/stop'&&c.project){await projects.configure({id:c.project.id,action:'pause'});return json(res,200,{ok:true});}
    if(p==='/api/stop'){await interrupt(c);return json(res,200,{ok:true});}
    return json(res,404,{error:'Not found'});

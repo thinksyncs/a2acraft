@@ -11,6 +11,7 @@ on:
       - 'scripts/resident_switch_check.py'
       - 'scripts/conversation_history_check.py'
       - 'scripts/village_work_check.py'
+      - 'scripts/village_handoff_refresh_check.py'
       - 'scripts/project_pr_check.py'
       - 'scripts/project_cloud_check.py'
       - 'test/fake-codex.mjs'

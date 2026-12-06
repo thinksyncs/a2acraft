@@ -66,13 +66,12 @@ export function drawConversationRoadSigns(context, signs, scale, viewport) {
   context.restore();
 }
 
-export function createVillageContext({onTalk, getTransit = conversationTransit}) {
+export function createVillageContext({onTalk, onVisit = onTalk, getTransit = conversationTransit}) {
   const panel = document.createElement('details');
   panel.className = 'village-context'; panel.id = 'village-context'; panel.open = true;
   const summary = document.createElement('summary'); setWorldLabel(summary,'この辺りの会話');
-  const hint = document.createElement('p'); setWorldLabel(hint,'選ぶと、その村人まで歩いて話しかけます。');
   const list = document.createElement('div'); list.className = 'village-context-list';
-  panel.append(summary,hint,list);
+  panel.append(summary,list);
   let signature = '';
   return {element:panel, update({residents, homes, point, chats = [], roads = [], hidden = false, revision = ''}) {
     panel.hidden = hidden || !residents.length;
@@ -109,16 +108,21 @@ export function createVillageContext({onTalk, getTransit = conversationTransit})
       const title = document.createElement('strong'); title.textContent = chatTitle;
       const name = document.createElement('small'); name.textContent = residentName;
       const text = document.createElement('span'); text.textContent = context.label+(getLocale()==='en'?': ':'：')+context.text;
-      row.append(title,name,text);
+      const talk = document.createElement('small'); talk.className = 'village-context-talk'; setWorldLabel(talk,'すぐ話す');
+      row.append(title,name,talk,text);
       if (transit) {
         const route = document.createElement('small'); route.className = 'village-context-transit'; route.textContent = transit;
         row.append(route);
       }
       row.onclick = () => onTalk(id); stop.append(row);
+      const visit = document.createElement('button'); visit.type = 'button'; visit.className = 'village-context-visit';
+      setWorldLabel(visit,'歩いて訪ねる');
+      visit.setAttribute('aria-label',worldText('{name}を歩いて訪ねる',{name:residentName}));
+      visit.onclick = () => onVisit(id); stop.append(visit);
       if (connection) {
         const link = document.createElement('button'); link.type = 'button'; link.className = 'village-context-road';
         link.dataset.origin = id; link.dataset.destination = connection.id; link.textContent = connection.label;
-        link.onclick = () => onTalk(connection.id); stop.append(link);
+        link.onclick = () => onVisit(connection.id); stop.append(link);
       }
       list.append(stop);
     }

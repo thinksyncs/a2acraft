@@ -26,7 +26,17 @@ export class TodoStore extends LocalStore{
    for(const plan of value.plans)if(plan.status==='generating'){plan.status='failed';plan.revision++;plan.error='再起動により案の生成が中断しました。自動では再生成しません。';plan.updatedAt=Date.now();}
   });return this;
  }
- public(){const value=super.public();for(const item of value.items)item.runs=item.runs.map(({steps,snapshot,...run})=>({...run,stepCount:steps?.length||0,completedSteps:steps?.filter(step=>step.status==='completed').length||0}));return value;}
+ public(){
+  const value=super.public();
+  for(const item of value.items)item.runs=item.runs.map(({steps=[],snapshot,...run})=>{
+   // The village can link a historical step without broadcasting its full prompt or output.
+   const savedSteps=Array.isArray(steps)?steps:[];
+   const stepReceipts=savedSteps.map(({id,conversationId,role,status,sourceMessageId,sourceAccess,failedAt,completedAt})=>
+    ({id,conversationId,role,status,sourceMessageId,sourceAccess,failedAt,completedAt}));
+   return {...run,stepReceipts,stepCount:savedSteps.length,completedSteps:savedSteps.filter(step=>step.status==='completed').length};
+  });
+  return value;
+ }
  item(id){const item=this.value.items.find(item=>item.id===id);if(!item)throw Error('TODOが見つかりません。');return structuredClone(item);}
  plan(id){const plan=this.value.plans.find(plan=>plan.id===id);if(!plan)throw Error('小クエスト案が見つかりません。');return structuredClone(plan);}
  async startPlan(input){
@@ -76,6 +86,30 @@ export class TodoStore extends LocalStore{
    if(nextStatus==='running')delete run.failedAt;
    run.questId=quest.id;run.status=nextStatus;run.error=quest.error;run.steps=structuredClone(quest.steps);run.party=structuredClone(quest.party);run.model=quest.model;run.effort=quest.effort;
    const final=quest.steps.at(-1);if(quest.status==='completed'&&quest.steps.every(step=>step.status==='completed')&&final?.output?.trim()){run.output=final.output;run.completedAt=quest.completedAt;if(current&&!alreadyCompleted){item.status='done';item.completedAt=quest.completedAt;}}else if(current&&item.status!=='done')item.status='doing';item.updatedAt=Date.now();
+  });
+ }
+ async registerHandoffDocument(input){
+  const {id,runId,kind}=input;
+  if(!['verification','releaseGuide'].includes(kind))throw Error('資料の種類を確認してください。');
+  const title=text(input.title,160,'資料名'),source=text(input.source,300,'出典'),version=text(input.version,80,'資料の対象版');
+  const body=text(input.body||'',12000,'資料の本文'),url=text(input.url||'',2000,'保管先');
+  const reportVersion=text(input.reportVersion||'',80,'報告された版');
+  if(!title||!source||!version||(!body&&!url))throw Error('資料名、対象版、出典と本文または保管先を入力してください。');
+  if(url){
+   const location=new URL(url);
+   if(location.protocol!=='https:'||location.username||location.password)throw Error('保管先にはHTTPSのURLを指定してください。');
+  }
+  return this.mutate(value=>{
+   const task=value.items.find(item=>item.id===id),run=task?.runs.at(-1);
+   if(!run||run.id!==runId||run.status!=='completed'||task.status!=='done')throw Error('対象の完了記録が変わりました。開き直してください。');
+   run.handoff??={documents:[]};
+   if(reportVersion&&run.handoff.version&&run.handoff.version!==reportVersion)throw Error('報告された版が変わりました。開き直してください。');
+   if(reportVersion)run.handoff.version=reportVersion;
+   const documents=run.handoff.documents??=[];
+   const doc={kind,title,source,version,body,url};
+   if(documents.some(saved=>Object.entries(doc).every(([key,val])=>saved[key]===val)))return;
+   if(documents.length>=12)throw Error('登録できる資料は12件までです。');
+   documents.push(doc);task.updatedAt=Date.now();
   });
  }
  encounterSource(link,conversationId){

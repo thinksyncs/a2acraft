@@ -116,7 +116,16 @@ test('Tauri companion runs a protected chat turn, flushes on stdin EOF, and rest
   assert.equal(chat.status, 'completed');
   assert.deepEqual(chat.messages.map(({role, text}) => [role,text]), [['user',question], ['assistant','Fixture result 1']]);
   const draft = '未送信\nRPG';
-  const state = {drafts:{[id]:draft}, sendRequests:{}, selected:id, layout:4, motion:'system'};
+  const leader = {owner:'fixture', actorId:'leader', squadId:'home', conversationId:id};
+  const scout = {...leader, actorId:'scout'};
+  const pending = {requestId:'leader-request',fingerprint:JSON.stringify({text:draft})};
+  const state = {
+    drafts:{[id]:draft},
+    villageDrafts:[{...leader,text:null},{...scout,text:'別の村人の下書き'}],
+    sendRequests:{[id]:pending},
+    villageSends:[{...leader,request:null},{...scout,request:{requestId:'scout-request',fingerprint:'{}'}}],
+    selected:id, layout:4, motion:'system'
+  };
   const items = {'chat-ui-village-view':JSON.stringify({zoom:2})};
   assert.deepEqual((await first.control('uiSave', state)).result, {ok:true});
   assert.deepEqual((await first.control('mapSave', {demo:false, items})).result, {ok:true});

@@ -486,6 +486,57 @@ test("Leaving a village mid-journey keeps the party on return and cancels stale 
   assert.equal(f.root.dataset.travelling,"");await Promise.resolve();assert.deepEqual(f.navigations,[]);
 });
 
+test('equipment resolves an empty party-member chat by id and leaves an unnamed legacy owner unresolved',t=>{
+  const f=fixture(t,{extraChats:[{id:'old',title:'Main',messages:[{role:'user',text:'A saved entry'}]},distantChat]});
+  const owners=f.view.getEquipmentOwners();
+  assert.equal(owners.get('a').conversationId,'a');
+  assert.equal(owners.get(distantChat.id).name,distantChat.characterName);
+  assert.equal(owners.has('old'),false);
+});
+
+test('direct chat validates its saved resident after startup without consuming the map pose',t=>{
+  let ready=false;
+  const id='resident:'+distantChat.id;
+  const pose={point:{x:580,y:430},members:[{x:580,y:430}],camera:{x:595,y:430,zoom:1},heading:.5};
+  const f=fixture(t,{visible:false,extraChats:[distantChat],
+    saved:{controls:{personal:{id,pose}}},meetingOptions:{isVillageReady:()=>ready}});
+  assert.equal(f.view.getControlledResident({forChat:true}),null);
+  ready=true;
+  assert.equal(f.view.getControlledSquadId(),id);
+  assert.equal(f.view.getControlledParty().leaderId,distantChat.id);
+  assert.equal(f.view.getControlledResident({forChat:true}).conversationId,distantChat.id);
+  f.reload();
+  assert.deepEqual(JSON.parse(f.storage.get(f.key)).controls.personal,{id,pose});
+  assert.equal(f.view.getControlledSquadId(),id);
+  f.view.setVisible(true);
+  assert.deepEqual(f.hero(),pose.point);
+
+  f.view.setVisible(false);
+  f.chats.splice(f.chats.findIndex(chat=>chat.id===distantChat.id),1);
+  f.reload();
+  assert.equal(f.view.getControlledSquadId(),'protagonist');
+  assert.equal(f.view.getControlledResident({forChat:true}).conversationId,'a');
+  f.view.setVisible(true);
+  assert.equal(f.element('village-control-notice').hidden,false);
+});
+
+test('reload retains the controlled squad, or reports that its record has gone',t=>{
+  const {f}=teamFixture(t),id='todo:village-sample-pause';
+  assert.equal(f.view.setControlledSquad(id),true);
+  const leader=f.view.getControlledResident().conversationId,place=f.hero(),camera=f.camera();
+  f.reload();
+  assert.equal(f.view.getControlledSquadId(),id);
+  assert.equal(f.view.getControlledResident().conversationId,leader);
+  assert.deepEqual(f.hero(),place);
+  assert.deepEqual(f.camera(),camera);
+  f.state.todos.items=f.state.todos.items.filter(todo=>'todo:'+todo.id!==id);
+  f.reload();
+  assert.equal(f.view.getControlledSquadId(),'protagonist');
+  assert.equal(f.element('village-control-notice').hidden,false);
+  f.reload();
+  assert.equal(f.element('village-control-notice').hidden,true);
+});
+
 test("Reload restores the party and camera together, including a journey stopped by closing",t=>{
   const f=fixture(t);f.element("village-tavern").click();f.advance(6);
   const party=f.party(),hero=f.hero(),camera=f.camera();f.reload();

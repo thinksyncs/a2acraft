@@ -497,3 +497,24 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
  .village-sample-navigation{position:static;transform:none;flex:0 1 auto;max-width:28%;margin-inline:auto}
  .village-header-actions{flex:none}
 }
+
+.history-village button.village-controller{min-height:32px;padding:0 4px;pointer-events:auto;font-size:12px;border:0;background:none;box-shadow:none}
+
+.work-dialog-body .work-document-body{white-space:pre-wrap}.work-dialog-body section summary{padding:8px 0;cursor:pointer;color:#f1dba7;text-decoration:underline}
+
+.village-quest-flag>span{pointer-events:auto}
+.village-chooser-list{display:grid;gap:6px;margin:8px 0 16px}
+.village-chooser-list button{text-align:left}
+.village-control-notice{position:absolute;z-index:6;top:10%;left:50%;transform:translateX(-50%);max-width:90%;margin:0;padding:6px 12px;background:#142c28;color:#fff1cd;border-radius:6px;pointer-events:none}
+.work-dialog-body details form label{display:grid;gap:2px;margin:8px 0}.work-dialog-body details form :is(input,textarea,select){max-width:100%;font:inherit}
+
+.history-village .village-context-stop{position:relative}
+.history-village .village-context-visit{position:absolute;top:3px;right:3px;min-height:44px;max-width:85px;padding:4px 8px;font-size:12px}
+.village-context-row :is(strong,small):not(.village-context-transit){max-width:calc(100% - 80px)}
+.village-context-row .village-context-talk{color:#ffe4aa;text-decoration:underline;text-underline-offset:2px}
+
+/* Keep the return link first in the keyboard path when previewing from a chat. */
+.village-heading>div.village-return-heading{backdrop-filter:none}
+@container(min-width:840px){
+ .village-return-heading>.village-sample-navigation{position:absolute;top:0;left:50%;transform:translateX(-50%);max-width:max-content}
+}

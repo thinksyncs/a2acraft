@@ -353,9 +353,69 @@ pub fn registered_project_link(value: &str, artifacts: &Value, projects: &Value)
         }))
 }
 
+pub fn registered_handoff_link(value: &str, todos: &Value) -> bool {
+    if value.len() > 8192 || todos["version"] != 1 {
+        return false;
+    }
+    let Ok(target) = Url::parse(value) else { return false };
+    if target.scheme() != "https" || !target.username().is_empty() || target.password().is_some() || target.as_str() != value {
+        return false;
+    }
+    let Some(tasks) = todos["items"].as_array() else { return false };
+    tasks.iter().any(|task| {
+        if task["status"] != "done" { return false }
+        let Some(run) = task["runs"].as_array().and_then(|runs| runs.last()) else { return false };
+        if run["status"] != "completed" { return false }
+        let Some(docs) = run["handoff"]["documents"].as_array() else { return false };
+        docs.iter().any(|doc| {
+            if !matches!(doc["kind"].as_str(), Some("verification" | "releaseGuide"))
+                || doc["status"] == "unavailable" || doc["sourceAccess"] == "denied"
+                || !["title", "source", "version"].iter().all(|key| doc[*key].as_str().is_some_and(|s| !s.trim().is_empty())) {
+                return false;
+            }
+            let Some(saved) = doc["url"].as_str() else { return false };
+            if !saved.as_bytes().get(..8).is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"https://"))
+                || saved.encode_utf16().count() > 2000
+                || saved.bytes().any(|b| b == b'\\' || b.is_ascii_control()) {
+                return false;
+            }
+            // The webview passes a serialized href even if the saved address was a bare hostname.
+            Url::parse(saved).is_ok_and(|url| url.as_str() == value)
+        })
+    })
+}
+
 #[cfg(test)]
 mod project_link_tests {
     use super::*;
+    #[test]
+    fn opens_only_a_registered_handoff_on_the_current_completed_run() {
+        let url = "https://docs.example.test/guide?v=2#release";
+        let doc = json!({"kind":"releaseGuide","title":"Guide","source":"Operator","version":"2","url":"HTTPS://DOCS.Example.test:443/guide?v=2#release"});
+        let mut todos = json!({"version":1,"items":[null,{"status":"done","runs":[
+            {"status":"completed","handoff":{"documents":[null,doc]}}
+        ]}]});
+        assert!(registered_handoff_link(url, &todos));
+        for other in ["https://docs.example.test/", "https://docs.example.test/guide?v=2", "https://docs.example.test/guide?v=1#release"] {
+            assert!(!registered_handoff_link(other, &todos));
+        }
+        for (key, val) in [("kind","unknown"),("source",""),("version",""),("title",""),("status","unavailable"),("sourceAccess","denied")] {
+            let mut changed = todos.clone();
+            changed["items"][1]["runs"][0]["handoff"]["documents"][1][key] = json!(val);
+            assert!(!registered_handoff_link(url, &changed));
+        }
+        for invalid in ["file:///tmp/guide", "https://user:secret@docs.example.test/guide", "http://127.0.0.1/guide"] {
+            let mut changed = todos.clone();
+            changed["items"][1]["runs"][0]["handoff"]["documents"][1]["url"] = json!(invalid);
+            assert!(!registered_handoff_link(invalid, &changed));
+        }
+        todos["items"][1]["status"] = json!("todo");
+        assert!(!registered_handoff_link(url, &todos));
+        todos["items"][1]["status"] = json!("done");
+        todos["items"][1]["runs"].as_array_mut().unwrap().push(json!({"status":"running"}));
+        assert!(!registered_handoff_link(url, &todos));
+    }
+
     #[test]
     fn opens_observed_checks_and_artifacts_for_the_matching_repo() {
         let pr = "https://github.com/o/r/pull/1";

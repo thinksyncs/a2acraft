@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import {restoreDemoVisits} from '../public/resident-demo.js';
 import {recordSampleVillageResult, sampleVillageAdventure} from '../public/adventure-sample.js';
 
 const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
@@ -205,7 +206,8 @@ test('a village sample uses only its fixtures while the media demo restores demo
     const calls=[],hydrated=[];
     const context=vm.createContext({
       demo:true,villageSample,desktop:null,URLSearchParams,location:{search:villageSample?'?demo=1&village=sample':'?demo=1'},structuredClone,
-      setText(){},todoView:{demoSnapshot:()=>({})},villageDemoChats:()=>[{id:'sample-resident'}],nameDemoChats:chats=>chats,
+      setText(){},syncDraftRole(){},toast:assert.fail,todoView:{demoSnapshot:()=>({})},villageDemoChats:()=>[{id:'sample-resident',messages:[]}],nameDemoChats:chats=>chats,
+      restoreDemoVisits,localStorage:{length:1,key:()=>'chat-ui-village-demo-note:fixture',getItem:()=>JSON.stringify({id:'sample-resident',user:{id:'fixture',role:'user',text:'青い鈴'},reply:{role:'assistant',text:'伝言を保存'}})},
       adventure:{demoSnapshot:()=>sampleVillageAdventure({startedAt:1,acceptedAt:2,locale:'ja'},context.chats[0])},
       recordSampleVillageResult,
       fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({media:{},attachmentDrafts:[{conversationId:'demo1'},{conversationId:'personal'}]})};},
@@ -217,6 +219,7 @@ test('a village sample uses only its fixtures while the media demo restores demo
     assert.deepEqual(calls,villageSample?[]:['/api/state']);
     assert.deepEqual(hydrated.map(item=>item.conversationId),villageSample?[]:['demo1']);
     assert.equal(context.chats.some(item=>item.id==='sample-resident'),villageSample);
+    if(villageSample)assert.equal(context.chats.find(chat=>chat.id==='sample-resident').messages[0].text,'青い鈴');
     assert.equal(context.chats[0].messages.at(-1).text,context.state.adventure.journal[0].output);
   }
 });

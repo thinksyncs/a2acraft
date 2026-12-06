@@ -25,9 +25,9 @@ test('a map message uses normal send for its recipient, preserving the other com
   const sendRequests = {};
   let deliverySequence = 0;
   const context = vm.createContext({chatText, getLocale, chatError, localChat:{labelFor:model=>model},
-    $:selector=>fields[selector], chats:[chat, other], selected:'other', state, drafts, demo:false,
+    $:selector=>fields[selector], chats:[chat, other], selected:'other', state, drafts, draftRole:null, demo:false,
     serverUnavailable:false, steerPending:false, pendingSends, conversationModeRequests:new Map(),
-    boardActive:()=>false, partyActive:()=>false, connectionReadiness:{busy:false},
+    chatController:()=>null,boardActive:()=>false, partyActive:()=>false, connectionReadiness:{busy:false},
     active:row=>['starting','running','stopping'].includes(row.status),
     attachments:{get:()=>files, busy:()=>attachmentBusy, take:assert.fail},
     sendRequests, requestForSend:(records,id,value)=>requestForSend(records,id,value,()=>'delivery-'+(++deliverySequence)),
@@ -39,7 +39,7 @@ test('a map message uses normal send for its recipient, preserving the other com
   });
   const sender = vm.runInContext(
     section('function buckets()', 'function quotaHtml()') +
-    section('function normalSendUnavailable(', 'function updateComposer()') +
+    section('function normalSendUnavailable(', 'function visibleDrafts()') +
     section('async function sendConversationTurn(', "\n$('#stop-btn').onclick") + '\nsendTeamChatMessage',
     context
   );

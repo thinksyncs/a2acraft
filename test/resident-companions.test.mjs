@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {residentPartyKey, residentVisitFor, companionRoster, buildResidentContext} from '../public/resident-companions.js';
-import {residentDemoReply} from '../public/resident-demo.js';
+import {createResidentDemoAnswer,residentDemoReply,saveDemoVisit,restoreDemoVisits} from '../public/resident-demo.js';
 
 test('the walking sample answers the packing question and mentions only a present companion', () => {
   const resident = {title:'山歩きの準備 · 8', characterName:'ミオ'};
@@ -12,6 +12,24 @@ test('the walking sample answers the packing question and mentions only a presen
   assert.doesNotMatch(solo,/カイ|ミオ：/);
   assert.match(withScout,/カイと一緒に帰り道/);
   assert.doesNotMatch(withScout,/ミオ：|実装/);
+});
+
+test('free-form village inputs get receipts and recover only in the addressed conversation', () => {
+  const values=new Map();
+  const storage={get length(){return values.size;},key:i=>[...values.keys()][i],setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k)};
+  const destinations=['リオン','シオン'].map((characterName,i)=>({id:String(i),characterName,title:'山歩きの準備 · 5',messages:[]}));
+  ['尾根の分岐に青い鈴を結んだよ。目印になる？','赤い布で包んだ鍵の色は？'].forEach((text,i)=>{
+    const user={id:'note-'+i,createdAt:i,role:'user',text,sentAs:{name:'マリル',conversationId:'leader'}};
+    const reply={role:'assistant',...createResidentDemoAnswer(destinations[i],text,null)};
+    assert.equal(reply.origin,'demo-note');
+    assert.ok(reply.text.includes(text)&&reply.text.includes(destinations[i].characterName));
+    assert.doesNotMatch(reply.text,/横ポケット|Codex App Server/);
+    saveDemoVisit(storage,destinations[i].id,user,reply);
+  });
+  restoreDemoVisits(storage,destinations);
+  restoreDemoVisits(storage,destinations);
+  assert.deepEqual(destinations.map(c=>c.messages.map(m=>m.role)),[['user','assistant'],['user','assistant']]);
+  assert.deepEqual(destinations.map(c=>c.messages[0].id),['note-0','note-1']);
 });
 
 const conversations = [

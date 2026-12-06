@@ -3,6 +3,7 @@ import {registerMessages, t} from './i18n.js';
 // Japanese message IDs are also the fallback copy. Only product-owned labels
 // and diagnostic reasons belong here. Keep saved chat text and filenames intact.
 const english = {
+  "デモ受付": "Demo receipt",
   "すべてのプロジェクト": "All projects",
   "個人の会話": "Personal chat",
   "{name}の会話を再開 · 下書きあり": "Resume chat with {name} · unsent draft",
@@ -470,9 +471,12 @@ export function messageCount(count) {
 
 export function messageAuthorLabel(message, residentName, demo) {
   if (message.role === 'user') {
-    const label = message.steer ? 'YOU · STEER' : 'YOU';
+    const author = message.sentAs?.name || 'YOU';
+    const label = message.steer ? author + ' · STEER' : author;
     return message.contextIds?.length ? label + ' · CONTEXT ' + message.contextIds.length : label;
   }
+  if (message.origin === 'demo-note') return chatText('デモ受付');
+  if (message.origin === 'demo-example' && message.residentSpeaker?.name) return message.residentSpeaker.name + chatText(' · デモ');
   if (message.role === 'assistant' && message.origin === 'resident-twin' && message.residentSpeaker?.name) {
     return message.residentSpeaker.name;
   }

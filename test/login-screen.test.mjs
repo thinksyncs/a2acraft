@@ -149,7 +149,7 @@ function screenFixture({
     contextSharing:{render(){}}, equipment:{invalidate(){}}, mediaView:{visible(){}}, view:'town', currentTownSection:'town',
     viewTransitionTimer:null, pendingView:null, pendingViewFocus:null, viewTransition:{hidden:true},
     applyView(next){context.view=next;context.updateAppNavigation();}, townToolsOpen:false, updateState:render,
-    chats:[], selected:null, drafts:{},
+    chats:[], selected:null, drafts:{}, rememberReading(){},
     boardActive:()=>false, partyActive:()=>false, active:()=>false,
     initConnectionReadiness:options => initConnectionReadiness({...options,root:{getElementById:id=>get('#'+id)}}),
     townSection(){}, village:{focus(){}},

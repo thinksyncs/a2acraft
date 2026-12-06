@@ -18,14 +18,17 @@ const stepStatuses=new Set(['pending','running','completed','interrupted','faile
 
 function taskDetails({todo,record,execution,board,party,status,provisional,isCurrent}){
   const live=Boolean(isCurrent&&status==='running'),members=new Map(party.members.map(member=>[member.conversationId,member]));
-  const recordedSteps=provisional?[]:array(record?.steps).filter(step=>step&&id(step.conversationId)).slice(0,8);
+  const recordedSteps=provisional?[]:array(record?.steps || record?.stepReceipts).filter(step=>step&&id(step.conversationId)).slice(0,8);
   const seen=new Set(),steps=[];
   for(const step of recordedSteps){
-    const member=members.get(step.conversationId);if(!member||seen.has(member.conversationId))continue;
-    seen.add(member.conversationId);
+    const member=members.get(step.conversationId);if(seen.has(step.conversationId))continue;
+    seen.add(step.conversationId);
     const recordedStatus=stepStatuses.has(step.status)?step.status:'uncertain';
     const stepStatus=recordedStatus==='running'&&!live?(['paused','stopping'].includes(status)?'paused':'uncertain'):recordedStatus;
-    steps.push({conversationId:member.conversationId,name:member.name,role:text(step.role,120)||member.roleLabel||member.role,status:stepStatus,output:text(step.output,400),error:text(step.error,240)});
+    const restricted=!member || step.sourceAccess==='denied';
+    steps.push({id:id(step.id),conversationId:step.conversationId,name:member?.name||'',role:text(step.role,120)||member?.roleLabel||member?.role||'',status:stepStatus,
+      sourceMessageId:restricted?null:id(step.sourceMessageId), sourceAccess:restricted?'unavailable':'available',
+      at:time(step.failedAt)||time(step.completedAt)||null,output:restricted?'':text(step.output,400),error:restricted?'':text(step.error,240)});
   }
   let progress=null;
   const total=recordedSteps.length||record?.stepCount,completed=recordedSteps.length?recordedSteps.filter(step=>step.status==='completed').length:record?.completedSteps;
@@ -38,7 +41,8 @@ function taskDetails({todo,record,execution,board,party,status,provisional,isCur
   // broadcast. Explicit current state, including null, remains authoritative.
   const error=provisional?'':text(board?.error||(isCurrent?record?.error:record?.error||execution?.error),240);
   const note=provisional?worldText('開始前です。保存した編成で待機しています。'):status==='uncertain'?worldText('過去の実行記録です。現在の作業状況は確認できません。'):status==='gathering'||status==='starting'?worldText('この依頼を担当する仲間が集まっています。'):!isCurrent&&progress&&!steps.length?worldText('保存された進み具合です。担当ごとの記録は元の依頼で確認できます。'):!progress?worldText('進み具合の記録はまだありません。'):'';
-  return {description:text(todo?.description||record?.text,400),criteria:text(todo?.criteria,240),artifact:text(todo?.source?.artifact,240),summary,error,progress,current,steps,live,note};
+  const handoff=execution?.handoff||record?.handoff;
+  return {handoff,sampleRequest:todo?.source?.sampleRequest===true,requestConversationId:id(todo?.source?.conversationId),requestMessageId:id(todo?.source?.messageId),description:text(todo?.description||record?.text,400),criteria:text(todo?.criteria,240),artifact:text(todo?.source?.artifact,240),summary:steps.at(-1)?.sourceAccess==='unavailable'?'':summary,error:steps.some(step=>step.sourceAccess==='unavailable')?'':error,progress,current,steps,live,note};
 }
 
 function formation(input,chats,fallbackRole='担当'){
@@ -65,7 +69,7 @@ function formation(input,chats,fallbackRole='担当'){
 export function projectVillageActivities(state,chats){
   state=state&&typeof state==='object'?state:{};
   const chatById=new Map();
-  for(const chat of array(chats))if(id(chat?.id)&&!chatById.has(chat.id))chatById.set(chat.id,chat);
+  for(const chat of array(chats))if(id(chat?.id)&&chat.sourceAccess!=='denied'&&!chatById.has(chat.id))chatById.set(chat.id,chat);
   const saved=formation(state.party?.party,chatById),current=state.party?.quest;
   const todos=array(state.todos?.items).filter(todo=>id(todo?.id)),todoById=new Map(todos.map(todo=>[todo.id,todo]));
   const boardRows=[...array(state.boardDispatch?.history),state.boardDispatch?.active].filter(row=>row&&id(row.id));

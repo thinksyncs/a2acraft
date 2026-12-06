@@ -65,19 +65,27 @@ def check_resident_switch(page, origin, output):
             expect(portrait).to_have_attribute("data-portrait", portraits[source])
 
     def check_composer(controller, addressee):
+        own = controller == addressee
+        destination_label = ("Work chat" if english else "作業会話") if own else ("Talking to" if english else "話し相手")
         roles = [("#chat-controller", controller, "In control" if english else "操作中"),
-                 ("#chat-addressee", addressee, "Talking to" if english else "話し相手")]
+                 ("#chat-addressee", addressee, destination_label)]
         for selector, resident, label in roles:
             entry = page.locator(selector)
             expect(entry.locator(".identity-label")).to_have_text(label)
             name = entry.locator(".identity-name")
-            expect(name).to_have_text(names[resident])
+            work_chat = own and selector == "#chat-addressee"
+            full_name = names[resident] + ("’s work chat" if english else "の作業会話") if work_chat else names[resident]
+            expect(name).to_have_text(full_name)
             expect(name).to_be_in_viewport()
             portrait = entry.locator("[data-portrait]")
+            if work_chat:
+                expect(portrait).to_be_hidden()
+                continue
             expect(portrait).to_be_visible()
             if resident in portraits:
                 expect(portrait).to_have_attribute("data-portrait", portraits[resident])
         expect(active_chat).to_have_value(addressee)
+        expect(page.locator('#chat-reply-source')).to_contain_text('Codex')
 
     check_composer(LEADER, LEADER)
     page.locator("#workspace-map-tab").click()
@@ -112,7 +120,8 @@ def check_resident_switch(page, origin, output):
     page.screenshot(path=output / "talk-without-switching.png")
     page.locator("#resident-conversation > button.outline").click()
     check_map(LEADER)
-    expect(draft_badge).to_be_hidden()
+    expect(draft_badge).to_be_visible()
+    expect(draft_name).to_have_text(names[LEADER])
 
     def switch(source, target, first=False):
         check_map(source)
@@ -135,6 +144,14 @@ def check_resident_switch(page, origin, output):
     transcript = switch(LEADER, SOLO, first=True)
     expect(prompt).to_have_value("")
     page.keyboard.type("Water the rosemary")
+    # A direct chat startup must resolve the saved actor without visiting or
+    # painting the map. A second reload also exercises saving the hidden view.
+    for _ in range(2):
+        page.reload(wait_until="domcontentloaded")
+        check_composer(SOLO, SOLO)
+        expect(prompt).to_have_value("Water the rosemary")
+        expect(page.locator("#history-village")).to_be_hidden()
+    page.screenshot(path=output / "direct-chat-restored-role-and-draft.png")
     page.locator("#send-btn").click()
     expect(transcript).to_contain_text("Fixture result 2")
     page.screenshot(path=output / "switched-chat.png")
@@ -145,8 +162,9 @@ def check_resident_switch(page, origin, output):
 
     page.locator("#workspace-map-tab").click()
     expect(draft_badge).to_be_visible()
-    expect(draft_name).to_have_text(names[SOLO])
+    expect(draft_name).to_contain_text("2")
     page.locator("#town-nav-chat").click()
+    page.locator("#village-drafts-dialog").get_by_role("button").filter(has_text=names[SOLO]).click()
     check_composer(SOLO, SOLO)
     expect(prompt).to_have_value("Another garden note")
     page.locator("#workspace-map-tab").click()
@@ -159,6 +177,8 @@ def check_resident_switch(page, origin, output):
 
     final = page.request.get(origin + "/api/state").json()
     chats = {chat["id"]: chat["messages"] for chat in final["conversations"]}
+    assert chats[COMPANION][-2]["sentAs"] == {"conversationId": LEADER, "name": names[LEADER]}
+    assert chats[SOLO][-2]["sentAs"] == {"conversationId": SOLO, "name": names[SOLO]}
     assert final["party"] == original_party
     assert chats.keys() == original_chats.keys()
     expected = {COMPANION: ["Are we still meeting at noon?", "Fixture result 1"],
