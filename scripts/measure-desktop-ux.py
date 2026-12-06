@@ -23,8 +23,7 @@ from conversation_history_check import check_conversation_history, history_fixtu
 from project_pr_check import check_project_pr, project_pr_fixture
 from project_cloud_check import check_project_cloud, project_cloud_fixture
 from resident_switch_check import check_resident_switch, switch_fixture
-from village_handoff_refresh_check import check_handoff_refresh, handoff_refresh_fixture
-from village_work_check import check_village_work, work_fixture
+from village_work_check import check_handoff_refresh, check_village_work, handoff_refresh_fixture, work_fixture
 
 
 # Rendering the full sample map can take several seconds on software-rendered CI.

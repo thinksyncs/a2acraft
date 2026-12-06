@@ -206,7 +206,7 @@ test('a village sample uses only its fixtures while the media demo restores demo
     const calls=[],hydrated=[];
     const context=vm.createContext({
       demo:true,villageSample,desktop:null,URLSearchParams,location:{search:villageSample?'?demo=1&village=sample':'?demo=1'},structuredClone,
-      setText(){},syncDraftRole(){},toast:assert.fail,todoView:{demoSnapshot:()=>({})},villageDemoChats:()=>[{id:'sample-resident',messages:[]}],nameDemoChats:chats=>chats,
+      setText(){},syncDraftRole(){},recoverScopedSends(){},persist(){},toast:assert.fail,todoView:{demoSnapshot:()=>({})},villageDemoChats:()=>[{id:'sample-resident',messages:[]}],nameDemoChats:chats=>chats,
       restoreDemoVisits,localStorage:{length:1,key:()=>'chat-ui-village-demo-note:fixture',getItem:()=>JSON.stringify({id:'sample-resident',user:{id:'fixture',role:'user',text:'青い鈴'},reply:{role:'assistant',text:'伝言を保存'}})},
       adventure:{demoSnapshot:()=>sampleVillageAdventure({startedAt:1,acceptedAt:2,locale:'ja'},context.chats[0])},
       recordSampleVillageResult,
