@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,writeFile,readFile} from 'node:fs/promises';
+import {mkdtemp,realpath,rm,writeFile,readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import {ProjectCloud} from '../project-cloud.mjs';
 
 const revision='a'.repeat(40), nextRevision='b'.repeat(40), slug='example/notebook';
 async function setup(t) {
-  const data=await mkdtemp(path.join(os.tmpdir(),'a2-project-cloud-'));t.after(()=>rm(data,{recursive:true,force:true}));
+  const data=await mkdtemp(path.join(await realpath(os.tmpdir()),'a2-project-cloud-'));t.after(()=>rm(data,{recursive:true,force:true}));
   const calls=[],state={sha:revision,allow:true,error:false,status:'PENDING',listed:[],now:10000};
   const ws={gh:'gh',command:async(file,args)=>{
     assert.equal(file,'gh');assert.deepEqual(args.slice(0,3),['api','--hostname','github.com']);
