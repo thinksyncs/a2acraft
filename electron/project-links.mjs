@@ -1,3 +1,4 @@
+import {handoffDocumentHref} from "../public/handoff-document-url.js";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 
@@ -48,10 +49,7 @@ export function isRegisteredProjectLink(value, artifacts, projects) {
 }
 
 export function isRegisteredHandoffLink(value, todos) {
-  if (typeof value !== "string" || value.length > 8192 || todos?.version !== 1 || !Array.isArray(todos.items)) return false;
-  let target;
-  try { target = new URL(value); } catch { return false; }
-  if (target.protocol !== "https:" || target.username || target.password || target.href !== value) return false;
+  if (typeof value !== "string" || !value || value.length > 8192 || todos?.version !== 1 || !Array.isArray(todos.items)) return false;
   return todos.items.some(task => {
     if (task?.status !== "done" || !Array.isArray(task.runs)) return false;
     const run = task.runs.at(-1), documents = run?.handoff?.documents;
@@ -59,10 +57,7 @@ export function isRegisteredHandoffLink(value, todos) {
     return documents.some(doc => {
       if (!["verification", "releaseGuide"].includes(doc?.kind) || doc.status === "unavailable" || doc.sourceAccess === "denied") return false;
       if (![doc.title, doc.source, doc.version].every(field => typeof field === "string" && field.trim())) return false;
-      const saved = doc.url;
-      if (typeof saved !== "string" || saved.length > 2000 || !/^https:\/\//i.test(saved) || /[\\\u0000-\u001f\u007f]/.test(saved)) return false;
-      // The renderer sends the browser's serialized href, including the slash on a bare hostname.
-      try { return new URL(saved).href === value; } catch { return false; }
+      return handoffDocumentHref(doc.url) === value;
     });
   });
 }

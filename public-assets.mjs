@@ -39,6 +39,7 @@ const sourceFiles = [
   "equipment-catalog.js",
   "equipment.css",
   "equipment.js",
+  "handoff-document-url.js",
   "history.css",
   "history.js",
   "local-chat.js",

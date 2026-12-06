@@ -1,3 +1,4 @@
+import {handoffDocumentHref} from './public/handoff-document-url.js';
 import {questTextFor} from './public/i18n-quests.js';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -92,13 +93,10 @@ export class TodoStore extends LocalStore{
   const {id,runId,kind}=input;
   if(!['verification','releaseGuide'].includes(kind))throw Error('資料の種類を確認してください。');
   const title=text(input.title,160,'資料名'),source=text(input.source,300,'出典'),version=text(input.version,80,'資料の対象版');
-  const body=text(input.body||'',12000,'資料の本文'),url=text(input.url||'',2000,'保管先');
+  const body=text(input.body||'',12000,'資料の本文'),url=input.url??'';
   const reportVersion=text(input.reportVersion||'',80,'報告された版');
   if(!title||!source||!version||(!body&&!url))throw Error('資料名、対象版、出典と本文または保管先を入力してください。');
-  if(url){
-   const location=new URL(url);
-   if(location.protocol!=='https:'||location.username||location.password)throw Error('保管先にはHTTPSのURLを指定してください。');
-  }
+  if(url!==''&&!handoffDocumentHref(url))throw Error('保管先には有効なHTTPSのURLを指定してください。');
   return this.mutate(value=>{
    const task=value.items.find(item=>item.id===id),run=task?.runs.at(-1);
    if(!run||run.id!==runId||run.status!=='completed'||task.status!=='done')throw Error('対象の完了記録が変わりました。開き直してください。');

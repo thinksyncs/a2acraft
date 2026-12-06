@@ -1,4 +1,5 @@
 import {worldText,setWorldLabel} from './i18n-world.js';
+import {handoffDocumentHref} from './handoff-document-url.js';
 import {mapTranscriptText} from './world-dialogue.js';
 
 const string = value => typeof value === 'string' ? value.trim() : '';
@@ -17,13 +18,7 @@ function deliveryDocument(doc) {
   const kind = doc.kind;
   if (doc.status === 'unavailable' || doc.sourceAccess === 'denied') return {kind,title,version,source,unavailable:true};
   const body = string(doc.body);
-  let url = '';
-  if (doc.url) {
-    try {
-      const location = new URL(doc.url);
-      if (location.protocol === 'https:' && !location.username && !location.password) url = location.href;
-    } catch {}
-  }
+  const url = title && source && version ? handoffDocumentHref(doc.url) : '';
   return {kind,title,version,source,body,url,unavailable:!body && !url};
 }
 

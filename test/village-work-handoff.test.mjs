@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {villageDemoActivityState,villageDemoChats} from '../public/village-demo.js';
 import {projectVillageWorkRecords} from '../public/village-work-records.js';
+import {isRegisteredHandoffLink} from '../electron/project-links.mjs';
 import {TodoStore} from '../todos.mjs';
 import {PartyRunner} from '../public/party-runner.js';
 
@@ -92,4 +93,37 @@ test('registered documents persist on the matching completed run and replay safe
   const run=saved.public().items[0].runs[0];
   assert.equal(run.handoff.documents.length,1);assert.equal(run.handoff.documents[0].body,doc.body);
   assert.equal(run.stepReceipts.length,4);assert.ok(run.stepReceipts.every(step=>!Object.hasOwn(step,'output')));
+});
+
+test('saved and historical handoff links use exactly the HTTPS address the desktop can open',async t=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'handoff-address-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const store=await new TodoStore(directory).load(),{done,read}=fixture(),run=done.runs[0];
+  const doc={kind:'releaseGuide',source:'運用台帳',title:'公開手順',version:'v1.0'};
+  const save=url=>store.registerHandoffDocument({...doc,url,id:done.id,runId:run.id});
+  await store.mutate(state=>state.items.push(done));
+  const raw='HTTPS://Docs.example.test:443/'+'文'.repeat(300)+'?edition=1#手順';
+  await save(raw);
+  const saved=store.public(), href=new URL(raw).href;
+  assert.equal(saved.items[0].runs[0].handoff.documents[0].url,raw);
+  assert.ok(href.length>2000);
+  run.handoff.documents=[{...doc,url:raw}];
+  assert.equal(read(done.id).delivery.documents[0].url,href);
+  assert.equal(isRegisteredHandoffLink(href,saved),true);
+  for(const url of ['https:docs.example.test','https:/docs.example.test','https://docs.example.test/a\\b',
+    'https://docs.example.test/a\nb','https://docs.example.test/a\t','https://user:pass@docs.example.test',
+    'https://docs.example.test/'+'x'.repeat(2000),'https://docs.example.test/'+'文'.repeat(950)]) {
+    await assert.rejects(save(url),/HTTPS/);
+    run.handoff.documents=[{...doc,url}];
+    const [legacy]=read(done.id).delivery.documents;
+    assert.equal(legacy.unavailable,true);
+    assert.equal(legacy.url,'');
+    assert.equal(isRegisteredHandoffLink(new URL(url).href,{version:1,items:[done]}),false);
+  }
+  assert.equal(store.public().items[0].runs[0].handoff.documents.length,1);
+  run.handoff.documents=[{...doc,version:'',url:'https://docs.example.test/'},
+    {...doc,url:'https:/old-invalid',body:'保存済みの本文'}];
+  const [missingInfo,inline]=read(done.id).delivery.documents;
+  assert.equal(missingInfo.unavailable,true);
+  assert.equal(inline.body,'保存済みの本文');assert.equal(inline.url,'');assert.equal(inline.unavailable,false);
 });
