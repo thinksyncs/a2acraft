@@ -229,6 +229,22 @@ test('switching at a map flag gives the selected leader the walk and encounter a
   assert.deepEqual(f.state, workBefore, 'map control leaves the saved roster, task and run unchanged');
 });
 
+test('chat identity follows the current formation even before the village opens', t => {
+  const f = fixture(t, {visible:false});
+  assert.equal(f.view.getControlledResident().name, 'a');
+  assert.equal(f.view.getResidentIdentity('a'), null, 'an empty party chat is not a settled resident yet');
+  f.chats[0] = {...f.chats[0], characterName:'Mira'};
+  assert.equal(f.view.getControlledResident().name, 'Mira', 'renaming keeps the same portrait and updates the visible name');
+  f.state.party = {party:{leaderId:'b', members:[{conversationId:'b'}]}};
+  assert.equal(f.view.getControlledResident().conversationId, 'b');
+  f.chats.splice(1,1);
+  assert.equal(f.view.getControlledResident(), null, 'a missing leader cannot be identified as a different party member');
+  f.state.party = {};
+  assert.equal(f.view.getControlledResident(), null);
+  f.state.village.overrides = [{conversationId:'a',kind:'software',stage:'planned'}];
+  assert.equal(f.view.getResidentIdentity('a').name, 'Mira', 'a manual building matches the map roster');
+});
+
 test('switching directly to a resident parks the leader, opens the matching chat and keeps control when the map reopens', t => {
   const {f,inspect}=teamFixture(t);
   const paused='todo:village-sample-pause', originalState=structuredClone(f.state);
@@ -468,6 +484,57 @@ test("Leaving a village mid-journey keeps the party on return and cancels stale 
   f.view.setVisible(false);f.advance(100);f.view.setVisible(true);f.advance(2);
   assert.deepEqual(f.party(),before);assert.deepEqual(f.hero(),leader);
   assert.equal(f.root.dataset.travelling,"");await Promise.resolve();assert.deepEqual(f.navigations,[]);
+});
+
+test('equipment resolves an empty party-member chat by id and leaves an unnamed legacy owner unresolved',t=>{
+  const f=fixture(t,{extraChats:[{id:'old',title:'Main',messages:[{role:'user',text:'A saved entry'}]},distantChat]});
+  const owners=f.view.getEquipmentOwners();
+  assert.equal(owners.get('a').conversationId,'a');
+  assert.equal(owners.get(distantChat.id).name,distantChat.characterName);
+  assert.equal(owners.has('old'),false);
+});
+
+test('direct chat validates its saved resident after startup without consuming the map pose',t=>{
+  let ready=false;
+  const id='resident:'+distantChat.id;
+  const pose={point:{x:580,y:430},members:[{x:580,y:430}],camera:{x:595,y:430,zoom:1},heading:.5};
+  const f=fixture(t,{visible:false,extraChats:[distantChat],
+    saved:{controls:{personal:{id,pose}}},meetingOptions:{isVillageReady:()=>ready}});
+  assert.equal(f.view.getControlledResident({forChat:true}),null);
+  ready=true;
+  assert.equal(f.view.getControlledSquadId(),id);
+  assert.equal(f.view.getControlledParty().leaderId,distantChat.id);
+  assert.equal(f.view.getControlledResident({forChat:true}).conversationId,distantChat.id);
+  f.reload();
+  assert.deepEqual(JSON.parse(f.storage.get(f.key)).controls.personal,{id,pose});
+  assert.equal(f.view.getControlledSquadId(),id);
+  f.view.setVisible(true);
+  assert.deepEqual(f.hero(),pose.point);
+
+  f.view.setVisible(false);
+  f.chats.splice(f.chats.findIndex(chat=>chat.id===distantChat.id),1);
+  f.reload();
+  assert.equal(f.view.getControlledSquadId(),'protagonist');
+  assert.equal(f.view.getControlledResident({forChat:true}).conversationId,'a');
+  f.view.setVisible(true);
+  assert.equal(f.element('village-control-notice').hidden,false);
+});
+
+test('reload retains the controlled squad, or reports that its record has gone',t=>{
+  const {f}=teamFixture(t),id='todo:village-sample-pause';
+  assert.equal(f.view.setControlledSquad(id),true);
+  const leader=f.view.getControlledResident().conversationId,place=f.hero(),camera=f.camera();
+  f.reload();
+  assert.equal(f.view.getControlledSquadId(),id);
+  assert.equal(f.view.getControlledResident().conversationId,leader);
+  assert.deepEqual(f.hero(),place);
+  assert.deepEqual(f.camera(),camera);
+  f.state.todos.items=f.state.todos.items.filter(todo=>'todo:'+todo.id!==id);
+  f.reload();
+  assert.equal(f.view.getControlledSquadId(),'protagonist');
+  assert.equal(f.element('village-control-notice').hidden,false);
+  f.reload();
+  assert.equal(f.element('village-control-notice').hidden,true);
 });
 
 test("Reload restores the party and camera together, including a journey stopped by closing",t=>{
@@ -783,4 +850,74 @@ test('the sample village never downloads a timetable, including with a restored 
   assert.equal(f.element('village-rail').hidden,false);
   toggle.checked=true;toggle.onchange();
   assert.equal(toggle.checked,false);assert.equal(calls,0);
+});
+
+
+test('a resident visit lifts, crosses and descends onto the named person, and reverses to the exact original view', t => {
+  const changes=[];
+  const f=fixture(t,{extraChats:[distantChat],meetingOptions:{onResidentVisitChange:state=>changes.push(state)}});
+  const original=f.camera(), controlled=f.view.getControlledSquadId();
+  const directory=f.element('village-directory'),context=f.element('village-context');
+  directory.open=true;assert.equal(context.open,true);
+  assert.equal(f.view.visitResident('missing'),false);
+  assert.equal(f.view.visitResident(distantChat.id),true);
+  const sampleFlight=()=>{
+    const phases=new Set();
+    let lowest=Infinity;
+    for(let i=0;i<22;i++){
+      phases.add(f.root.dataset.visitPhase);lowest=Math.min(lowest,Number(f.camera().zoom));f.advance(1,80);
+    }
+    for(const phase of ['ascent','crossing','descent'])assert.ok(phases.has(phase),phase);
+    return lowest;
+  };
+  assert.ok(sampleFlight()<Number(original.zoom));
+  const marker=f.element('village-visit-marker');
+  assert.equal(f.root.dataset.visitPhase,'arrived');
+  assert.equal(marker.hidden,false);assert.equal(marker.textContent,distantChat.characterName);
+  assert.ok(Math.abs(Number(f.camera().x)-Number(marker.dataset.worldX))<1);
+  assert.ok(Math.abs(Number(f.camera().y)-Number(marker.dataset.worldY))<1);
+  assert.equal(f.root.dataset.encounterId,undefined);
+  assert.equal(f.view.getControlledSquadId(),controlled);
+  f.view.saveView();
+  assert.deepEqual(JSON.parse(f.storage.get(f.key)).camera,{x:+original.x,y:+original.y,zoom:+original.zoom});
+  assert.equal(f.view.returnFromResidentVisit(),true);
+  assert.equal(f.root.dataset.visitDirection,'return');assert.ok(sampleFlight()<Number(original.zoom));
+  assert.deepEqual(f.camera(),original);assert.equal(marker.hidden,true);
+  assert.equal(context.open,true);assert.equal(directory.open,true);
+  assert.deepEqual(changes.map(record=>record?.phase),['visiting','arrived','returning',undefined]);
+});
+
+test('a visit can be interrupted, retargeted or exited without losing or persisting an intermediate camera',t=>{
+  const other={...distantChat,id:'second-watch',characterName:'サラ'};
+  const resets=[];
+  const f=fixture(t,{extraChats:[distantChat,other],meetingOptions:{onResidentVisitChange:(state,reason)=>{if(!state)resets.push(reason);}}}),origin=f.camera();
+  f.view.visitResident(distantChat.id);f.advance(4);f.element('village-zoom-in').click();
+  const manuallySet=f.camera();f.advance(18);
+  assert.deepEqual(f.camera(),manuallySet);assert.equal(f.root.dataset.visitPhase,'interrupted');
+  f.view.visitResident(other.id);f.advance(6);
+  f.view.returnFromResidentVisit();f.advance(2);
+  f.view.visitResident(distantChat.id);f.advance(20);
+  assert.equal(f.element('village-visit-marker').textContent,distantChat.characterName);
+  f.view.returnFromResidentVisit();f.advance(3);
+  f.view.setVisible(false);f.view.setVisible(true);
+  assert.deepEqual(resets,['leave']);
+  assert.deepEqual(f.camera(),origin);assert.equal(f.root.dataset.visitResident,undefined);
+  assert.equal(f.view.returnFromResidentVisit(),false);
+});
+
+test('reduced motion and paused views snap directly to the resident and back, including during a live layout update',t=>{
+  const f=fixture(t),origin=f.camera();
+  f.chats[0].status='running';f.chats.push(distantChat);
+  document.body.dataset.motion='reduced';
+  assert.equal(f.view.visitResident(distantChat.id),true);
+  assert.equal(f.root.dataset.visitPhase,'arrived');
+  assert.equal(f.element('village-visit-marker').hidden,false);
+  f.view.returnFromResidentVisit();assert.deepEqual(f.camera(),origin);
+  delete document.body.dataset.motion;
+  f.view.visitResident(distantChat.id);f.advance(3);
+  f.element('village-motion').click();
+  assert.equal(f.root.dataset.visitPhase,'arrived');
+  f.chats.pop();f.advance(1,400);f.view.render();
+  assert.equal(f.root.dataset.visitResident,undefined);
+  assert.deepEqual(f.camera(),origin);
 });

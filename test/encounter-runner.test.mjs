@@ -62,8 +62,7 @@ test('encounter residents actually receive the previous reply and explicitly agr
 test('turning off encounters before the first contact persists across restart', async () => {
   const first = harness();
   await first.runner.load();
-  assert.equal(first.runner.public().enabled, false);
-  await first.runner.configure(true);
+  assert.equal(first.runner.public().enabled, true);
   await first.runner.configure(false);
   const restarted = harness({saved: first.saved()});
   await restarted.runner.load();

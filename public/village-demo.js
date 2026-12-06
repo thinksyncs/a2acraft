@@ -46,6 +46,47 @@ const sampleSources={
 };
 export function villageDemoQuestSource(todoId){return sampleSources[todoId]||null;}
 
+const birthSampleId = 'village-demo-born-walk';
+const birthReportId = 'sample-birth-report-walk';
+const birthReadKey = 'a2acraft.sample-village.birth-report-walk.readAt';
+
+// Only the explicit birth rehearsal supplies these records. Its source lines
+// are the actual lines in the two sample residents' histories.
+export function restoreVillageBirthSample(chats, storage) {
+ const createdAt = Date.UTC(2026, 11, 6);
+ const question = worldText('川沿いを歩いてから公園で本を読むなら、どの橋で折り返そう？');
+ const topic = worldText('散歩と読書');
+ const title = worldText('川辺の読書散歩');
+ const sources = ['village-demo-17', 'village-demo-28'].map(id => {
+  const chat = chats.find(item => item.id === id);
+  return {id, name:chat.characterName || chat.title, messageId:id+'-answer'};
+ });
+ const messages = sources.map(({id, name, messageId}) => ({
+  id:birthSampleId+'-'+id, role:'assistant', createdAt, origin:'resident-twin',
+  residentSpeaker:{id, name}, text:chats.find(chat => chat.id === id).messages.find(message => message.id === messageId).text
+ }));
+ messages.push({...messages[1], id:birthSampleId+'-question', text:question, residentQuestion:true});
+ const chat = {id:birthSampleId, title, status:'idle', createdAt, updatedAt:createdAt, messages,
+  residentTwin:{key:birthSampleId, topic, sourceIds:sources.map(source => source.id), sources, method:'local-excerpts', question, createdAt}};
+ let readAt = null;
+ try {
+  const saved = Number(storage.getItem(birthReadKey));
+  if (Number.isSafeInteger(saved) && saved > 0) readAt = saved;
+ } catch {}
+ const report = {id:birthReportId, type:'chat.born', status:'born', title, body:'住民の対話から新しい会話が生まれました。',
+  occurredAt:createdAt, createdAt, source:{type:'chat', conversationId:chat.id}, readAt};
+ return {chat, inbox:{version:1, revision:1, items:[report], unreadCount:readAt === null ? 1 : 0}};
+}
+
+export function storeVillageBirthSampleRead(storage, inbox) {
+ const item = inbox?.items?.find(row => row.id === birthReportId);
+ if (!item) return;
+ try {
+  if (item.readAt === null) storage.removeItem(birthReadKey);
+  else if (Number.isSafeInteger(item.readAt) && item.readAt > 0) storage.setItem(birthReadKey, String(item.readAt));
+ } catch {}
+}
+
 // These records exist only in the labelled map preview. Its quest flags link
 // back to the corresponding fictional conversation, never to a server TODO.
 const formation=(name,ids)=>({name,leaderId:ids.at(-1),members:ids.map((conversationId,index)=>({conversationId,role:[worldText('調査'),worldText('執筆'),worldText('レビュー'),worldText('リーダー')][index%4]}))});
@@ -58,12 +99,14 @@ const building=formation(worldText('写真工房の隊'),['village-demo-2','vill
 const paused=formation(worldText('学習図書館の隊'),['village-demo-54','village-demo-66','village-demo-78','village-demo-6']);
 const returned=formation(worldText('在庫管理の隊'),['village-demo-90','village-demo-102','village-demo-114','village-demo-4']);
 const sampleTime=Date.UTC(2026,9,31,9);
-const sampleSteps=(party,statuses,outputs=[],roles=[])=>party.members.map((member,index)=>({...member,role:roles[index]||member.role,status:statuses[index],output:outputs[index]||'',error:statuses[index]==='interrupted'?worldText('画面確認の途中で中断しています。'):null}));
+const sampleSteps=(party,statuses,outputs=[],roles=[])=>party.members.map((member,index)=>({...member,id:member.conversationId+'-step',role:roles[index]||member.role,status:statuses[index],output:outputs[index]||'',error:statuses[index]==='interrupted'?worldText('画面確認の途中で中断しています。'):null}));
 const photoSteps=sampleSteps(building,['completed','running','pending','pending'],[worldText('【サンプル成果】撮影日・タグ・重複写真で整理する設計をまとめました。')],[worldText('整理方法の調査'),worldText('写真一覧の画面実装'),worldText('画像表示のレビュー'),worldText('リーダー・最終まとめ')]);
 const studySteps=sampleSteps(paused,['completed','completed','interrupted','pending'],[worldText('【サンプル成果】学習メモの検索条件を確認しました。'),worldText('【サンプル成果】メモ一覧とタグ入力の画面案を作りました。')],[worldText('学習メモの調査'),worldText('画面案の作成'),worldText('スマホ表示の確認'),worldText('リーダー・最終まとめ')]);
+studySteps[2].sourceMessageId=studySteps[2].conversationId+'-assignment';
+studySteps[2].failedAt=sampleTime;
 const stockSummary=worldText('【サンプル成果】在庫管理APIの入出庫・検索・権限チェックを確認し、公開手順をまとめました。');
 const stockSteps=sampleSteps(returned,['completed','completed','completed','completed'],[worldText('【サンプル成果】在庫管理APIの仕様を確認しました。'),worldText('【サンプル成果】入出庫と検索APIを実装しました。'),worldText('【サンプル成果】権限と在庫数のテストを確認しました。'),stockSummary],[worldText('API仕様の調査'),worldText('在庫APIの実装'),worldText('権限と在庫数の検証'),worldText('リーダー・最終まとめ')]);
-const sampleTodo=(id,title,status,party,runStatus,{description,criteria,artifact,location,steps=[]}={})=>({id,title,description:worldText('【村のサンプル依頼】')+description,criteria,source:{artifact,location},priority:'normal',due:'',mediaIds:[],status,assignee:{type:'party'},createdAt:sampleTime,updatedAt:sampleTime,runs:party?[{id:id+'-run',questId:id+'-quest',status:runStatus,party,steps,createdAt:sampleTime,updatedAt:sampleTime,...(runStatus==='paused'?{error:worldText('スマホ表示の確認で中断しました。次は画面の崩れを確認します。')}:{}),...(runStatus==='completed'?{completedAt:sampleTime,output:stockSummary}:{})}]:[]});
+const sampleTodo=(id,title,status,party,runStatus,{description,criteria,artifact,location,steps=[]}={})=>({id,title,description:worldText('【村のサンプル依頼】')+description,criteria,source:{artifact,location,sampleRequest:true,conversationId:sampleSources[id],messageId:sampleSources[id]+'-user'},priority:'normal',due:'',mediaIds:[],status,assignee:{type:'party'},createdAt:sampleTime,updatedAt:sampleTime,runs:party?[{id:id+'-run',questId:id+'-quest',status:runStatus,party,steps,createdAt:sampleTime,updatedAt:sampleTime,...(runStatus==='paused'?{error:worldText('スマホ表示の確認で中断しました。次は画面の崩れを確認します。')}:{}),...(runStatus==='completed'?{completedAt:sampleTime,output:stockSummary,handoff:{version:'v1.0',reportMessageId:party.leaderId+'-answer',documents:[]}}:{})}]:[]});
 const sampleItems=[
  sampleTodo('village-sample-work',worldText('写真整理ツールを実装する'),'doing',building,'running',{description:worldText('撮影日とタグで写真を探せる一覧画面を作っています。'),criteria:worldText('写真の一覧・絞り込み・重複の確認ができること。'),artifact:worldText('写真一覧とタグ検索の画面'),location:'workshop',steps:photoSteps}),
  sampleTodo('village-sample-wait',worldText('レシピ検索サイトを設計する'),'todo',null,null,{description:worldText('冷蔵庫の食材からレシピを探せる検索画面を設計します。'),criteria:worldText('食材・調理時間・人数で検索できる画面案を作ること。'),artifact:worldText('レシピ検索画面の設計案'),location:'library'}),

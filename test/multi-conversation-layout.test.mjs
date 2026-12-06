@@ -28,7 +28,9 @@ function fixture({layout=4,encounter=true}={}){
     view:'chat',pendingView:null,drafts:{'chat-1':'Second saved draft'},groupSelections:new Map(),panels,renderedNavigation:'',
     conversationRenderTimer:0,clearTimeout(){},document:{activeElement:null},CSS:{escape:value=>value},esc:value=>value,
     $:node,$$:()=>buttons,active:()=>false,setText(){},equipment:quiet,contextSharing:quiet,workspaceTabs:quiet,town:quiet,history:quiet,village:quiet,
-    updateComposer(){},persist(){},api(){throw Error('Changing layout must not create conversations');},
+    chatCaptions:()=>new Map(chats.map(chat=>[chat.id,chat.title])),
+    rememberReading(){context.readingPlaces.set(context.selected,{layout:context.layout});},readingPlaces:new Map(),
+    syncDraftRole(){},requestAnimationFrame(){},updateComposer(){},persist(){},api(){throw Error('Changing layout must not create conversations');},
     currentChatGroup(){return groups.find(group=>group.conversationIds.includes(context.selected));},
     endResidentConversation(){context.activeEncounter=null;},
     switchView(view,onSwitch){context.view=view;onSwitch?.();},
@@ -101,4 +103,15 @@ test('layout choices are visible controls outside the collapsed conversation men
   const controls=html.slice(layoutStart,menuStart);
   for(const value of [1,2,4])assert.match(controls,new RegExp('data-layout="'+value+'"'));
   assert.equal((html.match(/data-layout="4"/g)||[]).length,1);
+});
+
+test('returning to a conversation restores its last single or split layout',()=>{
+  const f=fixture({layout:1,encounter:false});
+  f.context.renderChats();f.context.select('chat-5','chat',undefined,4);
+  assert.equal(f.context.layout,4);
+  f.context.select('chat-0');
+  assert.equal(f.context.layout,1);
+  f.context.select('chat-5');
+  assert.equal(f.context.layout,4);
+  assert.equal(f.context.selected,'chat-5');
 });

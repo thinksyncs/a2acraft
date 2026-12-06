@@ -11,6 +11,7 @@ export async function deliverSend(conversation,input,execute){
     kind:input.kind||'send',text:input.text,model:input.model||null,
     effort:input.effort||'medium',expectedTurnId:input.expectedTurnId||null,
     attachmentIds:input.attachmentIds||[],
+    ...(input.senderId!==undefined?{senderId:input.senderId}:{}),
     ...(input.residentVisit?{residentVisit:input.residentVisit}:{}),
     ...(input.mapSquadId!==undefined?{mapSquadId:input.mapSquadId}:{})
   })).digest('hex');

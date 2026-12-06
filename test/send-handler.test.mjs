@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {createDraftPersistence} from '../public/draft-persistence.js';
+import {createVillageDrafts} from '../public/village-drafts.js';
 import {requestForSend,sendWasAccepted,restoreSendDraft} from '../public/send-delivery.js';
 import {validateUiState} from '../electron/security.mjs';
 
@@ -18,12 +19,15 @@ async function fixture({write,files=[]}={}){
   const end=source.indexOf("$('#stop-btn').onclick",start);assert.ok(start>=0&&end>start);
   const pending=deferred(),composer={},prompt={value:'original'},calls=[],notices=[],restores=[],snapshots=[];
   const server={conversations:[{id:'chat',status:'idle',messages:[]}]};
+  const draftRole={owner:'account',actorId:'leader',squadId:'home'};
+  const draftShelf=createVillageDrafts(),drafts=draftShelf.forRole(draftRole);
+  drafts.chat='original';
   let context,sequence=0,fetchCount=0;
   const desktopDrafts=write?createDraftPersistence({write}):null;
   context=vm.createContext({chatText,
     $:selector=>({'#composer':composer,'#prompt':prompt,'#model':{value:'model'},'#effort':{value:'medium'}})[selector],
-    residentVisitForChat:()=>null,
-    demo:false,projectChatCommand:()=>null,sendBlocked:false,pendingSends:new Set(),selected:'chat',drafts:{chat:'original'},sendRequests:{},steerPending:false,
+    residentVisitForChat:()=>null,chatController:()=>({conversationId:context.draftRole.actorId,name:'Leader'}),
+    demo:false,projectChatCommand:()=>null,sendBlocked:false,pendingSends:new Set(),selected:'chat',drafts,draftRole,draftShelf,sendRequests:draftShelf.requestsForRole(draftRole),steerPending:false,
     chats:[{id:'chat',status:'idle',messages:[]}],state:{policy:{ok:true}},desktopDrafts,
     requestForSend:(...args)=>requestForSend(...args,()=> 'request-'+(++sequence)),sendWasAccepted,restoreSendDraft,
     attachments:{take:()=>files,restore:(id,value)=>restores.push({id,files:value})},
@@ -42,7 +46,12 @@ test('resident visits reach the API and durable retry identity with the submitte
   f.context.residentVisitForChat=id=>id==='chat'?visit:null;
   const response=f.submit();await tick();
   assert.deepEqual(f.calls[0].data.residentVisit,visit);
-  assert.deepEqual(JSON.parse(f.context.sendRequests.chat.fingerprint).residentVisit,visit);
+  assert.equal(f.calls[0].data.senderId,'leader');
+  assert.equal(f.calls[0].data.draftRole,undefined);
+  const fingerprint=JSON.parse(f.context.sendRequests.chat.fingerprint);
+  assert.deepEqual(fingerprint.residentVisit,visit);
+  assert.equal(fingerprint.senderId,'leader');
+  assert.deepEqual(fingerprint.draftRole,f.context.draftRole);
   f.pending.resolve({ok:true});await response;
 });
 
@@ -95,6 +104,24 @@ test('send failure in a background conversation does not replace the selected co
   assert.equal(f.context.drafts.chat,'original');assert.equal(f.context.drafts.other,'other draft');assert.equal(f.prompt.value,'other draft');
 });
 
+test('a failed send to the same resident restores only the original author’s draft after switching roles',async()=>{
+  const f=await fixture(),originalAuthor=f.context.drafts,originalRequests=f.context.sendRequests,response=f.submit();await tick();
+  f.context.draftRole={...f.context.draftRole,actorId:'scout'};
+  f.context.drafts=f.context.draftShelf.forRole(f.context.draftRole);
+  f.context.sendRequests=f.context.draftShelf.requestsForRole(f.context.draftRole);
+  const scoutRequest={requestId:'scout-retry',fingerprint:'{}'};
+  f.context.sendRequests.chat=scoutRequest;
+  f.context.drafts.chat='from the scout';f.prompt.value=f.context.drafts.chat;
+  f.pending.reject(Error('Not accepted'));await response;
+  assert.equal(originalAuthor.chat,'original');
+  assert.equal(f.context.drafts.chat,'from the scout');
+  assert.equal(f.prompt.value,'from the scout');
+  assert.equal(JSON.parse(originalRequests.chat.fingerprint).draftRole.actorId,'leader');
+  assert.equal(originalRequests.chat.restoredDraft,'original');
+  assert.equal(f.context.sendRequests.chat,scoutRequest);
+  assert.equal(scoutRequest.restoredDraft,undefined);
+});
+
 test('a second send cannot overwrite a pending identity when a running update arrives before the first HTTP response',async()=>{
   const f=await fixture(),response=f.submit();await tick();
   const firstId=f.context.sendRequests.chat.requestId;
@@ -106,10 +133,18 @@ test('a second send cannot overwrite a pending identity when a running update ar
 test('visiting more than 128 chats does not let empty draft entries block the next real draft save',async()=>{
   const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const start=source.indexOf('function persist() {'),end=source.indexOf('\nfunction ',start+1);assert.ok(start>=0&&end>start);
-  const drafts=Object.fromEntries(Array.from({length:150},(_,i)=>['chat-'+i,'']));drafts.current='keep me';let saved;
+  const draftRole={owner:'account',actorId:'leader',squadId:'home'},draftShelf=createVillageDrafts(),drafts=draftShelf.forRole(draftRole);
+  for(let i=0;i<150;i++)drafts['chat-'+i]='';
+  drafts.current='keep me';
+  const otherRole={...draftRole,actorId:'scout'};draftShelf.forRole(otherRole).current='from the scout';
+  let saved;
   vm.runInNewContext(source.slice(start,end)+'\npersist();',{
-    drafts,sendRequests:{},selected:'current',layout:1,motionPreference:'system',storeKey:'fixture',
+    drafts,draftShelf,draftRole,hasDraftShelf:true,hasScopedSends:true,sendRequests:{},selected:'current',layout:1,motionPreference:'system',storeKey:'fixture',
     localStorage:{setItem(){}},desktopDrafts:{persist:value=>{saved=validateUiState(value);}}
   });
   assert.deepEqual(saved.drafts,{current:'keep me'});assert.equal(drafts.current,'keep me');
+  assert.deepEqual(saved.villageDrafts,[
+    {...draftRole,conversationId:'current',text:null},
+    {...otherRole,conversationId:'current',text:'from the scout'}
+  ]);
 });

@@ -1,8 +1,14 @@
 import {questText} from './i18n-quests.js';
+import {worldText} from './i18n-world.js';
 import {applyTranslations, getLocale, onLocaleChange} from './i18n.js';
 import {buildDailyReport,dailyReportMarkdown,validateDailyReportDate} from './daily-report.js';
 
 const $=selector=>document.querySelector(selector);
+// Inbox snapshots from an HTTP action and the event stream may arrive in
+// either order. Every durable write advances this revision, including reads.
+export function newestInbox(previous, incoming) {
+  return (previous?.revision ?? -1) > (incoming?.revision ?? -1) ? previous : incoming;
+}
 const node=(tag,value,className)=>{const element=document.createElement(tag);if(value!==undefined)element.textContent=value;if(className)element.className=className;return element;};
 const button=(label,attribute,id)=>{const value=node('button',label,'outline');value.type='button';if(attribute)value.dataset[attribute]=id;return value;};
 const dateLabel=value=>Number.isFinite(value)?new Date(value).toLocaleString(getLocale()):questText('発生日時不明');
@@ -14,7 +20,7 @@ const activityLabels={message:'会話','todo-created':'TODO登録','todo-complet
 const localInput=value=>{const date=new Date(value),pad=part=>String(part).padStart(2,'0');return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+'T'+pad(date.getHours())+':'+pad(date.getMinutes());};
 function dayInZone(zone){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(Date.now()).map(part=>[part.type,part.value]));return parts.year+'-'+parts.month+'-'+parts.day;}
 
-export function initActivity({api,getState,getChats,getModel=()=>({}),getContextBoard,onState,onOpen,notify,demo=false}){
+export function initActivity({api,getState,getChats,getModel=()=>({}),getContextBoard,onState,onOpen,onVisitBirth,notify,demo=false}){
  $('#inbox-view').innerHTML=`<div class="module-heading"><div><div class="eyebrow">LOCAL INBOX</div><h2 id="inbox-title"><span data-i18n="quests.お知らせ">お知らせ</span> <span id="inbox-unread-count" class="count-badge">0</span></h2><p data-i18n="quests.チャット・TODO・クエストの完了やエラー、予約した通知をここで確認できます。">チャット・TODO・クエストの完了やエラー、予約した通知をここで確認できます。</p></div><div class="activity-actions"><button id="inbox-refresh" type="button" class="outline"><span data-i18n="quests.更新">更新</span></button><button id="inbox-read-all" type="button" class="outline"><span data-i18n="quests.すべて既読にする">すべて既読にする</span></button></div></div><label class="activity-filter" for="inbox-filter"><span data-i18n="quests.表示">表示</span> <select id="inbox-filter"><option value="all" data-i18n="quests.すべて">すべて</option><option value="unread" data-i18n="quests.未読">未読</option><option value="completed" data-i18n="quests.完了">完了</option><option value="attention" data-i18n="quests.エラー・中断・確認">エラー・中断・確認</option></select></label><p id="inbox-error" class="module-error" role="alert" hidden></p><div id="inbox-list" class="activity-list" aria-live="polite"></div>`;
  $('#reports-view').innerHTML=`<div class="module-heading"><div><div class="eyebrow">DAILY REPORT · LOCAL RECORDS</div><h2 id="report-title"><span data-i18n="quests.日報">日報</span></h2><p data-i18n="quests.選んだ日の記録から日報を作ります。本文を編集し、アプリ内に保存できます。">選んだ日の記録から日報を作ります。本文を編集し、アプリ内に保存できます。</p></div></div><div class="report-controls"><label for="report-date"><span data-i18n="quests.日付">日付</span><input id="report-date" type="date" required></label><label for="report-timezone"><span data-i18n="quests.集計するタイムゾーン">集計するタイムゾーン</span><input id="report-timezone" value="Asia/Tokyo" maxlength="100" placeholder="Asia/Tokyo" required></label><button id="report-build" type="button" class="primary"><span data-i18n="quests.記録から作成">記録から作成</span></button><button id="report-load" type="button" class="outline"><span data-i18n="quests.保存済みを開く">保存済みを開く</span></button></div><p id="report-error" class="module-error" role="alert" hidden></p><p id="report-notice" class="module-note" role="status"></p><p id="report-summary" class="module-note"></p><div class="report-layout"><div class="activity-card"><h3 data-i18n="quests.日時付きの活動">日時付きの活動</h3><div id="report-activities" class="activity-list"></div><details id="report-undated-details"><summary id="report-undated-summary"><span data-i18n="quests.日時不明・現在の状態">日時不明・現在の状態</span></summary><div id="report-undated"></div><div id="report-current"></div></details></div><div class="activity-card report-editor"><label for="report-markdown" data-i18n="quests.日報の本文（Markdown・編集可）">日報の本文（Markdown・編集可）</label><textarea id="report-markdown" maxlength="100000" rows="16" spellcheck="false"></textarea><div class="activity-actions"><button id="report-save" type="button" class="primary"><span data-i18n="quests.アプリ内に保存">アプリ内に保存</span></button><button id="report-copy" type="button" class="outline"><span data-i18n="quests.本文をコピー">本文をコピー</span></button></div><p class="module-note" data-i18n="quests.日時不明の記録を当日の実績に含めません。会話の返信だけで作業完了とは扱いません。">日時不明の記録を当日の実績に含めません。会話の返信だけで作業完了とは扱いません。</p></div></div><details class="report-saved"><summary><span data-i18n="quests.保存済みの日報">保存済みの日報</span> <span id="report-saved-count">0</span><span data-i18n="quests.件">件</span></summary><div id="report-saved-list"></div></details>`;
  $('#schedules-view').innerHTML=`<div class="module-heading"><div><div class="eyebrow">SCHEDULED TASKS</div><h2 id="schedule-title-heading"><span data-i18n="quests.予約">予約</span></h2><p data-i18n="quests.指定した日時に通知、チャット、パーティのクエストを開始します。アプリが閉じていた間の予約は、次の起動時に確認します。">指定した日時に通知、チャット、パーティのクエストを開始します。アプリが閉じていた間の予約は、次の起動時に確認します。</p></div></div><p id="schedule-error" class="module-error" role="alert" hidden></p><section class="activity-card automation-settings"><h3 data-i18n="quests.自動実行と通知の設定">自動実行と通知の設定</h3><label class="module-checkbox"><input id="automation-enabled" type="checkbox"> <span data-i18n="quests.Automation Master · 通知と予約の自動開始をONにする">Automation Master · 通知と予約の自動開始をONにする</span></label><label class="module-checkbox"><input id="followup-enabled" type="checkbox"> <span data-i18n="quests.Auto Followup · 期限超過のTODOと中断中のクエストを1日1回通知">Auto Followup · 期限超過のTODOと中断中のクエストを1日1回通知</span></label><form id="automation-form" class="activity-actions"><label for="schedule-timezone"><span data-i18n="quests.フォローアップの基準タイムゾーン">フォローアップの基準タイムゾーン</span><input id="schedule-timezone" value="Asia/Tokyo" maxlength="100" required></label><button id="automation-save" type="submit" class="outline"><span data-i18n="quests.タイムゾーンを保存">タイムゾーンを保存</span></button></form><p id="schedule-master-note" class="module-note" role="status"></p><p class="module-note" data-i18n="quests.自動開始は保存した本文・モデルで行います。利用枠不足や開始後の再起動で停止した予約は、自動では再実行しません。読み取り専用設定は維持します。Teams返信の送信は専用画面で確認してください。">自動開始は保存した本文・モデルで行います。利用枠不足や開始後の再起動で停止した予約は、自動では再実行しません。読み取り専用設定は維持します。Teams返信の送信は専用画面で確認してください。</p></section><div class="schedule-layout"><form id="schedule-form" class="activity-card activity-form"><h3 id="schedule-editor-title"><span data-i18n="quests.通知を予約">通知を予約</span></h3><label for="schedule-action"><span data-i18n="quests.予約する操作">予約する操作</span><select id="schedule-action"><option value="notify" data-i18n="quests.Inboxへ通知">Inboxへ通知</option><option value="chat" data-i18n="quests.チャットを自動開始">チャットを自動開始</option><option value="party" data-i18n="quests.パーティのクエストを自動開始">パーティのクエストを自動開始</option></select></label><label for="schedule-title"><span data-i18n="quests.予約のタイトル">予約のタイトル</span><input id="schedule-title" maxlength="120" required></label><label for="schedule-due"><span data-i18n="quests.開始する日時">開始する日時</span><input id="schedule-due" type="datetime-local" required></label><p id="schedule-device-zone" class="module-note"></p><label for="schedule-target"><span id="schedule-target-label"><span data-i18n="quests.通知から開く対象">通知から開く対象</span></span><select id="schedule-target"><option value="none" data-i18n="quests.対象なし">対象なし</option><option value="party" data-i18n="quests.酒場のクエスト">酒場のクエスト</option></select></label><div id="schedule-execution-fields" class="schedule-execution-fields" hidden><label for="schedule-text"><span id="schedule-text-label"><span data-i18n="quests.チャットに渡す本文">チャットに渡す本文</span></span><textarea id="schedule-text" maxlength="8000" rows="5" placeholder="指定した時刻に処理する内容" data-i18n-placeholder="quests.指定した時刻に処理する内容"></textarea></label><div class="schedule-model-fields"><label for="schedule-model"><span data-i18n="quests.使用するモデル">使用するモデル</span><select id="schedule-model"></select></label><label for="schedule-effort"><span data-i18n="quests.思考の深さ">思考の深さ</span><select id="schedule-effort"></select></label></div><p id="schedule-party-note" class="module-note" hidden></p><p class="module-note" data-i18n="quests.保存した本文とモデルを予約ごとに使用します。利用枠が不足した場合は停止し、枠の回復後も手動で再予約するまで開始しません。">保存した本文とモデルを予約ごとに使用します。利用枠が不足した場合は停止し、枠の回復後も手動で再予約するまで開始しません。</p></div><div class="activity-actions"><button id="schedule-save" type="submit" class="primary"><span data-i18n="quests.予約を保存">予約を保存</span></button><button id="schedule-new" type="button" class="outline"><span data-i18n="quests.新規の予約に戻す">新規の予約に戻す</span></button></div><p id="schedule-action-note" class="module-note"><span data-i18n="quests.過去の日時も指定できます。MasterをONにすると通知します。通知済みの予約を再び通知するには、編集して保存してください。">過去の日時も指定できます。MasterをONにすると通知します。通知済みの予約を再び通知するには、編集して保存してください。</span></p></form><div><h3 data-i18n="quests.保存済みの予約">保存済みの予約</h3><div id="schedule-list" class="activity-list"></div></div></div>`;
@@ -23,7 +29,8 @@ export function initActivity({api,getState,getChats,getModel=()=>({}),getContext
  $('#schedules-view').insertBefore($('#schedules-view .schedule-layout'),$('#schedules-view .automation-settings'));
  const busy={inbox:false,report:false,schedule:false},keys={};let editingSchedule=null,zoneDirty=false,report=null,reportKey=null,reportStarted=false,modelInitialized=false;
  const emptyInbox={items:[],unreadCount:0},emptySchedules={enabled:false,followup:false,timeZone:'Asia/Tokyo',items:[]};
- const inboxState=()=>demo?emptyInbox:getState()?.inbox||emptyInbox;
+ const inboxState=()=>getState()?.inbox||emptyInbox;
+ const visitingBirths=new Set();
  const scheduleState=()=>demo?emptySchedules:getState()?.schedules||emptySchedules;
  const reportState=()=>demo?{items:[]}:getState()?.reports||{items:[]};
  $('#report-date').value=dayInZone('Asia/Tokyo');
@@ -34,7 +41,26 @@ export function initActivity({api,getState,getChats,getModel=()=>({}),getContext
   if(busy[section])return false;busy[section]=true;error(section==='report'?'report':section==='schedule'?'schedule':'inbox','');render();
   try{await operation();return true;}catch(value){error(section,value.message||questText('操作を完了できませんでした。'));return false;}finally{busy[section]=false;render();}
  }
- function setState(kind,value){onState(kind,value);render();}
+ function setState(kind,value){
+  if(kind==='inbox' && newestInbox(inboxState(),value)!==value)return;
+  onState(kind,value);render();
+ }
+ async function setInboxRead(id,read=true){
+  if(!demo){setState('inbox',await api(id?'inbox/read':'inbox/read-all',id?{id,read}:{}));return;}
+  const inbox=inboxState(),now=Date.now();
+  const items=inbox.items.map(item=>id&&item.id!==id?item:{...item,readAt:read?item.readAt??now:null});
+  setState('inbox',{...inbox,items,revision:(inbox.revision||0)+1,unreadCount:items.filter(item=>item.readAt===null).length});
+ }
+ async function visitBirth(item){
+  if(visitingBirths.has(item.id))return false;
+  visitingBirths.add(item.id);
+  try{
+   if(!await onVisitBirth?.(item))return false;
+   if(inboxState().items.some(entry=>entry.id===item.id && entry.readAt===null))await setInboxRead(item.id);
+   return true;
+  }catch(error){notify(error.message||questText('操作を完了できませんでした。'));return false;}
+  finally{visitingBirths.delete(item.id);}
+ }
  function selection(){return validateDailyReportDate($('#report-date').value,$('#report-timezone').value.trim());}
  const selectionKey=value=>value.date+'@'+value.timeZone;
  function actionRow(source){const actions=node('div',undefined,'activity-actions'),open=button(questText('開く'));open.onclick=()=>onOpen(source);actions.append(open);return actions;}
@@ -43,13 +69,14 @@ export function initActivity({api,getState,getChats,getModel=()=>({}),getContext
   $('#inbox-unread-count').textContent=String(value.unreadCount||0);$('#inbox-tab-count').textContent=String(value.unreadCount||0);
   const key=JSON.stringify([value.items,filter]);if(key!==keys.inbox){keys.inbox=key;const list=$('#inbox-list');list.replaceChildren();
    for(const item of items){const row=node('article',undefined,'inbox-item activity-card'+(item.readAt===null?' is-unread':''));row.dataset.inboxId=item.id;row.dataset.status=item.status;
-    const heading=node('div',undefined,'activity-item-heading');heading.append(node('h3',item.title),node('span',(item.readAt===null?questText('未読 · '):'')+(questText(statusLabels[item.status]||item.status)),'activity-status'));row.append(heading,node('p',item.body),node('small',dateLabel(item.occurredAt),'activity-time'));
-    const actions=node('div',undefined,'activity-actions');actions.append(button(questText('開く'),'inboxOpen',item.id),button(item.readAt===null?questText('既読にする'):questText('未読に戻す'),'inboxRead',item.id));row.append(actions);list.append(row);
+    const birth=item.type==='chat.born';
+    const heading=node('div',undefined,'activity-item-heading');heading.append(node('h3',item.title),node('span',(item.readAt===null?questText('未読 · '):'')+(birth?worldText('会話の誕生'):questText(statusLabels[item.status]||item.status)),'activity-status'));row.append(heading,node('p',birth?worldText('住民の対話から新しい会話が生まれました。'):item.body),node('small',dateLabel(item.occurredAt),'activity-time'));
+    const actions=node('div',undefined,'activity-actions');actions.append(button(birth?worldText('地図で見る'):questText('開く'),'inboxOpen',item.id),button(item.readAt===null?questText('既読にする'):questText('未読に戻す'),'inboxRead',item.id));row.append(actions);list.append(row);
    }
    if(!items.length)list.append(node('p',filter==='all'?questText('通知はまだありません。'):questText('この条件に合う通知はありません。'),'module-note'));
   }
-  $('#inbox-refresh').disabled=demo||busy.inbox;$('#inbox-read-all').disabled=demo||busy.inbox||!value.unreadCount;
-  for(const element of document.querySelectorAll('[data-inbox-read]'))element.disabled=demo||busy.inbox;
+  $('#inbox-refresh').disabled=demo||busy.inbox;$('#inbox-read-all').disabled=busy.inbox||!value.unreadCount;
+  for(const element of document.querySelectorAll('[data-inbox-read]'))element.disabled=busy.inbox;
   for(const element of document.querySelectorAll('[data-inbox-open]'))element.disabled=busy.inbox;
  }
  function reportEntries(container,items,dated){
@@ -147,8 +174,16 @@ export function initActivity({api,getState,getChats,getModel=()=>({}),getContext
  function clearSchedule(){editingSchedule=null;$('#schedule-title').value='';$('#schedule-due').value='';$('#schedule-action').value='notify';$('#schedule-text').value='';keys.targets='';renderScheduleEditor();$('#schedule-target').value='none';}
  async function configure(values){if(demo)return;await perform('schedule',async()=>{setState('schedules',await api('schedules/configure',values));});}
  $('#inbox-filter').onchange=renderInbox;$('#inbox-refresh').onclick=refreshInbox;
- $('#inbox-read-all').onclick=()=>{if(!demo)perform('inbox',async()=>setState('inbox',await api('inbox/read-all')));};
- $('#inbox-list').onclick=async event=>{const open=event.target.closest('[data-inbox-open]'),read=event.target.closest('[data-inbox-read]'),id=open?.dataset.inboxOpen||read?.dataset.inboxRead,item=inboxState().items.find(item=>item.id===id);if(!item||busy.inbox)return;if(open){if(!demo&&item.readAt===null)await perform('inbox',async()=>setState('inbox',await api('inbox/read',{id,read:true})));onOpen(item.source);}else if(!demo)await perform('inbox',async()=>setState('inbox',await api('inbox/read',{id,read:item.readAt===null})));};
+ $('#inbox-read-all').onclick=()=>perform('inbox',()=>setInboxRead());
+ $('#inbox-list').onclick=async event=>{
+  const open=event.target.closest('[data-inbox-open]'),read=event.target.closest('[data-inbox-read]');
+  const id=open?.dataset.inboxOpen||read?.dataset.inboxRead,item=inboxState().items.find(entry=>entry.id===id);
+  if(!item||busy.inbox)return;
+  if(!open)return perform('inbox',()=>setInboxRead(id,item.readAt===null));
+  if(item.type==='chat.born')return visitBirth(item);
+  if(item.readAt===null)await perform('inbox',()=>setInboxRead(id));
+  onOpen(item.source);
+ };
  $('#report-build').onclick=buildReport;$('#report-load').onclick=loadReport;
  $('#report-save').onclick=()=>{if(demo)return;perform('report',async()=>{const selected=selection();if(reportKey!==selectionKey(selected))throw Error(questText('この日付の日報を作成するか、保存済みの本文を開いてください。'));setState('reports',await api('reports/save',{...selected,markdown:$('#report-markdown').value}));$('#report-notice').textContent=questText('日報をアプリ内に保存しました。');});};
  $('#report-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#report-markdown').value);notify(questText('日報の本文をコピーしました。'));}catch{$('#report-markdown').focus();$('#report-markdown').select();notify(questText('コピーできませんでした。選択された本文を手動でコピーしてください。'));}};
@@ -185,5 +220,5 @@ export function initActivity({api,getState,getChats,getModel=()=>({}),getContext
   for(const key of Object.keys(keys)) delete keys[key];
   renderDeviceZone();render();
  });
- render();return {render,open:view=>{render();if(view==='inbox')return refreshInbox();if(view==='reports'&&!reportStarted)return buildReport();}};
+ render();return {render,visitBirth,open:view=>{render();if(view==='inbox')return refreshInbox();if(view==='reports'&&!reportStarted)return buildReport();}};
 }

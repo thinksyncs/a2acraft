@@ -34,7 +34,8 @@ test("Desktop helpers are bundled while desktop test modules stay outside the ap
   for(const file of [...owned].filter(file=>/^electron\/[^/]+\.mjs$/.test(file)&&!file.endsWith(".test.mjs"))){
     for(const specifier of localImports(await source(file))){
       const dependency=path.posix.normalize(path.posix.join("electron",specifier));
-      assert.ok(/^electron\/[^/]+\.(?:mjs|cjs)$/.test(dependency)&&!dependency.endsWith(".test.mjs"),`${file} imports unpackaged ${dependency}`);
+      const included=/^electron\/[^/]+\.(?:mjs|cjs)$/.test(dependency)||files.includes(dependency);
+      assert.ok(included&&!dependency.endsWith(".test.mjs"),`${file} imports unpackaged ${dependency}`);
       assert.ok(owned.has(dependency),`${file} imports missing ${dependency}`);
     }
   }

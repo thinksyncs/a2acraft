@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import {randomUUID} from 'node:crypto';
 import {buildResidentContext, residentPartyKey} from '../public/resident-companions.js';
 import {deliverSend} from '../send-delivery.mjs';
+import {villageChatIdentity} from '../public/village-model.js';
 import {projectVillageActivities} from '../public/village-activity.js';
 import {villageControlTarget} from '../public/village-party-control.js';
 import {teamChatRecipient} from '../public/village-team-chat.js';
@@ -20,7 +21,7 @@ async function fixture({running = false, executionMode = 'online'} = {}) {
     return source.slice(first, last);
   };
   const executionPolicy = section('const localModeReason=', '\nconst clients='),
-    send = section('function residentTurnContext(',  '\nlet partyWaiter='),
+    send = section('function senderAttribution(',  '\nlet partyWaiter='),
     steer = section('async function steer(c,', '\nasync function attachContexts');
   const routes = ['/api/send', '/api/steer'].map(route => {
     const line = source.split('\n').find(line => line.startsWith("   if(p==='" + route + "')"));
@@ -35,7 +36,7 @@ async function fixture({running = false, executionMode = 'online'} = {}) {
   const todos = {public: () => ({items: [alternate]})};
   const calls = [], saves = [], released = [];
   const context = vm.createContext({
-    buildResidentContext, deliverSend, projectVillageActivities, villageControlTarget, teamChatRecipient, randomUUID, conversations, parties, todos, boardPublic: () => ({}), village: {public: () => ({overrides: []})}, c: recipient,
+    buildResidentContext, deliverSend, villageChatIdentity, projectVillageActivities, villageControlTarget, teamChatRecipient, randomUUID, conversations, parties, todos, boardPublic: () => ({}), village: {public: () => ({overrides: []})}, c: recipient,
     historyImportIds: new Set(), conversationWorkspaces: {snapshot: () => ({turn: {sandboxPolicy: {type: 'readOnly'}}})},
     projects: {active: new Map()}, assertBoardAvailable() {}, hasScheduledRun: () => false,
     scheduledStarting: null, generationWaiter: null, teamsWaiter: null, startingTodo: false,
@@ -97,6 +98,19 @@ test('actual steer route preserves the turn target and adds the current companio
   assert.equal(f.calls[0].params.input.at(-1).text, f.body.text);
   assert.equal(f.recipient.messages[0].steer, true);
   assert.equal(f.recipient.messages[0].residentContext.companions[0].id, 'engineer');
+});
+
+test('send and steer preserve the sending character at delivery and bind retries to that role', async () => {
+  for (const [route,running] of [['/api/send',false],['/api/steer',true]]) {
+    const f = await fixture({running});
+    const body = {...f.body, senderId:'engineer', ...(running ? {expectedTurnId:'turn-current'} : {})};
+    await f.dispatch(route,body);
+    f.companion.characterName='別名';
+    await f.dispatch(route,body);
+    await assert.rejects(f.dispatch(route,{...body,senderId:'resident'}),/同じ送信ID/);
+    assert.equal(f.calls.length,1);
+    assert.deepEqual(plain(f.recipient.messages[0].sentAs),{conversationId:'engineer',name:'リナ'});
+  }
 });
 
 test('ordinary chat sends do not implicitly share the configured party history', async () => {

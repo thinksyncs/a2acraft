@@ -246,17 +246,33 @@ function validOverrides(values){
   return result;
 }
 
+export function villageChatIdentity(chat) {
+  if (!chat || typeof chat.id !== 'string' || !chat.id || chat.id.length > 512) return null;
+  const title = bounded(mapTranscriptText(chat.title),120) || worldText('会話');
+  const name = bounded(mapTranscriptText(chat.characterName),80) || title;
+  return {conversationId:chat.id, name, title};
+}
+
+// A saved party can already include a named member with an empty conversation.
+// Map residents additionally need conversation history or a manual building.
+export function villageResidentIdentity(chat, override) {
+  const hasHistory = Array.isArray(chat?.messages) && chat.messages.some(message => ['user','assistant'].includes(message?.role));
+  if (!hasHistory && override?.kind !== 'software' && !stageIds.has(override?.stage)) return null;
+  return villageChatIdentity(chat);
+}
+
 /** Pure projection: no network requests, storage writes, or conversation edits. */
 export function projectVillage(chats,overrides=[]){
   const residents=[],projects=[],seen=new Set(),settings=validOverrides(overrides);
   const stats={population:0,projects:0,working:0,stages:Object.fromEntries(VILLAGE_STAGES.map(stage=>[stage.id,0]))};
   for(const chat of Array.isArray(chats)?chats:[]){
-    if(!chat||typeof chat.id!=='string'||!chat.id||chat.id.length>512||seen.has(chat.id))continue;
-    const override=settings.get(chat.id),manualStage=stageIds.has(override?.stage)?override.stage:null;
+    if(!chat||seen.has(chat.id))continue;
+    const override=settings.get(chat.id),identity=villageResidentIdentity(chat,override);
+    if(!identity)continue;
+    const manualStage=stageIds.has(override?.stage)?override.stage:null;
     const messages=(Array.isArray(chat.messages)?chat.messages:[]).filter(message=>['user','assistant'].includes(message?.role));
-    if(!messages.length&&override?.kind!=='software'&&!manualStage)continue;
     seen.add(chat.id);
-    const title=bounded(mapTranscriptText(chat.title),120)||worldText('会話'),name=bounded(mapTranscriptText(chat.characterName),80)||title;
+    const {name,title}=identity;
     const status=string(chat.status)||'idle',activity=activities.has(status)?'working':status==='failed'?'attention':'resting';
     const times=[timestamp(chat.updatedAt),...messages.map(message=>timestamp(message.createdAt))].filter(value=>value!==null);
     const seed=hash(chat.id),resident={id:chat.id,conversationId:chat.id,name,title,status,activity,seed,appearance:residentAppearance(seed),messageCount:messages.length,updatedAt:times.reduce((latest,time)=>latest===null||time>latest?time:latest,null),projectId:null,delegation:villageDelegation(chat)};

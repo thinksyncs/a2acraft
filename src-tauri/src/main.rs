@@ -242,16 +242,12 @@ async fn desktop_request(
             let url = value.as_str().ok_or("Invalid URL")?;
             if !policy::trusted_external(url) {
                 let data = state.data_dir.join("data");
-                let read = |name: &str| {
-                    read_json(&data.join(name))
-                        .map_err(|e| e.to_string())
-                        .map(|v| v.unwrap_or(Value::Null))
-                };
+                let read = |name: &str| read_json(&data.join(name)).ok().flatten().unwrap_or(Value::Null);
                 if !policy::registered_project_link(
                     url,
-                    &read("world-artifacts.json")?,
-                    &read("projects.json")?,
-                ) {
+                    &read("world-artifacts.json"),
+                    &read("projects.json"),
+                ) && !policy::registered_handoff_link(url, &read("todos.json")) {
                     return Err("External URL rejected".into());
                 }
             }

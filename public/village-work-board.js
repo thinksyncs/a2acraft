@@ -2,6 +2,7 @@ import {getLocale} from './i18n.js';
 import {worldText} from './i18n-world.js';
 import {projectLink} from './project-link.js';
 import {createVillageWorkMap} from './village-work-map.js';
+import {renderQuestHandoff,documentRegistration} from './village-work-handoff.js';
 import {projectVillageWorkRecords} from './village-work-records.js';
 
 const groups = [
@@ -42,7 +43,7 @@ function status(record) {
   return label;
 }
 
-export function createVillageWorkBoard(host, {demo, openChat, openProject, openQuest, focusHandoff}) {
+export function createVillageWorkBoard(host, {demo, openChat, openProject, openQuest, saveDocument, focusHandoff}) {
   host.setAttribute('aria-labelledby','village-work-heading');
   const head = element('header');
   const heading = element('h3'); heading.id = 'village-work-heading';
@@ -63,10 +64,14 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
     dialog.scrollTop = previous.scroll;
   });
   const body = element('div',null,'work-dialog-body');
-  dialogHead.append(back, dialogTitle, close); dialog.append(dialogHead, body);
+  // Keep the active form mounted while streamed work records replace the read-only detail.
+  const editor = element('div',null,'work-dialog-body');
+  editor.hidden = true;
+  dialogHead.append(back, dialogTitle, close); dialog.append(dialogHead, body, editor);
   host.append(head, summary, dialog);
   let records = [], scoped = [], projects = new Map(), scope = '', activeId = null;
   let dialogTrigger, history = [], pageSize = 30, signature, visibleRecords = [], district = null;
+  let registration, registrationKey, renderedDetailKey, detailSignature;
   let previousProjects, previousLocale, previousOffline, previousRevision, previousLinks, refreshTimer;
 
   function recordButton(record, inList = false) {
@@ -77,7 +82,8 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
     const meta = element('span',null,'work-meta');
     const owner = record.owner || worldText('担当未記録');
     meta.append(status(record),element('small',owner));
-    action.append(meta, element('strong',record.title), element('small',record.nextAction,'work-next'));
+    const next = record.interruptions?.length ? record.interruptions.map(item=>item.role).filter(Boolean).join(' · ') : record.nextAction;
+    action.append(meta, element('strong',record.title), element('small',next || record.nextAction,'work-next'));
     action.title = [record.title,record.stage,owner,record.nextAction].filter(Boolean).join(' · ');
     return action;
   }
@@ -131,9 +137,17 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
     ]) if (value) facts.append(element('dt',worldText(label)),element('dd',value));
     body.append(facts);
     if (record.stale) body.append(element('p',worldText('更新が途切れています。最後に確認できた記録を表示しています。'),'work-stale'));
+    function follow(callback) {
+      dialogTrigger = null;
+      dialog.close();
+      callback();
+    }
+    const error = element('p'); error.setAttribute('role','alert'); error.hidden = true;
+    const openLink = (label,url) => projectLink(label,url,'',message=>{error.textContent=worldText('取得不能')+' · '+message;error.hidden=false;});
+    if (record.activity) body.append(renderQuestHandoff(record,{element,button,dateText,openLink,
+      openMessage:(id,anchor)=>follow(()=>openChat(id,anchor))}));
     body.append(element('h3',worldText('確認の根拠')));
     const proof = element('ul',null,'work-evidence');
-    const error = element('p'); error.setAttribute('role','alert'); error.hidden = true;
     for (const item of record.evidence) {
       const entry = element('li');
       const href = evidenceLink(item.url);
@@ -144,14 +158,21 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
     }
     body.append(proof.children.length ? proof : element('p',worldText('この工程の検証結果はまだ届いていません。')),error);
     const actions = element('footer');
-    function follow(callback) {
-      dialogTrigger = null;
-      dialog.close();
-      callback();
-    }
     if (record.projectId && openProject) actions.append(button(worldText('プロジェクトで開く'),()=>follow(()=>openProject(record.projectId,record.jobId))));
-    if (record.activity && openQuest) actions.append(button(worldText('依頼を開く →'),()=>follow(()=>openQuest(record.activity))));
-    if (record.conversationId && openChat) actions.append(button(worldText('元の会話を開く'),()=>follow(()=>openChat(record.conversationId,record.sourceMessageAnchor))));
+    if (record.originalRequest && openChat) {
+      const source=record.originalRequest;
+      actions.append(button(worldText('{name}への元の依頼',{name:source.name}),()=>follow(()=>openChat(source.conversationId,source.messageId))));
+    }
+    if (record.executionInstruction && openChat) {
+      const source=record.executionInstruction;
+      actions.append(button(worldText('リーダー「{name}」への実行指示',{name:source.name}),()=>follow(()=>openChat(source.conversationId,source.messageId))));
+    }
+    if (record.activity && openQuest && !(demo && record.activity.sampleRequest && record.originalRequest)) actions.append(button(worldText('依頼の詳細'),()=>follow(()=>openQuest(record.activity))));
+    if (record.activity && !record.originalRequest && record.conversationId && openChat && record.executionInstruction?.conversationId!==record.conversationId &&
+        record.delivery?.conversationId!==record.conversationId && !record.interruptions?.some(step=>step.conversationId===record.conversationId)) {
+      actions.append(button(worldText('{name}の会話を開く',{name:record.owner || worldText('担当')}),()=>follow(()=>openChat(record.conversationId))));
+    }
+    if (record.conversationId && openChat && !record.activity) actions.append(button(worldText('元の会話を開く'),()=>follow(()=>openChat(record.conversationId,record.sourceMessageAnchor))));
     if (record.dependencies?.length) {
       body.append(element('h3',worldText('先行する仕事')));
       for (const dep of record.dependencies) {
@@ -170,13 +191,32 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
     }
     body.append(actions);
   }
-  function drawDialog() {
+  function updateEditor(record) {
+    const key = saveDocument && record?.delivery && record.activity?.runId && record.activity.todoId
+      ? JSON.stringify([scope,record.projectId,record.id,record.activity.todoId,record.activity.runId]) : null;
+    if (key !== registrationKey) {
+      registrationKey = key;
+      registration = key ? documentRegistration(record,{element,saveDocument}) : null;
+      editor.replaceChildren(...(registration ? [registration.panel] : []));
+      editor.hidden = !registration;
+    }
+    registration?.update(record);
+  }
+  function drawDialog(refresh=false) {
+    const record = activeId === null ? null : scoped.find(row => row.id === activeId);
+    updateEditor(record);
+    const detailKey = record && JSON.stringify([scope,record.projectId,record.id,record.activity?.runId]);
+    const nextSignature = record?.activity ? JSON.stringify([detailKey,getLocale(),record]) : null;
+    if (refresh && nextSignature && nextSignature===detailSignature) return;
+    detailSignature = nextSignature;
+    const sameRecord = Boolean(detailKey && renderedDetailKey === detailKey);
+    renderedDetailKey = detailKey;
+    const expanded = sameRecord ? new Set(Array.from(body.querySelectorAll('details[open]'),node=>node.dataset.documentKey)) : new Set();
     const focused = body.contains(document.activeElement) ? document.activeElement : null;
     const scroll = dialog.scrollTop;
     body.replaceChildren(); close.textContent = worldText('閉じる');
     back.hidden = !history.length; back.textContent = worldText('戻る');
     if (activeId !== null) {
-      const record = scoped.find(row => row.id === activeId);
       if (record) renderDetail(record);
       else dialogTitle.textContent = worldText('この仕事の記録は見つかりません。');
     } else {
@@ -190,8 +230,12 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
         const firstNew = pageSize; pageSize += 30; drawDialog(); body.querySelectorAll('.work-list button')[firstNew]?.focus();
       }));
     }
+    const documents=Array.from(body.querySelectorAll('details[data-document-key]'));
+    for (const node of documents) node.open = expanded.has(node.dataset.documentKey);
     if (focused) {
-      const match = Array.from(body.querySelectorAll('button,a')).find(n => (focused.dataset.workId && focused.dataset.workId === n.dataset.workId) || n.textContent === focused.textContent);
+      const focusedDocument = sameRecord && focused.closest('details')?.dataset.documentKey;
+      const match = (focusedDocument && documents.find(node=>node.dataset.documentKey===focusedDocument)?.querySelector('summary')) ||
+        Array.from(body.querySelectorAll('button,a')).find(n => (focused.dataset.workId && focused.dataset.workId === n.dataset.workId) || n.textContent === focused.textContent);
       (match || close).focus({preventScroll:true});
     }
     dialog.scrollTop = scroll;
@@ -233,7 +277,7 @@ export function createVillageWorkBoard(host, {demo, openChat, openProject, openQ
       }
       const key = JSON.stringify([locale, next]);
       if (key === signature) return;
-      signature = key; records = next; drawSummary(); if (dialog.open) drawDialog();
+      signature = key; records = next; drawSummary(); if (dialog.open) drawDialog(true);
     },
     hide() { map.clearTrace(); clearTimeout(refreshTimer); previousLocale = null; if (dialog.open) dialog.close(); host.hidden = true; },
     markerLayer:map.layer,

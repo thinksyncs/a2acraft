@@ -64,6 +64,7 @@
       "electron/*.mjs",
       "!electron/*.test.mjs",
       "electron/preload.cjs",
+      "public/handoff-document-url.js",
       "package.json",
       "!node_modules/@openai/**/*"
     ],

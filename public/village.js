@@ -1,10 +1,11 @@
-import {characterPortrait} from './character-appearance.js';
+import {equipmentPresentation,equipmentSlots} from './equipment-catalog.js';
+import {characterIcon,characterPortrait} from './character-appearance.js';
 import {twinWorkStatus} from './resident-twin.js';
 import {worldText, worldBinding, setWorldLabel, onLocaleChange} from './i18n-world.js';
 import {mapBuildingBounds} from './world-map-models.js';
 import {projectModel} from './world-model-descriptors.js';
 import {mapStorage} from './map-storage.js';
-import {mapWheelCamera,createMapInputFrame} from './map-camera-input.js';
+import {mapWheelCamera,createMapInputFrame,mapFlightPose} from './map-camera-input.js';
 import {buildConversationAffinity} from './conversation-affinity.js';
 import {conversationTransit} from './conversation-transit.js';
 import {buildVillageSemanticLayout} from './village-semantic-layout.js';
@@ -15,7 +16,7 @@ import {createVillageContext,conversationRoadSigns,drawConversationRoadSigns} fr
 import {invitationsForVillage} from './village-initiative.js';
 import {createAmbientNotice} from './village-ambient.js';
 import {createVillageEncounters} from './village-encounters.js';
-import {projectVillage,VILLAGE_STAGES} from './village-model.js';
+import {projectVillage,villageChatIdentity,villageResidentIdentity,VILLAGE_STAGES} from './village-model.js';
 import {drawVillageWorld,drawVillageIslandBackground,drawVillageConversationFocus,worldPersonColor} from './village-art.js';
 import {delegationCacheKey,delegationSummary,villageDelegateActors} from './village-delegates.js';
 import {projectVillageActivities} from './village-activity.js';
@@ -43,10 +44,10 @@ const shortLabels={get planned(){return worldText('構想');},get building(){ret
 const iconPaths={find:'M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0',history:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',quests:'M5 21V3m0 1h14l-3 5 3 5H5',shop:'m4 4 16 16M7 3 3 7m14 10 4 4M5 19l14-14m-4-2 6 6',tavern:'M4 9h13v11H4zm13 2h3v6h-3M6 3v3m5-3v3m5-3v3',castle:'M3 21V5h4v4h3V3h4v6h3V5h4v16H3m7 0v-6h4v6',board:'M3 4h18v13H3zm4 13v4m10-4v4M7 8h10M7 12h7'};
 function iconButton(node,key,label){setWorldLabel(node,label,'title');setWorldLabel(node,label,'aria-label');node.replaceChildren();const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',iconPaths[key]);icon.append(path);node.append(icon);return node;}
 
-export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat,onOpenHistory,onOpenTwin,onOpenSample,replaceSampleHistory=false,onNavigate,onOpenBoard,onOpenQuest,onOpenWorkChat,onOpenWorkProject,getWorkOffline,teamMessaging,initiative,encounterActions}){
- const root=document.querySelector('#history-village');if(!root)return {render(){},setVisible(){},focus(){},openSquadRecord(){},getEncounter(){return null;},endEncounter(){},setControlledSquad(){return false;},getControlledSquadId(){return 'protagonist';},getControlledParty(){return null;}};
+export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,getState,onState,onOpenChat,onOpenHistory,onOpenTwin,onResidentVisitChange,onOpenSample,replaceSampleHistory=false,onNavigate,onOpenBoard,onOpenQuest,onOpenWorkChat,onOpenWorkProject,getWorkOffline,teamMessaging,initiative,encounterActions}){
+ const root=document.querySelector('#history-village');if(!root)return {render(){},setVisible(){},focus(){},visitResident(){return false;},returnFromResidentVisit(){return false;},openSquadRecord(){},getEncounter(){return null;},endEncounter(){},setControlledSquad(){return false;},getControlledSquadId(){return 'protagonist';},getControlledParty(){return null;},getControlledResident(){return null;},getResidentIdentity(){return null;},getEquipmentOwners(){return new Map();}};
  const workHost=document.querySelector('#village-work-board');
- const workBoard=workHost&&createVillageWorkBoard(workHost,{demo,openChat:onOpenWorkChat||(onOpenChat&&(id=>onOpenChat(id))),openProject:onOpenWorkProject,openQuest:onOpenQuest,focusHandoff});
+ const workBoard=workHost&&createVillageWorkBoard(workHost,{demo,openChat:onOpenWorkChat||(onOpenChat&&(id=>onOpenChat(id))),openProject:onOpenWorkProject,openQuest:onOpenQuest,saveDocument:demo?null:input=>api('todos/handoff-document',input),focusHandoff});
  root.classList.add('history-village');root.setAttribute('aria-labelledby','village-title');
  let visible=false,disposed=false,projection=projectVillage([],[]),signature='',district=0,selected=null,busy=false;
  let demoOverrides=[],demoRevision=0;
@@ -55,7 +56,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const title=make('h2',worldBinding('村'));title.id='village-title';title.tabIndex=-1;
  const intro=make('p',worldBinding('会話が村人に。ソフトづくりが建物に。'),'village-intro');headingCopy.append(title,intro);
  const headerActions=make('div',undefined,'village-header-actions');
- const find=iconButton(button('village-find',undefined,()=>{closeQuestPeek(false);directory.open=true;questDrawer.hidden=true;search.focus();}), 'find','村人を探す');find.setAttribute('aria-expanded','false');
+ const find=iconButton(button('village-find',undefined,openDirectory), 'find','村人を探す');find.setAttribute('aria-expanded','false');
  const history=iconButton(button('village-history',undefined,()=>onOpenHistory?.()),'history','履歴を取り込む');
  const questButton=iconButton(button('village-quests',undefined,()=>{questDrawer.hidden=!questDrawer.hidden;if(!questDrawer.hidden){closeQuestPeek(false);directory.open=false;questClose.focus();}questButton.setAttribute('aria-expanded',String(!questDrawer.hidden));}),'quests','依頼とパーティを見る');questButton.setAttribute('aria-expanded','false');headerActions.append(find,history,questButton);
  const twinLink=button('village-resident-twin',worldBinding('住民の対話'),()=>onOpenTwin?.());
@@ -63,6 +64,9 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const statistics=make('div',undefined,'village-statistics');setWorldLabel(statistics,'村の成長','aria-label');
  const stat=(id,label)=>{const row=make('div'),value=make('strong','0');value.id=id;row.append(value,make('span',label));statistics.append(row);return value;};
  const population=stat('village-population',worldBinding('人')),projectCount=stat('village-project-count',worldBinding('棟')),finished=stat('village-completed-count',worldBinding('完成'));
+ const controller=button('village-controller',undefined,()=>openResident(controller.dataset.conversationId),'village-controller');
+ const controllerFace=make('span'),controllerName=make('strong');controllerName.id='village-controller-name';
+ controller.append(controllerFace,make('span',worldBinding('操作中')),controllerName);
  headingCopy.append(statistics);
  const previewNote=make('p',undefined,'village-preview-note');previewNote.id='village-preview-note';previewNote.hidden=!demo;
  if(demo){
@@ -78,19 +82,26 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
    event.preventDefault();location.replace(back.href);
   };
   previewNote.append(back);
+  if(fromChat){headingCopy.classList.add('village-return-heading');headingCopy.append(previewNote);}
  }
- heading.append(headingCopy,previewNote,headerActions);
+ headingCopy.append(controller);
+ heading.append(headingCopy);
+ if(!previewNote.parentElement)heading.append(previewNote);
+ heading.append(headerActions);
  const mapSection=make('section',undefined,'village-map-section');setWorldLabel(mapSection,'村の風景','aria-label');
  const frame=make('div',undefined,'village-map-frame'),canvas=make('canvas');canvas.id='village-canvas';canvas.tabIndex=0;canvas.setAttribute('role','img');setWorldLabel(canvas,'冒険者の村。村人に話しかけ、建物やパーティを確認できます。Enterで名簿、矢印キーで見回す、WASDキーで仲間と歩きます。','aria-label');canvas.setAttribute('aria-describedby','village-map-help');
  const sites=make('div',undefined,'village-sites');setWorldLabel(sites,'この地区の建物','aria-label');
  const questSites=make('div',undefined,'village-quest-sites');setWorldLabel(questSites,'村にいるパーティ','aria-label');
  const speech=make('section',undefined,'village-speech');speech.id='village-speech';speech.hidden=true;speech.setAttribute('role','dialog');speech.setAttribute('aria-modal','false');speech.setAttribute('aria-labelledby','village-speech-name');
+ const speaker=make('div',undefined,'village-speaker'),speakerFace=make('span');
  const speechName=make('strong');speechName.id='village-speech-name';const speechClose=button('village-speech-close','×',()=>closeSpeech());setWorldLabel(speechClose,'吹き出しを閉じる','aria-label');
+ speaker.append(speakerFace,make('span',worldBinding('話し相手')),speechName);
  const speechWork=make('small',undefined,'resident-work-status');
  const speechRail=make('p',undefined,'village-rail-label');speechRail.hidden=true;
  const speechText=make('div');speechText.id='village-speech-text';
+ const speechBody=make('div',undefined,'village-speech-body');speechBody.append(speechWork,speechRail,speechText);
  const speechSwitch=button('village-speech-switch',worldBinding('乗り移る'),()=>switchResident(speechId));
- const speechActions=make('div',undefined,'village-speech-actions');speechActions.append(button('village-speech-chat',worldBinding('話す'),()=>{const id=speechId,snapshot=getEncounter();closeSpeech(false,{preserveEncounter:true});if(id)onOpenChat?.(id,snapshot);},'primary'),speechSwitch,button('village-speech-detail',worldBinding('詳しく'),()=>{const id=speechId;closeSpeech(false);if(id)openResident(id);}));speech.append(speechName,speechClose,speechWork,speechRail,speechText,speechActions);
+ const speechActions=make('div',undefined,'village-speech-actions');speechActions.append(button('village-speech-chat',worldBinding('村で話す'),()=>{const id=speechId,snapshot=getEncounter();closeSpeech(false,{preserveEncounter:true});if(id)onOpenChat?.(id,snapshot);},'primary'),speechSwitch,button('village-speech-detail',worldBinding('詳しく'),()=>{const id=speechId;closeSpeech(false);if(id)openResident(id);}));speech.append(speaker,speechClose,speechBody,speechActions);
  let invitationDismissed=false;
  const empty=make('aside',undefined,'village-empty');empty.id='village-empty';
  empty.append(make('strong',worldBinding('最初の村人を迎える')),make('p',worldBinding('会話をひとつ選ぶと、その仲間が島に住み始めます。')));
@@ -101,12 +112,14 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  empty.append(invitationActions);
  const places=make('div',undefined,'village-places');setWorldLabel(places,'道の先にある施設','aria-label');
  for(const place of VILLAGE_PLACES){const entry=button('village-enter-'+place.id,worldText("{name}に入る →", {name:place.shortName}),()=>{cancelTravel();onNavigate?.(place.id);},'village-place');entry.dataset.villagePlace=place.id;entry.hidden=true;entry.setAttribute('aria-label',worldText("{name}に入る",{name:place.name}));places.append(entry);}
- frame.append(canvas,sites,questSites);if(workBoard)frame.append(workBoard.markerLayer);frame.append(places,empty,speech);
+ const visitMarker=make('span',undefined,'village-visit-marker');visitMarker.id='village-visit-marker';visitMarker.hidden=true;
+ visitMarker.setAttribute('aria-hidden','true');
+ frame.append(canvas,sites,questSites);if(workBoard)frame.append(workBoard.markerLayer);frame.append(places,empty,speech,visitMarker);
  const mapControls=make('div',undefined,'village-map-controls'),cameraControls=make('div',undefined,'village-camera-controls');
  const zoomOut=button('village-zoom-out','−',()=>changeZoom(zoom/1.2));setWorldLabel(zoomOut,'村を縮小','aria-label');
- const fit=button('village-fit',worldBinding('全体へ'),()=>{workBoard?.clearTrace();if(travel)travel.follow=false;automaticZoom=false;fitIsland();draw();queueViewSave();});setWorldLabel(fit,'島全体を見る','aria-label');
+ const fit=button('village-fit',worldBinding('全体へ'),()=>{interruptVisit();workBoard?.clearTrace();if(travel)travel.follow=false;automaticZoom=false;fitIsland();draw();queueViewSave();});setWorldLabel(fit,'島全体を見る','aria-label');
  const zoomIn=button('village-zoom-in','＋',()=>changeZoom(zoom*1.2));setWorldLabel(zoomIn,'村を拡大','aria-label');cameraControls.append(zoomOut,fit,zoomIn);
- const follow=button('village-follow',worldBinding('歩行に追従'),()=>{if(!travel)return;travel.follow=true;automaticZoom=false;zoom=Math.max(zoom,.8);camera=travelCamera(heroPoint);draw();queueViewSave();});follow.hidden=true;cameraControls.append(follow);
+ const follow=button('village-follow',worldBinding('歩行に追従'),()=>{if(!travel)return;interruptVisit();travel.follow=true;automaticZoom=false;zoom=Math.max(zoom,.8);camera=travelCamera(heroPoint);draw();queueViewSave();});follow.hidden=true;cameraControls.append(follow);
  const returnHome=button('village-control-home',worldBinding('自分の隊に戻る'),()=>{if(setControlledSquad('protagonist'))closeQuestPeek();},'outline');returnHome.hidden=true;cameraControls.append(returnHome);
  const districtControls=make('div',undefined,'village-district-controls');
  const previous=button('village-district-prev','←',()=>changeDistrict(district-1));setWorldLabel(previous,'前の地区','aria-label');
@@ -188,7 +201,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const wayfinding=make('nav',undefined,'village-wayfinding');setWorldLabel(wayfinding,'道の先へ','aria-label');
  for(const place of VILLAGE_PLACES){const guide=button('village-travel-'+place.id,place.shortName,()=>travelTo(place.id),'village-waypoint');guide.dataset.destination=place.id;setWorldLabel(guide,place.shortLabel);guide.setAttribute('aria-label',worldText("{name}へ向かう",{name:place.name}));wayfinding.append(guide);}
  const journey=make('p',undefined,'village-journey');journey.id='village-journey';journey.setAttribute('role','status');journey.hidden=true;
- const neighborhoodContext=createVillageContext({onTalk:id=>openSpeech(id),getTransit:chat=>chatCache.get(chat?.id)?.transit});
+ const neighborhoodContext=createVillageContext({onTalk:id=>openSpeech(id,{immediate:true}),onVisit:id=>openSpeech(id),getTransit:chat=>chatCache.get(chat?.id)?.transit});
  root.replaceChildren(mapSection,heading,services,wayfinding,journey,directory,questDrawer,questPeek,neighborhoodContext.element,note);
 
  const detail=make('dialog',undefined,'village-detail');detail.id='village-detail';detail.setAttribute('aria-labelledby','village-detail-title');
@@ -197,6 +210,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const detailChat=make('p',undefined,'village-detail-chat');detailChat.id='village-detail-chat';
  const detailStage=make('p',undefined,'village-detail-stage');detailStage.id='village-detail-stage';
  const detailWork=make('p',undefined,'resident-work-status');
+ const detailEquipment=make('p');detailEquipment.id='village-detail-equipment';
  const detailRail=make('p',undefined,'village-rail-label');detailRail.hidden=true;
  const detailContent=make('div');detailContent.id='village-detail-content';
  const openChat=button('village-open-chat',worldBinding('この会話を開く →'),()=>{const id=selected;if(!id)return;detail.close();onOpenChat?.(id);},'primary');
@@ -212,21 +226,24 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  const save=button('village-save',worldBinding('村の記録を保存'),null,'primary');save.type='submit';
  const error=make('p',undefined,'village-error');error.id='village-error';error.hidden=true;error.setAttribute('role','alert');
  const feedback=make('p',undefined,'village-feedback');feedback.id='village-feedback';feedback.hidden=true;feedback.setAttribute('role','status');
- form.append(formHeading,kindLabel,kind,stageLabel,stage,correctionHelp,save,error,feedback);detail.append(detailHeader,detailChat,detailWork,detailStage,detailRail,detailActions,detailContent,evidence,form);document.body.append(detail);
+ form.append(formHeading,kindLabel,kind,stageLabel,stage,correctionHelp,save,error,feedback);detail.append(detailHeader,detailChat,detailEquipment,detailWork,detailStage,detailRail,detailActions,detailContent,evidence,form);document.body.append(detail);
  kind.onchange=()=>{if(kind.value==='resident')stage.value='auto';stage.disabled=kind.value==='resident'||busy;};
  let previousFocus=null;
  function overrides(){return demo?demoOverrides:getState()?.village?.overrides||[];}
  function openResident(id){
-  if(!projection.residents.some(item=>item.conversationId===id))return;
+  if(!getRecordIdentity(id))return;
   closeSpeech(false);
   selected=id;previousFocus=document.activeElement;centerResident(id);error.hidden=true;feedback.hidden=true;evidence.open=false;refreshDetail(true);detail.showModal();close.focus();syncAnimation();draw();
  }
  function refreshDetail(resetFields=false){
-  const resident=projection.residents.find(item=>item.conversationId===selected);if(!resident){if(detail.open)detail.close();return;}
+  const resident=getRecordIdentity(selected);if(!resident){if(detail.open)detail.close();return;}
   updateSwitchButton(detailSwitch,resident);
   const project=projection.projects.find(item=>item.conversationId===selected);
   updateRailLabel(detailRail,selected);detailTitle.textContent=resident.name;detailChat.textContent=resident.title;
   const chat=getChats().find(item=>item.id===selected);
+  const equipment=equipmentSlots.map(slot=>equipmentPresentation(chat?.equipment?.[slot])).filter(Boolean).map(item=>item.itemName);
+  detailEquipment.textContent=[chat?.characterName?'':worldText('{title} · 村人との対応未確認',{title:resident.title}),
+   worldText('装備 · {items}',{items:equipment.join(' · ')||worldText('なし')})].filter(Boolean).join(' · ');
   detailWork.textContent=twinWorkStatus(chat,getState());
   renderConversationDetails(detailContent,chat);
   detailStage.textContent=project?(project.source==='manual'?worldText('自分で指定した進み具合'):worldText('会話からの推定'))+' · '+project.stageLabel:worldText('この会話は、村で暮らす住民です。');detailStage.dataset.stage=project?.stage||'resident';
@@ -272,18 +289,29 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   saveEnabled:value=>{try{mapStorage.setItem(ambientKey,value?'on':'off');}catch{}}});
  let locallyPaused=false,zoom=1,automaticZoom=true,camera={x:500,y:320},dimensions={width:0,height:0},transform={scale:1,x:0,y:0};
  const viewKey=demo?'chat-ui-demo-village-view':'chat-ui-village-view';
+ function readSavedView(){
+  try{return JSON.parse(mapStorage.getItem(viewKey)||'null');}catch{return null;}
+ }
+ const villageScope=demo&&new URLSearchParams(location.search).get('village')==='sample'?'sample':'personal';
+ let savedControl=null;
+ const controlNotice=make('p',undefined,'village-control-notice');controlNotice.id='village-control-notice';
+ controlNotice.hidden=true;controlNotice.setAttribute('role','status');root.append(controlNotice);
  let savedView=readVillageView(null),savedHero=null,insetVisible=false,showLeaderView=false,insetInitialized=false,insetCamera=null,world3D=null,viewSaveTimer=0,leaderHeading=0,leaderPrevious=null;
- try{const value=JSON.parse(mapStorage.getItem(viewKey)||'null');savedView=readVillageView(value);railEnabled=value?.railEnabled===true;rail.restore(railEnabled);if(Array.isArray(value?.dismissedIdeas))for(const key of value.dismissedIdeas.slice(-200))if(typeof key==='string')dismissedIdeas.add(key);savedHero=value?.hero||null;showLeaderView=value?.showLeaderView===true;insetVisible=showLeaderView;insetCamera=value?.insetCamera||null;}catch{}
+ try{const value=readSavedView();savedView=readVillageView(value);savedControl=value?.controls?.[villageScope]||null;railEnabled=value?.railEnabled===true;rail.restore(railEnabled);if(Array.isArray(value?.dismissedIdeas))for(const key of value.dismissedIdeas.slice(-200))if(typeof key==='string')dismissedIdeas.add(key);savedHero=value?.hero||null;showLeaderView=value?.showLeaderView===true;insetVisible=showLeaderView;insetCamera=value?.insetCamera||null;}catch{}
  if(savedView.camera){camera={x:savedView.camera.x,y:savedView.camera.y};zoom=savedView.camera.zoom;automaticZoom=false;}
  district=savedView.district;
+ let visit=null;
  let drag=null,suppressMapClick=false,travel=null,arrivalFocus=null,travelVersion=0,arrivalMembers=null;
  let heard={};try{heard=JSON.parse(mapStorage.getItem('chat-ui-resident-heard'+(demo?'-demo':''))||'{}');}catch{}
  const media=matchMedia('(prefers-reduced-motion: reduce)'),context=canvas.getContext('2d');
  const inputFrame=createMapInputFrame(draw);
  const reducedMotion=()=>media.matches||document.body.dataset.motion==='reduced';
  const motionEnabled=()=>!locallyPaused&&!reducedMotion();
- const canAnimate=()=>visible&&!document.hidden&&!detail.open&&!document.querySelector('dialog[open], #workspace[inert], #workspace-menu:not([hidden])')&&motionEnabled()&&(travel||shownResidents.length>0||activities.protagonist||activities.squads.length>0)&&frame.clientWidth>0;
- function saveView(){clearTimeout(viewSaveTimer);viewSaveTimer=0;const homeView=controlledSquadId===homeSquadId?null:parkedPoses.get(homeSquadId);try{mapStorage.setItem(viewKey,JSON.stringify({mode:'2d',camera:homeView?.camera||{...camera,zoom},district,railEnabled,showLeaderView,insetCamera:world3D?.getCameraState()||insetCamera,
+ const canAnimate=()=>visible&&!document.hidden&&!detail.open&&!document.querySelector('dialog[open], #workspace[inert], #workspace-menu:not([hidden])')&&motionEnabled()&&(visit?.flight||travel||shownResidents.length>0||activities.protagonist||activities.squads.length>0)&&frame.clientWidth>0;
+ function saveView(){clearTimeout(viewSaveTimer);viewSaveTimer=0;const homeView=controlledSquadId===homeSquadId?null:parkedPoses.get(homeSquadId);try{
+  const controls={...readSavedView()?.controls};
+  if(!savedControl)controls[villageScope]=controlledSquadId===homeSquadId?null:{id:controlledSquadId,pose:currentPose()};
+  mapStorage.setItem(viewKey,JSON.stringify({mode:'2d',controls,camera:homeView?.camera||visit?.origin||{...camera,zoom},district,railEnabled,showLeaderView,insetCamera:world3D?.getCameraState()||insetCamera,
   dismissedIdeas:[...dismissedIdeas].slice(-200),hero:savedHero||(controlledSquadId===homeSquadId?currentPose():parkedPoses.get(homeSquadId))}));}catch{}}
  function queueViewSave(){clearTimeout(viewSaveTimer);viewSaveTimer=setTimeout(saveView,300);}
  function fail3D(){setInsetVisible(false);viewError.textContent=worldText('目線の小窓を表示できません。俯瞰地図はそのまま使えます。');viewError.hidden=false;insetToggle.disabled=true;}
@@ -315,7 +343,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  function closeSpeech(focus=true,{preserveEncounter=false}={}){if(!preserveEncounter)endEncounter({redraw:false});speech.hidden=true;speechId=null;speechAnchor=null;delete root.dataset.speechResident;if(focus&&visible)canvas.focus({preventScroll:true});draw();}
  function controlledLeader(){const group=heroScene||squadScenes.find(item=>item.isProtagonist);return group?.members.find(member=>member.isLeader||member.conversationId&&member.conversationId===group.leaderId)||group?.members[0]||heroPoint;}
  function isControlledLeader(member){const leader=controlledLeader();return member===leader||Boolean(member.conversationId&&member.conversationId===leader.conversationId);}
- function openSpeech(id){
+ function openSpeech(id,{immediate=false}={}){
   if(!retainControl())return;
   const person=projection.residents.find(r=>r.conversationId===id);if(!person)return;
   if(id===controlledLeader().conversationId){onOpenChat?.(id);return;}
@@ -325,6 +353,10 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   encounter={conversationId:id,name:person.name,person:{...person,...target},status:'approaching',heldAt:elapsed};
   refreshNearbyResidents();
   root.dataset.encounterId=id;root.dataset.encounterStatus='approaching';
+  if(immediate){
+   encounter.status='talking';root.dataset.encounterStatus='talking';draw();
+   onOpenChat?.(id,getEncounter());return;
+  }
   const terrain=movementTerrain(),goal=villageEncounterApproach(target,leader,[...movementObstacles(),...islandWaterObstacles(terrain.water,terrain.bridges)]);
   const title=String(person.title||''),journeyTitle=title.length>48?title.slice(0,48)+'…':title;
   if(!goal||!moveHero(goal.x,goal.y,()=>showSpeech(id),{preserveEncounter:true,follow:true,label:worldText("{name}へ移動中 · {title}", {name:person.name,title:journeyTitle})}))endEncounter();else directory.open=false;
@@ -334,11 +366,10 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   if(!encounter||encounter.conversationId!==id)return;encounter.status='talking';root.dataset.encounterStatus='talking';
   closeSpeech(false,{preserveEncounter:true});selectedSquadId=null;delete root.dataset.selectedSquad;questPeek.hidden=true;directory.open=false;questDrawer.hidden=true;questButton.setAttribute('aria-expanded','false');centerResident(id);
   world3D?.setMode('leader');world3D?.reset();
-  speechId=id;speechAnchor=residentPosition(resident);speech.dataset.conversationId=id;root.dataset.speechResident=id;speechName.textContent=resident.name;
+  speechId=id;speechAnchor=residentPosition(resident);speech.dataset.conversationId=id;root.dataset.speechResident=id;renderSpeaker(resident);
   const chat=getChats().find(c=>c.id===id),report=residentReport(chat||{id,title:resident.title,messages:[]},null,heard[id]);
   speechWork.textContent=twinWorkStatus(chat,getState());
   updateRailLabel(speechRail,id);renderEncounterContext(speechText,chat || {title:resident.title},report);
-  updateSwitchButton(speechSwitch,resident);
   speech.hidden=false;heard[id]=acknowledgeResidentReport(heard[id],report);try{mapStorage.setItem('chat-ui-resident-heard'+(demo?'-demo':''),JSON.stringify(heard));}catch{}speechClose.focus({preventScroll:true});draw();
  }
  function projectFor(resident){
@@ -368,7 +399,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   result.stats.population=result.residents.length;result.stats.projects=result.projects.length;
   return {value:result,changed};
  }
- function updateProjection(recheckActivities=false){
+ function updateProjection(recheckActivities=false,ensureResidentId=null){
   if(disposed)return;
   const chats=getChats()||[],cached=cachedProjection(chats);lastProjection=performance.now();
   const state=getState()||{},references=[state.party,state.todos,state.boardDispatch];let activityChanged=false;
@@ -378,15 +409,16 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   if((heldResident||cached.changed||activityChanged||recheckActivities)&&controlledSquadId!==homeSquadId){
    const retain=Boolean(heldResident&&!heldResident.project&&!heldResident.activity?.schedule);
    controlledParty=villageControlTarget(activities,controlledSquadId,cached.value.residents,{retain});
-   if(!controlledParty)released=switchParty(homeSquadId);
+   if(!controlledParty){released=switchParty(homeSquadId);if(released)showControlFallback();}
   }
   if(activityChanged)for(const id of parkedPoses.keys())if(id!==homeSquadId&&!villageControlTarget(activities,id))parkedPoses.delete(id);
-  if(!cached.changed&&!activityChanged&&!released&&signature){syncAnimation();return;}signature='ready';projection=cached.value;
+  const needsHome=ensureResidentId&&!semanticLayout?.homes.has(ensureResidentId)&&cached.value.residents.some(r=>r.conversationId===ensureResidentId);
+  if(!needsHome&&!cached.changed&&!activityChanged&&!released&&signature&&!(savedControl&&isVillageReady())){syncAnimation();return;}signature='ready';projection=cached.value;
   // A streaming delta never moves somebody's home underneath the player.
   // Recompute after settled content changes and preserve the current camera.
-  if(!semanticLayout||!chats.some(chat=>['starting','running','stopping'].includes(chat.status))){
+  if(needsHome||!semanticLayout||!chats.some(chat=>['starting','running','stopping'].includes(chat.status))){
    const affinity=buildConversationAffinity(chats),key=affinity.signature+'|'+projection.projects.map(p=>p.conversationId).sort().join('|');
-   if(!semanticLayout||key!==semanticSignature){
+   if(needsHome||!semanticLayout||key!==semanticSignature){
     const base=village3DScene({population:projection.residents.length});
     semanticLayout=buildVillageSemanticLayout({residents:projection.residents,projects:projection.projects,affinity,island:villageIsland(),
      terrain:base,obstacles:sceneBuildingObstacles(base),biomes:villageBiomes()});semanticSignature=key;
@@ -400,7 +432,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   population.textContent=String(projection.stats.population);projectCount.textContent=String(projection.stats.projects);finished.textContent=String(projection.stats.stages.complete||0);
   root.dataset.population=String(projection.stats.population);root.dataset.projectCount=String(projection.stats.projects);
   directorySummary.textContent=worldText("村の名簿 · {count}人", {count:projection.residents.length});updateEmptyNotice();
-  district=clamp(district,0,districtCount()-1);syncDistrict();renderDirectory();renderActivities();if(detail.open)refreshDetail();if(!speech.hidden)updateSwitchButton(speechSwitch,projection.residents.find(person=>person.conversationId===speechId));const heldId=encounter?.conversationId||speechId;if(heldId&&!projection.residents.some(item=>item.conversationId===heldId))closeSpeech(false);
+  district=clamp(district,0,districtCount()-1);syncDistrict();renderDirectory();renderActivities();if(detail.open)refreshDetail();if(!speech.hidden){const person=projection.residents.find(person=>person.conversationId===speechId);if(person)renderSpeaker(person);}const heldId=encounter?.conversationId||speechId;if(heldId&&!projection.residents.some(item=>item.conversationId===heldId))closeSpeech(false);
  }
  function updateEmptyNotice(){
   const hasPeople=projection.residents.length>0||activities.allSquads.some(squad=>squad.members.length>0);
@@ -418,6 +450,18 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   }
   contextKey='';
   restoreHeroView();
+  if(savedControl&&isVillageReady()){
+   const {id,pose}=savedControl;savedControl=null;
+   const target=villageControlTarget(activities,id,projection.residents,{retain:true});
+   if(target&&pose?.point&&Number.isFinite(pose.point.x)&&Number.isFinite(pose.point.y)&&Array.isArray(pose.members)&&pose.members.length&&pose.members.length<=8&&pose.members.every(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y))){
+    parkedPoses.set(id,{point:pose.point,members:pose.members,heading:Number.isFinite(pose.heading)?pose.heading:0});
+   }
+   if(!target||!switchParty(id,target))showControlFallback();
+   else{
+    const restoredCamera=readVillageView({camera:pose?.camera}).camera;
+    if(restoredCamera){camera={x:restoredCamera.x,y:restoredCamera.y};zoom=restoredCamera.zoom;}
+   }
+  }
   refreshNearbyResidents();
   root.dataset.district=String(district+1);root.dataset.renderedResidents=String(shownResidents.length);canvas.dataset.renderedResidents=String(shownResidents.length);
   districtLabel.textContent=worldText("集落 {current} / {total}", {current:district+1,total:districtCount()});previous.disabled=district===0;next.disabled=district>=districtCount()-1;
@@ -431,7 +475,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  function refreshNearbyResidents(){
   const partyIds=new Set([...(activities.protagonist?.members||[]),...visibleSquads().flatMap(squad=>squad.members)].map(member=>member.conversationId));
   if(controlledResidentId(controlledSquadId))partyIds.add(controlledParty.leaderId);
-  const held=encounter?.conversationId||speechId||selected;
+  const held=(visit?.phase!=='interrupted'&&visit?.id)||encounter?.conversationId||speechId||selected;
   shownResidents=projection.residents.filter(item=>!partyIds.has(item.conversationId)&&semanticLayout?.homes.has(item.conversationId)).sort((a,b)=>{
    if(a.conversationId===held)return -1;if(b.conversationId===held)return 1;
    const left=semanticLayout.homes.get(a.conversationId),right=semanticLayout.homes.get(b.conversationId);
@@ -441,6 +485,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  }
  function changeDistrict(value){cancelTravel();closeSpeech(false);district=clamp(value,0,districtCount()-1);const place=semanticLayout?.neighborhoods[district];if(place){camera={x:place.x,y:place.y};zoom=Math.max(zoom,1);automaticZoom=false;}syncDistrict();queueViewSave();}
  function focusHandoff(a,b){
+  interruptVisit();
   const {width,height}=dimensions,baseScale=Math.min(width/WORLD.width,height/WORLD.height);
   const scale=Math.min(width*.6/Math.max(100,Math.abs(b.x-a.x)),height*.5/Math.max(100,Math.abs(b.y-a.y)));
   zoom=clamp(scale/baseScale,villageOverviewCamera(width,height).zoom,2.5);
@@ -456,6 +501,77 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   const focused=villageResidentCamera(dimensions.width,dimensions.height,point,zoom);
   camera={x:focused.x,y:focused.y};zoom=focused.zoom;automaticZoom=false;draw();queueViewSave();
  }
+ function visitPosition(id){
+  if(!chatCache.has(id))return null;
+  const member=heroScene?.members.find(person=>person.conversationId===id)
+   ||squadScenes.flatMap(squad=>squad.members).find(person=>person.conversationId===id);
+  if(member)return member;
+  const resident=chatCache.get(id)?.value.residents[0];
+  return resident&&residentPatrols.has(id)?residentPosition(resident):null;
+ }
+ function restoreVisit(reason){
+  if(!visit)return;
+  const {origin,auto}=visit;visit=null;camera={x:origin.x,y:origin.y};zoom=origin.zoom;automaticZoom=auto;
+  visitMarker.hidden=true;delete root.dataset.visitResident;delete root.dataset.visitPhase;delete root.dataset.visitDirection;
+  onResidentVisitChange?.(null,reason);
+ }
+ function interruptVisit(){
+  if(!visit||visit.phase==='interrupted')return;
+  visit.flight=null;visit.phase='interrupted';visitMarker.hidden=true;root.dataset.visitPhase='interrupted';
+  onResidentVisitChange?.({id:visit.id,phase:'interrupted'});
+ }
+ function startVisitFlight(returning){
+  visit.phase=returning?'returning':'visiting';
+  visit.flight={from:{...camera,zoom},ms:0};
+  root.dataset.visitResident=visit.id;root.dataset.visitDirection=returning?'return':'outbound';
+  root.dataset.visitPhase='ascent';visitMarker.hidden=true;
+  automaticZoom=false;if(travel)travel.follow=false;
+  onResidentVisitChange?.({id:visit.id,phase:visit.phase});
+  draw();syncAnimation();
+ }
+ function visitResident(id){
+  if(!id||!visible||disposed)return false;
+  updateProjection(false,id);
+  if(!visitPosition(id)||!dimensions.width||!dimensions.height)return false;
+  const origin=visit?.origin||{...camera,zoom},auto=visit?.auto??automaticZoom;
+  visit={id,origin,auto,phase:'visiting',flight:null};
+  refreshNearbyResidents();startVisitFlight(false);return true;
+ }
+ function returnFromResidentVisit(){
+  if(!visit||!visible||disposed)return false;
+  if(visit.phase!=='returning')startVisitFlight(true);
+  return true;
+ }
+ function updateVisitCamera(){
+  if(!visit)return;
+  if(visit.phase==='interrupted'){if(!chatCache.has(visit.id))restoreVisit('missing');return;}
+  const returning=visit.phase==='returning',point=returning?visit.origin:visitPosition(visit.id);
+  if(!point){restoreVisit('missing');return;}
+  const {width,height}=dimensions,baseScale=Math.min(width/WORLD.width,height/WORLD.height);
+  const to=returning?visit.origin:villageResidentCamera(width,height,point,Math.max(visit.origin.zoom,1.5));
+  const flight=visit.flight;
+  if(flight&&motionEnabled()&&flight.ms<1050){
+   const pose=mapFlightPose(flight.from,to,flight.ms/1050,{width,height,baseScale});
+   camera={x:pose.x,y:pose.y};zoom=pose.zoom;root.dataset.visitPhase=pose.phase;return;
+  }
+  if(returning){restoreVisit('return');queueViewSave();return;}
+  camera={x:to.x,y:to.y};zoom=to.zoom;
+  if(flight){
+   visit.flight=null;visit.phase='arrived';root.dataset.visitPhase='arrived';
+   onResidentVisitChange?.({id:visit.id,phase:'arrived'});
+  }
+ }
+ function positionVisitMarker(){
+  const phase=root.dataset.visitPhase,show=visit&&root.dataset.visitDirection==='outbound'&&(phase==='descent'||phase==='arrived');
+  const target=show&&latestScene.people.find(person=>person.conversationId===visit.id);
+  visitMarker.hidden=!target;
+  if(!target)return;
+  visitMarker.textContent=target.name||chatCache.get(visit.id)?.chat?.characterName;
+  visitMarker.dataset.placement=dimensions.height<320?'below':'above';
+  visitMarker.style.left=(transform.x+target.x*transform.scale)+'px';
+  visitMarker.style.top=(transform.y+target.y*transform.scale)+'px';
+  visitMarker.dataset.worldX=String(target.x);visitMarker.dataset.worldY=String(target.y);
+ }
  function inspectionSquads(){return [...(activities.protagonist&&!activities.protagonist.activityId?[activities.protagonist]:[]),...activities.allSquads];}
  function selectedSquad(){return activities.allSquads.find(item=>item.id===selectedSquadId)||(selectedSquadId==='protagonist'?activities.protagonist:null);}
  function visibleSquads(){
@@ -464,14 +580,79 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   const others=activities.squads.filter(squad=>!pinned.includes(squad));
   return [...others.slice(0,Math.max(0,activities.squads.length-pinned.length)),...pinned];
  }
- function homeParty(){return activities.protagonist&&!activities.protagonist.activityId?activities.protagonist:soloParty;}
- function getControlledSquadId(){return controlledSquadId;}
- function getControlledParty(){return controlledSquadId===homeSquadId?homeParty():controlledParty;}
+ function homeParty(source=activities){return source.protagonist?.leaderId&&!source.protagonist.activityId?source.protagonist:soloParty;}
+ function getControlledSquadId(){return visible?controlledSquadId:chatViewParty()?.id||homeSquadId;}
+ function getControlledParty(){
+  if(!visible)return chatViewParty()||soloParty;
+  return controlledSquadId===homeSquadId?homeParty():controlledParty;
+ }
+ function getRecordIdentity(id){
+  const resident=projection.residents.find(item=>item.conversationId===id);
+  if(resident)return resident;
+  if(!id||![activities.protagonist,...activities.allSquads].some(squad=>squad?.members.some(person=>person.conversationId===id)))return null;
+  return villageChatIdentity(getChats().find(chat=>chat.id===id));
+ }
+ function getEquipmentOwners(){
+  const party=getState()?.party?.party,partyIds=new Set((party?.members||[]).map(member=>member.conversationId));
+  const settings=new Map(overrides().map(value=>[value.conversationId,value]));
+  const owners=new Map();
+  for(const chat of getChats()){
+   if(typeof chat.characterName!=='string'||!chat.characterName.trim())continue;
+   const resident=villageResidentIdentity(chat,settings.get(chat.id))||(partyIds.has(chat.id)&&villageChatIdentity(chat));
+   if(resident)owners.set(chat.id,resident);
+  }
+  return owners;
+ }
+ function getResidentIdentity(id){
+  if(!id)return null;
+  const chat=getChats().find(item=>item.id===id);
+  if(!chat)return null;
+  const override=overrides().findLast(item=>item?.conversationId===id);
+  return villageResidentIdentity(chat,override);
+ }
+ // The village is not rendered while a full-screen conversation is active.
+ // Read the current formation there, even if this session never opened the map.
+ let chatActivityInputs=[],chatActivities=null;
+ function chatViewParty(){
+  if(!isVillageReady())return null;
+  const state=getState()||{},chats=getChats();
+  // A chat can boot before the map has laid out the saved party. Its identity
+  // must come from the current roster; leave its saved position for the map.
+  const squadId=savedControl?.id||controlledSquadId;
+  if(squadId===homeSquadId&&!state.party?.party?.leaderId)return null;
+  const inputs=[chats,chats.length,state.party?.party,state.party?.quest,state.boardDispatch,...(state.todos?.items||[])];
+  if(!chatActivities||inputs.length!==chatActivityInputs.length||inputs.some((value,i)=>value!==chatActivityInputs[i])){
+   chatActivityInputs=inputs;chatActivities=projectVillageActivities(state,chats);
+  }
+  if(squadId===homeSquadId)return homeParty(chatActivities);
+  const id=controlledResidentId(squadId),resident=getResidentIdentity(id);
+  const chat=resident&&chats.find(item=>item.id===id);
+  const retain=chat&&!chat.project&&!chat.activity?.schedule;
+  const held=resident?[{...resident,activity:['starting','running','stopping'].includes(chat.status)?'working':'resting'}]:[];
+  const party=villageControlTarget(chatActivities,squadId,held,{retain});
+  return party||homeParty(chatActivities);
+ }
+ function getControlledResident({forChat=false}={}){
+  const party=visible&&!forChat?getControlledParty():chatViewParty();
+  if(!party?.leaderId)return null;
+  return villageChatIdentity(getChats().find(chat=>chat.id===party.leaderId));
+ }
+ function renderControlledResident(){
+  const resident=getControlledResident(),id=resident?.conversationId||'';
+  if(controller.dataset.conversationId!==id){
+   controller.dataset.conversationId=id;
+   controllerFace.replaceChildren(id?characterPortrait(id,'village-identity-portrait'):characterIcon('hero','village-identity-portrait'));
+  }
+  controllerName.textContent=resident?.name||worldText('あなた');
+  controllerName.title=controllerName.textContent;
+  controller.disabled=!getRecordIdentity(id);
+  controller.setAttribute('aria-label',worldText('{name}の住民の記録を開く',{name:controllerName.textContent}));
+ }
  function squadSceneFor(id){return heroScene?.id===id?heroScene:squadScenes.find(squad=>squad.id===id);}
  function orderedMembers(squad){return [...squad.members].sort((a,b)=>Number(Boolean(b.isLeader))-Number(Boolean(a.isLeader)));}
  function currentPose(){
   const members=travel?.engine.members||arrivalMembers||heroScene?.members||[heroPoint];
-  return {point:{...heroPoint},camera:{...camera,zoom},heading:leaderHeading,members:members.slice(0,8).map(({x,y})=>({x,y}))};
+  return {point:{...heroPoint},camera:visit?.origin||{...camera,zoom},heading:leaderHeading,members:members.slice(0,8).map(({x,y})=>({x,y}))};
  }
  function switchParty(id,target){
   let pose=parkedPoses.get(id);
@@ -507,6 +688,10 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   automaticZoom=false;zoom=Math.max(.8,zoom);camera=travelCamera(heroPoint);world3D?.setMode('leader');
   peekSignature='';queueViewSave();return true;
  }
+ function showControlFallback(){
+  setWorldLabel(controlNotice,'前回の隊は今は操作できないため、自分の隊に戻りました。');
+  controlNotice.hidden=false;saveView();
+ }
  function retainControl(){
   if(controlledSquadId===homeSquadId)return true;
   const id=controlledSquadId;
@@ -523,14 +708,22 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   if(id!==homeSquadId&&!target)return false;
   if(id===controlledSquadId)return true;
   if(!switchParty(id,target))return false;
-  syncDistrict();renderQuestPeek();renderDirectory();return true;
+  controlNotice.hidden=true;saveView();syncDistrict();renderQuestPeek();renderDirectory();return true;
+ }
+ function renderSpeaker(resident){
+  if(speaker.dataset.conversationId!==resident.conversationId){
+   speaker.dataset.conversationId=resident.conversationId;
+   speakerFace.replaceChildren(characterPortrait(resident.conversationId,'village-identity-portrait'));
+  }
+  speechName.textContent=resident.name;
+  updateSwitchButton(speechSwitch,resident);
  }
  function updateSwitchButton(control,resident){
   if(!resident){control.disabled=true;return;}
   const active=getControlledParty()?.leaderId===resident.conversationId;
   const unavailable=!active&&!residentControlTarget(activities,resident.conversationId,projection.residents);
   control.disabled=active||unavailable;
-  let label=control===detailSwitch?'乗り移って会話を開く':'乗り移る',description='{name}に乗り移って会話を開く';
+  let label='乗り移って会話を開く',description='{name}に乗り移って会話を開く';
   if(active){label='操作中';description='{name}を操作中';}
   if(unavailable){label='作業中';description='{name}は作業中です。住民の記録は確認できます。';}
   control.textContent=worldText(label);control.title=worldText(description,{name:resident.name});control.setAttribute('aria-label',control.title);
@@ -562,7 +755,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   camera={x:scene.x+(dimensions.width/2-desiredX)/scale,y:scene.y+(dimensions.height/2-desiredY)/scale};draw();
  }
  function selectSquad(id,{focus=true,idea=null}={}){
-  if(id===controlledSquadId&&controlledResidentId(id)){if(retainControl())onOpenChat?.(controlledParty.leaderId);return;}
+  if(id===controlledSquadId&&controlledResidentId(id)){if(retainControl())openResident(controlledParty.leaderId);return;}
   reviewedIdea=idea;ideaFeedback='';
   cancelTravel();if(id==='protagonist'&&activities.protagonist?.activityId)id=activities.protagonist.activityId;
   const squad=activities.allSquads.find(item=>item.id===id)||(id==='protagonist'?activities.protagonist:null);if(!squad)return;
@@ -641,13 +834,37 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   questButton.setAttribute('aria-label',worldText("依頼とパーティを見る · {total}件", {total:stats.total||0}));root.dataset.questCount=String(stats.total||0);
   questList.replaceChildren(...inspectionSquads().map(squad=>{const row=button('',undefined,()=>selectSquad(squad.id),'village-quest-row');row.dataset.villageQuestRow=squad.id;row.dataset.status=squad.status;row.append(make('strong',squad.partyName||squad.name||worldText('依頼のパーティ')),make('span',squad.title||worldText('次の冒険を待っています')),make('small',squad.statusLabel+(squad.details?.current?worldText(" · {role}を担当中", {role:squad.details.current.role}):'')));return row;}));renderQuestPeek();
  }
+ const partyChooser=make('dialog',undefined,'village-detail village-party-chooser');partyChooser.id='village-party-chooser';
+ const chooserTitle=make('h2',worldBinding('ここにいる隊を選ぶ'));chooserTitle.id='village-party-chooser-title';
+ partyChooser.setAttribute('aria-labelledby',chooserTitle.id);
+ const chooserList=make('div',undefined,'village-chooser-list');
+ const chooserClose=button('',worldBinding('閉じる'),()=>partyChooser.close());
+ partyChooser.append(chooserTitle,chooserList,chooserClose);document.body.append(partyChooser);
+ function pickSquadMarker(event,id){
+  // Keyboard activation identifies a specific named control.
+  if(!event?.detail){selectSquad(id);return;}
+  const underPointer=node=>{
+   const rect=node.getBoundingClientRect();
+   return event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom;
+  };
+  const flags=Array.from(questSites.children).filter(node=>node.dataset.villageQuest&&!node.hidden);
+  const labels=flags.filter(flag=>{const label=flag.firstElementChild;return label&&getComputedStyle(label).opacity!=='0'&&underPointer(label);});
+  const targets=labels.length?labels:flags.filter(underPointer);
+  if(targets.length<2){selectSquad(targets[0]?.dataset.villageQuest||id);return;}
+  chooserList.replaceChildren(...targets.map(flag=>button('',flag.title,()=>{
+   partyChooser.close();selectSquad(flag.dataset.villageQuest);
+  })));
+  partyChooser.showModal();chooserList.firstElementChild?.focus();
+ }
  function syncQuestSites(){
   const groups=[...visibleSquads(),...(activities.protagonist&&!activities.protagonist.activityId?[activities.protagonist]:[])];
+  if(controlledResidentId(controlledSquadId)&&controlledParty)groups.push(controlledParty);
+  renderControlledResident();
   returnHome.hidden=getControlledSquadId()==='protagonist';
   questSites.replaceChildren(...groups.flatMap(squad=>{
-   const control=button('',undefined,()=>selectSquad(squad.id),'village-quest-flag');
+   const control=button('',undefined,event=>pickSquadMarker(event,squad.id),'village-quest-flag');
    const controlled=squad.id===getControlledSquadId(),home=squad.id==='protagonist';
-   const status=home?worldText('自分の隊'):squad.statusLabel;
+   const status=home?worldText('自分の隊'):squad.statusLabel||worldText('村人');
    const label=controlled?(home?worldText('操作中'):worldText('操作中 · ')+status):status;
    control.dataset.villageQuest=squad.id;control.dataset.status=squad.status;control.dataset.motion=squad.motion;control.dataset.controlled=String(controlled);
    control.title=[squad.partyName||squad.name,squad.title,label].filter(Boolean).join(' · ');
@@ -663,6 +880,9 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
    idea.onfocus=control.onfocus;
    return [control,idea];
   }));
+ }
+ function openDirectory(){
+  closeQuestPeek(false);directory.open=true;questDrawer.hidden=true;search.focus();
  }
  function renderDirectory(){
   const query=normalized(search.value),matches=projection.residents.filter(item=>!query||normalized(item.name+' '+item.title).includes(query));
@@ -719,7 +939,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   heroPoint={...engine.position};heroGoal={...heroPoint};arrivalMembers=engine.members.map(({x,y})=>({x,y}));
   heroTrail=arrivalMembers.slice().reverse();if(!heroTrail.length)heroTrail=[{...heroPoint}];
  }
- function cancelTravel(){travelVersion++;arrivalFocus=null;if(travel?.walking){holdTravelPosition(travel.engine);travel.engine.cancel();}travel=null;root.dataset.travelling='';root.dataset.arrivedPlace='';delete root.dataset.travelRemainingSeconds;root.dataset.cameraFollowing='false';follow.hidden=true;journey.hidden=true;}
+ function cancelTravel(){interruptVisit();travelVersion++;arrivalFocus=null;if(travel?.walking){holdTravelPosition(travel.engine);travel.engine.cancel();}travel=null;root.dataset.travelling='';root.dataset.arrivedPlace='';delete root.dataset.travelRemainingSeconds;root.dataset.cameraFollowing='false';follow.hidden=true;journey.hidden=true;}
  function travelTo(id){
   if(!retainControl())return false;
   const place=VILLAGE_PLACES.find(item=>item.id===id);if(!place)return;
@@ -755,6 +975,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  function entranceBottomSpace(){return dimensions.width<600?132:76;}
  function travelCamera(point){
   const {width,height}=dimensions,scale=Math.min(width/WORLD.width,height/WORLD.height)*zoom;
+  if(!scale)return {x:point.x,y:point.y};
   // Keep the entrance and its action above the floating controls, including
   // short windows where centering the world point alone would hide the door.
   const entranceY=Math.min(height/2+80*scale,height-entranceBottomSpace()-62);
@@ -848,8 +1069,8 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   inputFrame.cancel();
   if(!context||!visible||!dimensions.width||!dimensions.height)return;
   lastPaint=performance.now();
+  updateTravel();updateVisitCamera();
   const {width,height}=dimensions,scale=Math.min(width/WORLD.width,height/WORLD.height)*zoom;
-  updateTravel();
   const island=villageIsland(),halfWidth=width/(2*scale),halfHeight=height/(2*scale),bounds=island.seaBounds;
   camera.x=halfWidth*2>=bounds.right-bounds.left?(bounds.left+bounds.right)/2:clamp(camera.x,bounds.left+halfWidth,bounds.right-halfWidth);
   camera.y=halfHeight*2>=bounds.bottom-bounds.top?(bounds.top+bounds.bottom)/2:clamp(camera.y,bounds.top+halfHeight,bounds.bottom-halfHeight);
@@ -881,6 +1102,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   root.dataset.controlledLeader=latestScene.leader.conversationId||'';
   if(encounter?.status==='talking')latestScene=villageEncounterSightline(latestScene,encounter.conversationId);
   if(encounter&&actors.person){root.dataset.encounterPersonHeading=String(actors.person.heading);root.dataset.encounterLeaderHeading=String(latestScene.leader.heading);root.dataset.encounterPose=JSON.stringify({person:{id:'resident:'+encounter.conversationId,x:actors.person.x,y:actors.person.y,heading:actors.person.heading},leader:latestScene.leader});root.dataset.encounterCamera=JSON.stringify(world3D?.getCameraState()||null);}
+  positionVisitMarker();
   if(insetVisible&&world3D)world3D.update(latestScene);drawVillageWorld(context,{time:elapsed,residents:positions,projects:projectSlots,population:projection.residents.length,selectedId:speechId||selected,squads:squadScenes,protagonist:heroScene,selectedSquadId,motion:canAnimate(),terrainVisible:!distant,delegates,roads:latestScene.roads,clearings:semanticLayout?.clearings||[]});
   drawConversationRoadSigns(context,roadSigns,scale,viewport);
   drawRailMarkers(context,positions,scale);
@@ -912,7 +1134,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
     continue;
    }
    const scene=squadSceneFor(control.dataset.villageQuest);control.hidden=!scene;control.dataset.selected=String(control.dataset.villageQuest===selectedSquadId);if(scene){control.style.left=transform.x+scene.x*scale-22+'px';control.style.top=transform.y+(scene.y-18)*scale-22+'px';}}
-  if(encounter?.status==='talking'){
+  if(encounter?.status==='talking'&&(!visit||visit.phase==='interrupted')){
   const avoid=[],parent=frame.getBoundingClientRect();
   if(insetVisible){const box=inset.getBoundingClientRect();avoid.push({left:box.left-parent.left,right:box.right-parent.left,top:box.top-parent.top,bottom:box.bottom-parent.top});}
   const labelAreas=[...questSites.querySelectorAll('span')].map(node=>node.getBoundingClientRect()).filter(box=>box.width&&box.height)
@@ -922,12 +1144,13 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   if(focus.length)root.dataset.encounterMarkers=JSON.stringify(focus.map(({actor,role,name,x,y,body,label})=>({id:actor.id||actor.conversationId,role,name,x,y,body,label})));
   else delete root.dataset.encounterMarkers;
   if(speechId&&!speech.hidden&&speechAnchor){const people=focus.length?focus:[speechAnchor,latestScene.leader].map(point=>({x:transform.x+point.x*scale,y:transform.y+point.y*scale}));
-   const place=villageSpeechPlacement({width,height,bubbleWidth:speech.offsetWidth,bubbleHeight:Math.max(speech.offsetHeight,speech.scrollHeight+2),people,avoid,
+   const chromeHeight=speech.offsetHeight-speechBody.offsetHeight;
+   const place=villageSpeechPlacement({width,height,bubbleWidth:speech.offsetWidth,bubbleHeight:chromeHeight+speechBody.scrollHeight,minHeight:chromeHeight+32,people,avoid,
     protectedAreas:focus.flatMap(marker=>[marker.body,marker.label])});speech.style.left=place.left+'px';speech.style.top=place.top+'px';speech.style.maxHeight=place.maxHeight+'px';}
   }else delete root.dataset.encounterMarkers;
  }
  function changeZoom(value){
-  if(travel)travel.follow=false;automaticZoom=false;
+  interruptVisit();if(travel)travel.follow=false;automaticZoom=false;
   const overview=villageOverviewCamera(dimensions.width,dimensions.height),next=clamp(value,overview.zoom,2.5);
   if(next<zoom&&next<=overview.zoom)camera={x:overview.x,y:overview.y};
   zoom=next;draw();queueViewSave();
@@ -935,25 +1158,25 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
  // Visible slow frames must advance real walking time. The previous 80 ms cap
  // made a 1 fps window walk 12.5 times slower. Hidden/paused intervals reset
  // lastFrame below; the 1 s ceiling only prevents jumps after system sleep.
- function tick(now){frameId=0;if(!canAnimate()){syncAnimation();return;}const delta=lastFrame?Math.min(1000,Math.max(0,now-lastFrame)):0;lastFrame=now;elapsed+=delta;if(now-lastPaint>=32){lastPaint=now;draw();}frameId=requestAnimationFrame(tick);}
+ function tick(now){frameId=0;if(!canAnimate()){syncAnimation();return;}const delta=lastFrame?Math.min(1000,Math.max(0,now-lastFrame)):0;lastFrame=now;elapsed+=delta;if(visit?.flight)visit.flight.ms+=Math.min(delta,120);if(now-lastPaint>=32){lastPaint=now;draw();}frameId=requestAnimationFrame(tick);}
  function syncAnimation(){
   const reduced=media.matches||document.body.dataset.motion==='reduced';pause.disabled=reduced;pause.textContent=reduced?worldText('静かな表示'):locallyPaused?worldText('動きを再開'):worldText('動きを止める');pause.setAttribute('aria-pressed',String(locallyPaused||reduced));
   const active=canAnimate();root.dataset.animated=String(active);if(active&&!frameId){lastFrame=0;frameId=requestAnimationFrame(tick);}else if(!active&&frameId){cancelAnimationFrame(frameId);frameId=0;lastFrame=0;}if(!active)draw();
  }
  const mapTarget=target=>target===canvas||Boolean(target.closest?.('.village-building,.village-quest-flag,.village-place'));
  frame.addEventListener('pointerdown',event=>{if(event.button!==0||!mapTarget(event.target))return;world3D?.setMode('leader');suppressMapClick=false;drag={id:event.pointerId,x:event.clientX,y:event.clientY,camera:{...camera},moved:false,ground:event.target===canvas};});
- frame.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;const dx=event.clientX-drag.x,dy=event.clientY-drag.y;if(Math.hypot(dx,dy)>6&&!drag.moved){drag.moved=true;if(travel)travel.follow=false;frame.setPointerCapture(event.pointerId);}if(drag.moved){event.preventDefault();automaticZoom=false;camera={x:drag.camera.x-dx/transform.scale,y:drag.camera.y-dy/transform.scale};draw();}});
+ frame.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;const dx=event.clientX-drag.x,dy=event.clientY-drag.y;if(Math.hypot(dx,dy)>6&&!drag.moved){interruptVisit();drag.moved=true;if(travel)travel.follow=false;frame.setPointerCapture(event.pointerId);}if(drag.moved){event.preventDefault();automaticZoom=false;camera={x:drag.camera.x-dx/transform.scale,y:drag.camera.y-dy/transform.scale};draw();}});
  frame.addEventListener('pointerup',event=>{if(!drag||drag.id!==event.pointerId)return;const {moved,ground}=drag;drag=null;if(frame.hasPointerCapture(event.pointerId))frame.releasePointerCapture(event.pointerId);if(moved){suppressMapClick=true;return;}if(!ground)return;const rect=canvas.getBoundingClientRect(),x=(event.clientX-rect.left-transform.x)/transform.scale,y=(event.clientY-rect.top-transform.y)/transform.scale;const groups=[...squadScenes,...(heroScene?[heroScene]:[])],partyHit=groups.flatMap(group=>group.members.map(member=>({id:group.id,member,distance:Math.hypot(member.x-x,member.y-9-y)}))).sort((a,b)=>a.distance-b.distance)[0];const nearest=positions.map(item=>({item,distance:Math.hypot(item.x-x,item.y-6-y)})).sort((a,b)=>a.distance-b.distance)[0];if(partyHit?.distance<Math.max(12,14/transform.scale)&&partyHit.distance<(nearest?.distance??Infinity)){if(partyHit.member.conversationId&&!isControlledLeader(partyHit.member))openSpeech(partyHit.member.conversationId);else selectSquad(partyHit.id);return;}if(nearest?.distance<Math.max(15,20/transform.scale))openSpeech(nearest.item.conversationId);else moveHero(x,y);});
  frame.addEventListener('click',event=>{if(suppressMapClick){event.preventDefault();event.stopImmediatePropagation();suppressMapClick=false;}},true);
  frame.addEventListener('pointercancel',()=>{drag=null;});
  frame.addEventListener('wheel',event=>{
-  if(!mapTarget(event.target))return;event.preventDefault();if(travel)travel.follow=false;automaticZoom=false;
+  if(!mapTarget(event.target))return;interruptVisit();event.preventDefault();if(travel)travel.follow=false;automaticZoom=false;
   const rect=canvas.getBoundingClientRect(),baseScale=Math.min(dimensions.width/WORLD.width,dimensions.height/WORLD.height);
   const next=mapWheelCamera({...camera,zoom},event,{...dimensions,baseScale,minZoom:villageOverviewCamera(dimensions.width,dimensions.height).zoom,maxZoom:2.5,
    anchor:{x:event.clientX-rect.left,y:event.clientY-rect.top}});
   camera={x:next.x,y:next.y};zoom=next.zoom;inputFrame.request();
  },{passive:false});
- canvas.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();find.click();}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();if(travel)travel.follow=false;camera.x+=event.key==='ArrowLeft'?-60:event.key==='ArrowRight'?60:0;camera.y+=event.key==='ArrowUp'?-60:event.key==='ArrowDown'?60:0;draw();}else if(['w','a','s','d'].includes(event.key.toLowerCase())){event.preventDefault();const key=event.key.toLowerCase();world3D?.setMode('leader');moveHero(heroPoint.x+(key==='a'?-60:key==='d'?60:0),heroPoint.y+(key==='w'?-60:key==='s'?60:0));}});
+ canvas.addEventListener('keydown',event=>{if(event.key==='Escape'&&visit){event.preventDefault();returnFromResidentVisit();return;}if(event.key==='Enter'||event.key===' '){event.preventDefault();find.click();}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();interruptVisit();automaticZoom=false;if(travel)travel.follow=false;camera.x+=event.key==='ArrowLeft'?-60:event.key==='ArrowRight'?60:0;camera.y+=event.key==='ArrowUp'?-60:event.key==='ArrowDown'?60:0;draw();}else if(['w','a','s','d'].includes(event.key.toLowerCase())){event.preventDefault();const key=event.key.toLowerCase();world3D?.setMode('leader');moveHero(heroPoint.x+(key==='a'?-60:key==='d'?60:0),heroPoint.y+(key==='w'?-60:key==='s'?60:0));}});
  questPeek.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closeQuestPeek();}});
  speech.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closeSpeech();}});
  const observer=new ResizeObserver(resize);observer.observe(frame);const insetObserver=new ResizeObserver(resizeInset);insetObserver.observe(canvas3D);
@@ -975,7 +1198,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   if(performance.now()-lastProjection>220){clearTimeout(projectionTimer);projectionTimer=0;updateProjection();}
   else if(!projectionTimer)projectionTimer=setTimeout(()=>{projectionTimer=0;if(visible)updateProjection();},230);
  }
- function setVisible(value,{preserveEncounter=false}={}){const next=Boolean(value);root.hidden=!next;if(workHost){if(next)workHost.hidden=false;else workBoard.hide();}if(next===visible){if(next)render();else if(!preserveEncounter)endEncounter({redraw:false});return;}visible=next;syncVisibleActivities();if(!visible){saveView();cancelTravel();clearTimeout(projectionTimer);projectionTimer=0;if(detail.open)detail.close();closeSpeech(false,{preserveEncounter});syncAnimation();return;}if(!insetInitialized)setInsetVisible(insetVisible);resize();syncAnimation();}
+ function setVisible(value,{preserveEncounter=false}={}){const next=Boolean(value);root.hidden=!next;if(workHost){if(next)workHost.hidden=false;else workBoard.hide();}if(next===visible){if(next)render();else if(!preserveEncounter)endEncounter({redraw:false});return;}visible=next;syncVisibleActivities();if(!visible){restoreVisit('leave');saveView();cancelTravel();clearTimeout(projectionTimer);projectionTimer=0;if(detail.open)detail.close();closeSpeech(false,{preserveEncounter});syncAnimation();return;}if(!insetInitialized)setInsetVisible(insetVisible);resize();syncAnimation();}
  function focus(){title.focus({preventScroll:true});(workHost||root).scrollIntoView({block:'nearest'});}
  // Optional sample itinerary. Each leg uses the same travel controller and
  // encounter as selecting ground or a resident on the map.
@@ -1013,7 +1236,7 @@ export function initVillage({api,demo=false,getChats,getState,onState,onOpenChat
   }
   if(visible){updateProjection(true);syncAnimation();}
  });
- function dispose(){workBoard?.hide();rail.dispose();meetings?.setActive(false);unsubscribeLanguage();saveView();disposed=true;visible=false;inputFrame.cancel();endEncounter({redraw:false});clearTimeout(projectionTimer);if(frameId)cancelAnimationFrame(frameId);world3D?.destroy();observer.disconnect();insetObserver.disconnect();modalObserver.disconnect();media.removeEventListener('change',motionChanged);removeEventListener('chat-ui-motion',motionChanged);document.removeEventListener('visibilitychange',motionChanged);detail.remove();}
+ function dispose(){workBoard?.hide();rail.dispose();meetings?.setActive(false);unsubscribeLanguage();saveView();disposed=true;visible=false;inputFrame.cancel();endEncounter({redraw:false});clearTimeout(projectionTimer);if(frameId)cancelAnimationFrame(frameId);world3D?.destroy();observer.disconnect();insetObserver.disconnect();modalObserver.disconnect();media.removeEventListener('change',motionChanged);removeEventListener('chat-ui-motion',motionChanged);document.removeEventListener('visibilitychange',motionChanged);detail.remove();partyChooser.remove();}
  addEventListener('pagehide',dispose,{once:true});
- return {render,setVisible,focus,openSquadRecord,dispose,getEncounter,endEncounter,saveView,setControlledSquad,getControlledSquadId,getControlledParty};
+ return {render,setVisible,focus,visitResident,returnFromResidentVisit,openDirectory,openSquadRecord,dispose,getEncounter,endEncounter,saveView,setControlledSquad,getControlledSquadId,getControlledParty,getControlledResident,getResidentIdentity,getEquipmentOwners};
 }

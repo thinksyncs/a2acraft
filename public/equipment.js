@@ -1,5 +1,6 @@
 import {characterPortrait} from './character-appearance.js';
 import {questText} from './i18n-quests.js';
+import {worldText} from './i18n-world.js';
 import {getLocale, onLocaleChange} from './i18n.js';
 import {equipmentSlots,slotLabels,demoEquipmentSkills,equipmentIconNames,equipmentPresentation,skillTokenEstimate} from './equipment-catalog.js';
 export {equipmentPresentation} from './equipment-catalog.js';
@@ -22,7 +23,7 @@ const running=chat=>['starting','running','stopping'].includes(chat?.status);
 const equipmentDragType='application/x-chat-ui-equipment';
 function text(tag,value,className){const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;return node;}
 
-export function initEquipment({api,demo,storeKey,getChats,getSelected,onSelect,onChat,onUse,isVisible,isLocked=()=>false,onShopChange=()=>{}}){
+export function initEquipment({api,demo,storeKey,getChats,getSelected,getEquipmentOwners,onSelect,onChat,onUse,isVisible,isLocked=()=>false,onShopChange=()=>{}}){
   const $=selector=>document.querySelector(selector);
   let catalog=demo?demoEquipmentSkills:[],shop='weapon',selected=null,loading=false,mutating=false,loaded=demo,error='',warnings=[],status='',signature='';
   let fitting=null,dragging=null;
@@ -108,14 +109,21 @@ export function initEquipment({api,demo,storeKey,getChats,getSelected,onSelect,o
     finally{mutating=false;signature='';render();}
   }
   function render(){
-    hydrate();const chat=current(),canChange=Boolean(chat)&&!running(chat)&&!mutating&&!loading&&!isLocked();
+    hydrate();if(!isVisible())return;
+    const chat=current(),canChange=Boolean(chat)&&!running(chat)&&!mutating&&!loading&&!isLocked();
     if(fitting&&(fitting.chatId!==chat?.id||fitting.slot!==shop||fitting.before!==equipmentKey(chat)||!canChange||!isVisible()||!catalog.some(skill=>skill.id===fitting.skillId&&skill.slot===fitting.slot)))fitting=null;
     if(dragging&&(!canFit()||dragging.chatId!==chat?.id||dragging.slot!==shop))endDrag();
     const trial=fitting?catalog.find(skill=>skill.id===fitting.skillId):null,displayEquipment=trial?{...chat.equipment,[trial.slot]:trial}:chat?.equipment;
-    const nextSignature=JSON.stringify([getLocale(),getSelected(),getChats().map(chat=>[chat.id,chat.title,chat.characterName]),chat?.equipment,chat?.armedSkillId,chat?.status,isLocked(),shop,selected,fitting,catalog,loading,mutating,error,warnings,status]);
+    const identities=getEquipmentOwners();
+    const owners=getChats().map(chat=>{
+      const resident=identities.get(chat.id);
+      return [chat.id,resident?worldText('{name} · {title}',{name:resident.name,title:resident.title}):
+        worldText('{title} · 村人との対応未確認',{title:chat.title})];
+    });
+    const nextSignature=JSON.stringify([getLocale(),getSelected(),owners,chat?.equipment,chat?.armedSkillId,chat?.status,isLocked(),shop,selected,fitting,catalog,loading,mutating,error,warnings,status]);
     if(signature===nextSignature)return;signature=nextSignature;
-    const picker=$('#equipment-chat'),oldOptions=JSON.stringify(getChats().map(chat=>[chat.id,chat.title,chat.characterName]));
-    if(picker.dataset.options!==oldOptions){picker.replaceChildren(...getChats().map(chat=>{const option=text('option',chat.title);option.value=chat.id;return option;}));picker.dataset.options=oldOptions;}
+    const picker=$('#equipment-chat'),oldOptions=JSON.stringify(owners);
+    if(picker.dataset.options!==oldOptions){picker.replaceChildren(...owners.map(([id,label])=>{const option=text('option',label);option.value=id;return option;}));picker.dataset.options=oldOptions;}
     picker.value=getSelected()||'';
     const slots=$('#equipment-slots');slots.replaceChildren();
     for(const slot of equipmentSlots){

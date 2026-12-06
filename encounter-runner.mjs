@@ -85,7 +85,7 @@ function prompt(row, phase, proposed) {
 export class EncounterRunner {
   constructor({read, write, turn, createTask, onChange = () => {}, onIdle = () => {}, now = Date.now}) {
     Object.assign(this, {read, write, turn, createTask, onChange, onIdle, now});
-    this.state = {version: 2, enabled: false, encounters: []};
+    this.state = {version: 2, enabled: true, encounters: []};
     this.writing = Promise.resolve();
     this.task = null;
   }
@@ -99,11 +99,7 @@ export class EncounterRunner {
     validateSaved(saved);
     this.state = structuredClone(saved);
     if (saved.version === 1 || this.active) await this.change(state => {
-      // Version 1 defaulted to on and did not record whether the user opted in.
-      if (state.version === 1) {
-        state.version = 2;
-        state.enabled = false;
-      }
+      state.version = 2;
       for (const row of state.encounters.filter(item => activeStatuses.has(item.status))) {
         row.status = 'interrupted';
         row.updatedAt = this.now();

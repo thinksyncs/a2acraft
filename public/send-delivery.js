@@ -22,19 +22,22 @@ export function recoverSendDrafts(records,chats,drafts){
     if(!record||typeof record!=='object')continue;
     let input;try{input=JSON.parse(record.fingerprint);}catch{continue;}
     if(!input||typeof input!=='object')continue;
+    const padding=input.draftWhitespace;
+    const text=typeof input.text==='string' && Array.isArray(padding) && padding.length===2 && padding.every(part=>typeof part==='string' && /^\s*$/u.test(part))
+      ? padding[0]+input.text+padding[1] : input.text;
     if(sendWasAccepted(chats,id,record.requestId)){
       // Only remove text that recovery itself inserted. A user edit, even an
       // identical new question, must not be consumed by an older receipt.
-      if(typeof record.restoredDraft==='string'&&drafts[id]===record.restoredDraft&&typeof input.text==='string'){
-        if(drafts[id]===input.text)drafts[id]='';
-        else if(drafts[id].startsWith(input.text+'\n\n'))drafts[id]=drafts[id].slice(input.text.length+2);
+      if(typeof record.restoredDraft==='string'&&drafts[id]===record.restoredDraft&&typeof text==='string'){
+        if(drafts[id]===text)drafts[id]='';
+        else if(drafts[id].startsWith(text+'\n\n'))drafts[id]=drafts[id].slice(text.length+2);
       }
       delete records[id];continue;
     }
-    if(!chats.some(chat=>chat.id===id)||typeof input.text!=='string'||!input.text)continue;
+    if(!chats.some(chat=>chat.id===id)||typeof text!=='string'||!text)continue;
     // A desktop may close after dispatch but before the HTTP acknowledgement.
     // Keep its identity and recover its text without replacing a newer draft.
-    if(!drafts[id])drafts[id]=restoreSendDraft(records,id,input.text);
-    else if(drafts[id]!==input.text&&!drafts[id].startsWith(input.text+'\n\n'))drafts[id]=restoreSendDraft(records,id,input.text,drafts[id]);
+    if(!drafts[id])drafts[id]=restoreSendDraft(records,id,text);
+    else if(drafts[id]!==text&&!drafts[id].startsWith(text+'\n\n'))drafts[id]=restoreSendDraft(records,id,text,drafts[id]);
   }
 }

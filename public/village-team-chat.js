@@ -1,3 +1,4 @@
+import {messageAuthorLabel} from './i18n-chat.js';
 import {worldText, setWorldLabel} from './i18n-world.js';
 import {conversationMessageText} from './world-dialogue.js';
 
@@ -49,7 +50,9 @@ export function createTeamChat({target, messaging}) {
       const message = chat.messages[i];
       if (!['user', 'assistant'].includes(message?.role)) continue;
       const text = conversationMessageText(message).trim();
-      if (text) messages.unshift([message.role === 'user' ? worldText('あなた') : name, text.length > 320 ? text.slice(0, 319) + '…' : text]);
+      const speaker=message.role==='user'?message.sentAs?.name||worldText('あなた'):
+        message.origin?messageAuthorLabel(message,name,messaging.demo):name;
+      if (text) messages.unshift([speaker, text.length > 320 ? text.slice(0, 319) + '…' : text]);
     }
     const key = JSON.stringify([chat.id, messages]);
     if (key !== historyKey) {
@@ -67,8 +70,9 @@ export function createTeamChat({target, messaging}) {
     if (input.value !== draft) input.value = draft;
     const unavailable = permitted ? reason : worldText('この隊は現在、閲覧のみです。');
     input.readOnly = !permitted || Boolean(chat.project);
-    hint.textContent = unavailable || '';
-    hint.hidden = !unavailable;
+    const demoHint=messaging.demo?worldText('デモでは自由な入力を伝言としてこの会話に保存します。'):'';
+    hint.textContent = unavailable || demoHint;
+    hint.hidden = !hint.textContent;
     refresh.hidden = !permitted || !refreshQuota || !messaging.refreshQuota;
     refresh.disabled = refreshing;
     refresh.textContent = refreshing ? worldText('更新中…') : worldText('残量を更新');

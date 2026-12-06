@@ -56,3 +56,10 @@ body[data-town-tools="open"] #town-navigation button svg{width:18px;height:18px}
  body.desktop-app[data-view]:not([data-town-tools="open"]) #town-navigation .town-navigation-actions{top:auto}
 }
 @media(prefers-reduced-motion:reduce){#town-navigation button{transition:none}}
+#town-chat-draft:not([hidden]){display:grid;max-width:100%;min-width:0;line-height:1.2}
+#town-chat-draft strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:inherit}
+#town-chat-draft small{font-size:11px;color:#efce93}
+
+#village-resume-drafts:not([hidden]){display:block;text-align:start;max-width:100%;width:fit-content;min-height:40px;margin-block:0 6px;padding:7px 12px;white-space:normal;color:#f1d7a7}
+#village-drafts-list{display:grid;gap:8px;padding:10px 0}
+#village-drafts-list button{text-align:start;white-space:normal;min-height:44px}
