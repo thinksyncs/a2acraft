@@ -1,5 +1,6 @@
-/* The settlement is the room: controls float at its edges. */
-body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-view{position:relative;gap:0;padding:0;overflow:hidden}
+/* A long report or large text can leave less space than the map needs.
+   Scrolling over the work board reveals the rest; the canvas handles camera gestures. */
+body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-view{position:relative;gap:0;padding:0;overflow:hidden auto}
 .history-village{--village-hud-left:12px;--village-legend-top:111px;--village-map-access-top:calc(var(--village-legend-top) + 30px);--village-context-top:calc(var(--village-map-access-top) + 50px);--village-context-bottom:112px;position:relative;flex:1;min-width:0;min-height:360px;height:calc(100dvh - var(--app-toolbar,56px) - var(--app-bottom,0px) - 32px);padding:0;color:#edf2e7;font:16px/1.6 var(--font-ui);isolation:isolate;border-radius:12px;overflow:hidden;background:#536f43}
 .history-village:has(#village-walk-sample){--village-legend-top:137px}
 body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) - var(--app-bottom,0px) - 68px)}

@@ -47,6 +47,32 @@ def click_map_target(target):
     target.click(position={"x": bounds["left"] + 22, "y": bounds["top"] + 41})
 
 
+def check_wheel_access_to_nearby(page):
+    # Coordinate-based input must not let a locator scroll a clipped control into view.
+    hit_center = """selector => {
+        const el = document.querySelector(selector), box = el.getBoundingClientRect();
+        const x = box.left + box.width / 2, y = box.top + box.height / 2;
+        return el.contains(document.elementFromPoint(x, y)) && {x, y};
+    }"""
+    board = "#village-work-board"
+    summary = "#village-context > summary"
+    panel = page.locator("#village-context")
+    start = page.locator("#town-view").evaluate("town => town.scrollTop")
+    expect(panel).to_have_js_property("open", False)
+    work = page.evaluate(hit_center, board)
+    assert work, "The village work board must be reachable before scrolling"
+    page.mouse.move(work["x"], work["y"])
+    page.mouse.wheel(0, 420)
+    for opened in (True, False):
+        point = page.wait_for_function(hit_center, arg=summary, timeout=5000).json_value()
+        page.mouse.click(point["x"], point["y"])
+        expect(panel).to_have_js_property("open", opened)
+    # Begin the following target-size checks from the same unopened sample village.
+    page.goto(page.url)
+    expect(page.locator(board)).to_be_visible()
+    expect(page.locator("#town-view")).to_have_js_property("scrollTop", start)
+
+
 def check_opening_map_space(page, origin, output, shell):
     """Measure the initial map before scrolling or opening the birth report."""
     session = page.context.new_cdp_session(page)
@@ -89,6 +115,8 @@ def check_opening_map_space(page, origin, output, shell):
         results.append(case)
         page.screenshot(path=output / f"opening-{shell}-{width}x{height}-{font}px.png")
         assert geometry["height"] >= minimum, (case, minimum)
+        if shell == "web" and font == 32:
+            check_wheel_access_to_nearby(page)
         panel = page.locator("#village-context")
         summary = panel.locator(":scope > summary")
         expect(panel).to_have_js_property("open", False)
