@@ -7,6 +7,7 @@ from pathlib import Path
 
 
 REVISION = 'c' * 40
+A2ACRAFT = 'https://github.com/thinksyncs/a2acraft'
 
 
 def project_cloud_fixture(folder):
@@ -38,11 +39,11 @@ else: sys.exit(2)
 import sys, json
 args=sys.argv[1:]
 assert args[:3] == ['api','--hostname','github.com']
-if args[3] == 'repos/example/notebook': print(json.dumps({{'branch':'main'}}))
+if args[3] == 'repos/thinksyncs/a2acraft': print(json.dumps({{'branch':'main'}}))
 elif args[3] == 'repos/example/needs-login':
     print('gh: HTTP 401: Bad credentials. Run gh auth login',file=sys.stderr)
     sys.exit(1)
-elif args[3] == 'repos/example/notebook/git/ref/heads/main': print(json.dumps({{'sha':{REVISION!r},'type':'commit'}}))
+elif args[3] == 'repos/thinksyncs/a2acraft/git/ref/heads/main': print(json.dumps({{'sha':{REVISION!r},'type':'commit'}}))
 else: sys.exit(2)
 ''', encoding='utf-8')
     gh.chmod(0o700)
@@ -64,20 +65,44 @@ def check_project_cloud(page, origin, output):
     page.locator('#workspace-map-tab').click()
     page.locator('#project-world-access').click()
     page.get_by_role('button', name='＋ 新しい地区').click()
-    page.locator('#project-name').fill('Cloudの村')
-    page.locator('#project-goal').fill('Check the village worker.')
-    page.locator('#project-repository').fill('https://github.com/example/notebook\nhttps://github.com/example/needs-login')
-    page.locator('#project-execution-environment').select_option('cloud')
+    name = page.locator('#project-name')
+    goal = page.locator('#project-goal')
+    sources = page.locator('#project-repository')
+    environment = page.locator('#project-execution-environment')
+    preset = page.get_by_role('button', name='A2ACraftのリポジトリを使う')
+    preset.click()
+    expect(name).to_have_value('A2ACraft')
+    expect(goal).to_be_focused()
+    expect(environment).to_have_value('local')
+    expect(sources).to_have_value(A2ACRAFT)
+    expect(preset).to_be_disabled()
+    sources.fill(A2ACRAFT.upper() + '.git/')
+    expect(preset).to_be_disabled()
+    sources.fill('\n'.join('/fixture/' + str(i) for i in range(4)))
+    expect(preset).to_be_disabled()
+    name.fill('Cloudの村')
+    goal.fill('Check the village worker.')
+    environment.select_option('cloud')
+    sources.fill('https://github.com/example/needs-login')
+    preset.click()
+    expect(name).to_have_value('Cloudの村')
+    expect(goal).to_have_value('Check the village worker.')
+    expect(environment).to_have_value('cloud')
+    expect(sources).to_have_value('https://github.com/example/needs-login\n' + A2ACRAFT)
+    assert not page.request.get(origin+'/api/state').json()['projects']['items']
     page.locator('#project-create button[type=submit]').click()
     box = page.locator('#project-detail .project-cloud')
     expect(box).to_be_visible()
-    expect(box).to_contain_text('example/notebook · main @ ' + REVISION)
     repo = box.get_by_role('combobox', name='リポジトリ', exact=True)
-    repo.select_option('r2')
+    expect(repo).to_have_value('r1')
     expect(box.get_by_role('link',name='ログイン手順')).to_have_attribute('href','https://cli.github.com/manual/gh_auth_login')
     expect(box.get_by_role('button', name='この環境に依頼を送る')).to_be_disabled()
+    repo.select_option('r2')
+    expect(box).to_contain_text('thinksyncs/a2acraft · main @ ' + REVISION)
     repo.select_option('r1')
-    expect(box).to_contain_text('example/notebook · main @ ' + REVISION)
+    expect(box.get_by_role('button', name='この環境に依頼を送る')).to_be_disabled()
+    repo.select_option('r2')
+    expect(box).to_contain_text('thinksyncs/a2acraft · main @ ' + REVISION)
     box.get_by_role('button', name='最近使った環境').click()
     expect(box.locator('datalist option')).to_have_attribute('value','env_demo-1')
     box.get_by_label('このリポジトリに接続したCloud環境ID').fill('env_demo-1')
@@ -92,6 +117,8 @@ def check_project_cloud(page, origin, output):
     expect(row.get_by_role('button',name='検証済みの変更でPRを作成')).to_have_count(0)
     page.screenshot(path=output / 'cloud-task.png')
     project = page.request.get(origin+'/api/state').json()['projects']['items'][0]
+    assert project['name'] == 'Cloudの村' and project['goal'] == 'Check the village worker.'
+    assert project['repositories'][1]['source'] == A2ACRAFT + '.git'
     assert project['paused'] and project['cloudTasks'][0]['providerStatus']=='READY'
     assert project['cloudTasks'][0]['revision']==REVISION and not project['jobs'][0]['attempt']
     # The import suite exercises actual Git against a temporary remote. Here a local
@@ -109,11 +136,11 @@ def check_project_cloud(page, origin, output):
         operations.append('publish' if publish else 'verify')
         if publish:
             job = project['jobs'][-1]
-            job['publishUrl'] = 'https://github.com/example/notebook/pull/7'
-            project['pullRequests'].append({'repoId':'r1','url':job['publishUrl'],'jobId':job['id']})
+            job['publishUrl'] = 'https://github.com/thinksyncs/a2acraft/pull/7'
+            project['pullRequests'].append({'repoId':'r2','url':job['publishUrl'],'jobId':job['id']})
         else:
             job = {'id':'local-verify','kind':'cloud-verify','status':'done','commit':commit,'title':'Cloud差分の検証',
-                   'dependencies':[], 'repoId':'r1','cloudImport':{'taskId':task['id'],'digest':patch_digest,'revision':REVISION}}
+                   'dependencies':[], 'repoId':'r2','cloudImport':{'taskId':task['id'],'digest':patch_digest,'revision':REVISION}}
             project['jobs'].append(job)
         state['revision'] += 1
         route.fulfill(json={'projects':state,'project':project,'jobId':job['id']})
@@ -122,10 +149,10 @@ def check_project_cloud(page, origin, output):
     row.get_by_role('button',name='この端末で差分を検証する').click()
     publish = row.get_by_role('button',name='検証済みの変更でPRを作成')
     expect(publish).to_be_visible()
-    expect(row).to_contain_text('example/notebook · main · '+commit[:8])
+    expect(row).to_contain_text('thinksyncs/a2acraft · main · '+commit[:8])
     assert operations == ['verify']
     publish.click()
-    expect(row.get_by_role('link',name='検証した変更のPR')).to_have_attribute('href','https://github.com/example/notebook/pull/7')
+    expect(row.get_by_role('link',name='検証した変更のPR')).to_have_attribute('href','https://github.com/thinksyncs/a2acraft/pull/7')
     assert operations == ['verify','publish']
     assert not errors, errors
     print('Passed project creation for Codex Cloud, explicit published source, isolated CLI dispatch, status and diff')

@@ -37,7 +37,7 @@ export class ConversationWorkspaces {
   async change(chat, mode) {
     if (!['chat', 'work'].includes(mode)) throw Error('実行範囲を選択してください。');
     if (chat.project) throw Error('projectの作業範囲は依頼時の設定に従います。');
-    if (this.pending.size || active.has(chat.status) || this.guard()) throw Error('進行中の処理が終わってから実行範囲を変更してください。');
+    if (this.pending.size || active.has(chat.status) || this.guard(chat)) throw Error('進行中の処理が終わってから実行範囲を変更してください。');
     this.pending.add(chat.id);
     const previous = chat.workMode;
     try {
@@ -45,7 +45,7 @@ export class ConversationWorkspaces {
         if (!/^[A-Za-z0-9_-]{1,120}$/.test(chat.id)) throw Error('Invalid conversation ID');
         await ensureAgentWorkspace(path.join(this.directory, 'chats', chat.id));
       }
-      if (active.has(chat.status) || this.guard()) throw Error('処理が始まりました。完了後に実行範囲を変更してください。');
+      if (active.has(chat.status) || this.guard(chat)) throw Error('処理が始まりました。完了後に実行範囲を変更してください。');
       chat.workMode = mode;
       await this.save();
       this.blocked.delete(chat.id); this.changed(chat);

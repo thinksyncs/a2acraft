@@ -148,3 +148,29 @@ test('visiting more than 128 chats does not let empty draft entries block the ne
     {...otherRole,conversationId:'current',text:'from the scout'}
   ]);
 });
+
+test('stopping one demo reply leaves the other chat streaming to completion', async t => {
+  const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  const start = source.indexOf('function cancelDemoResponse(');
+  const end = source.indexOf('function savedProjectInstruction(', start);
+  assert.ok(start >= 0 && end > start);
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  const context = vm.createContext({
+    demoResponses:new Map(), setTimeout,clearTimeout,setInterval,clearInterval,
+    chatText:()=>'a deliberately long demo reply', crypto, renderChats(){}
+  });
+  vm.runInContext(source.slice(start,end),context);
+  const a={id:'a',status:'running',messages:[]},b={id:'b',status:'running',messages:[]};
+  context.startDemoResponse(a);
+  context.startDemoResponse(b);
+  t.mock.timers.tick(900);
+  t.mock.timers.tick(70);
+  assert.ok(a.messages[0].text.length && b.messages[0].text.length);
+  context.cancelDemoResponse(b.id);
+  const stopped=b.messages[0].text;
+  for(let i=0;i<8;i++) t.mock.timers.tick(70);
+  assert.equal(a.status,'completed');
+  assert.equal(a.messages[0].text,'a deliberately long demo reply');
+  assert.equal(b.messages[0].text,stopped);
+  assert.equal(context.demoResponses.size,0);
+});

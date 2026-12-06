@@ -68,7 +68,9 @@ export function drawConversationRoadSigns(context, signs, scale, viewport) {
 
 export function createVillageContext({onTalk, onVisit = onTalk, getTransit = conversationTransit}) {
   const panel = document.createElement('details');
-  panel.className = 'village-context'; panel.id = 'village-context'; panel.open = true;
+  panel.className = 'village-context'; panel.id = 'village-context';
+  // Pick an initial layout only. A resize or a new report must not undo the user's toggle.
+  panel.open = !globalThis.matchMedia?.('(max-width: 700px), (max-height: 520px)').matches;
   const summary = document.createElement('summary'); setWorldLabel(summary,'この辺りの会話');
   const list = document.createElement('div'); list.className = 'village-context-list';
   panel.append(summary,list);

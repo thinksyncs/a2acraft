@@ -40,7 +40,7 @@ const child={
     {role:'assistant',origin:'resident-twin',residentSpeaker:{id:'b',name:'Rio'},text:'Check refunds.'}],
 };
 
-async function fixture(t,initial={}) {
+async function fixture(t,initial={},options={}) {
   const previous = globalThis.document, controls = new Map(ids.map(id => [id,new Control('div')]));
   globalThis.document={createElement:tag=>new Control(tag),getElementById:id=>controls.get(id)};
   const language=getLocale(); await setLocale('en');
@@ -52,7 +52,7 @@ async function fixture(t,initial={}) {
   let completeRun;
   const ui=initResidentTwin({
     getChats:()=>chats,getState:()=>({residentTwin:config}),onOpenChat:id=>opened.push(id),onOpenHistory:()=>opened.push('history'),
-    onState:s=>{config=s;},
+    onState:s=>{config=s;}, ...options,
     api:async (route,body)=>{
       calls.push([route,body]);
       if(route==='resident-twin/run')return new Promise(resolve=>{completeRun=()=>resolve({state:config,chatId:'child'});});
@@ -86,28 +86,50 @@ test('automatic participation reflects new regular chats until a user saves a di
   f.input('automatic').checked=true;f.input('automatic').dispatchEvent(new Event('change'));
   click(f.input('save'));await setImmediate();
   assert.equal(f.config().sourceMode,'automatic');assert.deepEqual(f.config().sourceIds,['a','b']);
-  click(f.input('pause'));await setImmediate();assert.equal(f.config().enabled,false);
-  click(f.input('save'));await setImmediate();
+  f.input('pause').focus();click(f.input('pause'));await setImmediate();assert.equal(f.config().enabled,false);
+  assert.equal(document.activeElement,f.input('resume'));
+  click(f.input('resume'));await setImmediate();assert.equal(document.activeElement,f.input('pause'));
   assert.equal(f.config().enabled,true);assert.equal(f.config().sourceMode,'automatic');
 });
 
 test('the map panel only saves explicitly chosen source chats and supports pausing during generation',async t=>{
   const f=await fixture(t); f.ui.open();
+  f.chats[1].migration = {provider:'chatgpt'};
+  f.ui.render();
+  assert.match(asText(f.input('sources').children[1]), /Imported chat.*Running/);
   assert.equal(f.input('save').disabled,true);assert.equal(f.input('sources').children.length,3);
   assert.match(asText(f.input('sources')),/<Nova>/);
   select(f,0); assert.equal(f.input('save').disabled,true);
   f.input('query').value='ref';f.input('query').dispatchEvent(new Event('input'));
   select(f,0);assert.equal(f.input('save').disabled,false);
   click(f.input('save'));await setImmediate();
+  assert.match(f.input('status').textContent,/Participants updated/);
   assert.deepEqual(f.calls[0],['resident-twin/configure',{enabled:true,sourceIds:['a','b'],locale:'en',revision:0}]);
   click(f.input('run')); assert.match(f.input('status').textContent,/Looking/);
   click(f.input('pause'));await setImmediate();f.completeRun();await setImmediate();
   assert.equal(f.config().enabled,false);assert.equal(f.input('run').hidden,true);
   assert.match(f.input('status').textContent,/paused/i);assert.deepEqual(f.opened,[]);
-  click(f.input('save'));await setImmediate();
+  click(f.input('resume'));await setImmediate();
   assert.equal(f.config().enabled,true);
   select(f,0,false);click(f.input('save'));await setImmediate();
   assert.deepEqual(f.config().sourceIds,['a']);assert.equal(f.config().enabled,false);
+});
+
+test('sample dialogs offer an example and saved results while keeping setup out of the flow',async t=>{
+  let exampleOpens=0;
+  const visits=[];
+  const f=await fixture(t,{}, {demo:true,onOpenExample:()=>exampleOpens++,onVisitBirth:id=>visits.push(id)});
+  f.ui.open();
+  assert.equal(f.input('sample-note').hidden,false);
+  assert.equal(f.input('settings').hidden,true);
+  assert.equal(f.input('controls').hidden,true);
+  assert.equal(f.input('sources').children.length,0);
+  click(f.input('example'));assert.equal(exampleOpens,1);
+  f.chats.push(child);f.ui.render();assert.equal(f.input('example').hidden,true);
+  const links=f.input('results').children[0].querySelector('div').children;
+  click(links[0]);assert.deepEqual(visits,['child']);
+  f.ui.open();click(links[1]);assert.deepEqual(f.opened,['child']);
+  assert.deepEqual(f.calls,[]);
 });
 
 test('saved discussions show the two participants, supporting topic and follow-up, linked to normal chat navigation',async t=>{
@@ -148,9 +170,32 @@ test('a replayed birth has one stable button and only moves to the recorded resi
   f.chats.push(child,{...child,id:'prior',characterName:'<Rin>'});
   notice.render();const labels=[...button.children];notice.render();
   assert.deepEqual(button.children,labels);assert.deepEqual(visits,[]);
-  assert.match(asText(button),/A new conversation has begun.*Rounding review.*View on map/);
+  assert.match(asText(button),/New conversation.*Rounding review.*View on map/);
   click(button);assert.deepEqual(visits,['child']);
   report.readAt=100;notice.render();assert.equal(button.dataset.conversationId,'prior');
   click(button);assert.deepEqual(visits,['child','prior']);assert.match(asText(button),/<Rin>/);
   earlier.readAt=110;notice.render();assert.equal(button.hidden,true);
+});
+
+test('the birth notice isolates both text directions and navigates same-name residents by ID', async t => {
+  const f = await fixture(t), button = new Control('button'), visits = [];
+  const name = 'ليلى 12', newer = {...child, id:'newer', characterName:name, title:'رحلة 34'};
+  const older = {...child, id:'older', characterName:name, title:'Été 京都 56'};
+  f.chats.push(newer, older);
+  const items = [newer, older].map(chat => ({
+    type:'chat.born', title:chat.title, source:{conversationId:chat.id}, readAt:null
+  }));
+  const notice = initBirthNotice(button, {
+    getInbox:() => ({items}), getChats:() => f.chats, onVisit:item => visits.push(item.source.conversationId)
+  });
+  notice.render();
+  const [resident, separator, topic] = button.children[1].children;
+  assert.deepEqual([resident.tagName, resident.dir, topic.tagName, topic.dir], ['BDI','auto','BDI','auto']);
+  assert.deepEqual([resident.textContent, separator.textContent, topic.textContent], [name,' · ',newer.title]);
+  click(button);
+  items[0].readAt = 100;
+  notice.render();
+  assert.equal(topic.textContent, older.title);
+  click(button);
+  assert.deepEqual(visits, ['newer','older']);
 });

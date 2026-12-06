@@ -12,6 +12,34 @@ export function newestInbox(previous, incoming) {
 const node=(tag,value,className)=>{const element=document.createElement(tag);if(value!==undefined)element.textContent=value;if(className)element.className=className;return element;};
 const button=(label,attribute,id)=>{const value=node('button',label,'outline');value.type='button';if(attribute)value.dataset[attribute]=id;return value;};
 const dateLabel=value=>Number.isFinite(value)?new Date(value).toLocaleString(getLocale()):questText('発生日時不明');
+
+// Keep the chosen UI language, including when the browser's first language
+// differs. Retain an explicit regional preference for that language, if any.
+export function inboxDateFormatter(language, preferences, timeZone) {
+  let region, regionalTag;
+  for (const tag of preferences || []) {
+    let locale;
+    try { locale = new Intl.Locale(tag); } catch { continue; }
+    region ??= locale.region;
+    if (locale.language === language && locale.region) {
+      regionalTag = locale.toString();
+      break;
+    }
+  }
+  const locale = regionalTag || new Intl.Locale(language, {region}).toString();
+  return new Intl.DateTimeFormat(locale, {year:'numeric', month:'long', day:'numeric',
+    hour:'numeric', minute:'2-digit', timeZone, timeZoneName:'shortOffset'});
+}
+
+function inboxTime(value, formatter) {
+  const date = new Date(value);
+  if (!Number.isFinite(value) || !Number.isFinite(date.getTime())) {
+    return node('small', questText('発生日時不明'), 'activity-time');
+  }
+  const time = node('time', formatter.format(date), 'activity-time');
+  time.dateTime = date.toISOString();
+  return time;
+}
 const statusLabels={completed:'完了',failed:'失敗',paused:'中断中',attention:'確認',doing:'進行中',running:'実行中',stopping:'停止待ち',starting:'開始中',sent:'送信',recorded:'応答の記録',started:'開始',created:'登録',cancelled:'終了',blocked:'開始できません',interrupted:'結果未確認',shared:'共有',attached:'送信済み'};
 const scheduleActions={notify:'Inboxへ通知',chat:'チャットを自動開始',party:'パーティのクエストを自動開始'};
 const scheduleStatuses={pending:'時刻待ち',starting:'開始中',running:'実行中',completed:'完了',blocked:'停止 · 確認が必要',failed:'失敗',uncertain:'結果未確認 · 自動再開なし',notified:'通知済み',cancelled:'停止済み'};
@@ -68,9 +96,10 @@ export function initActivity({api,getState,getChats,getModel=()=>({}),getContext
   const value=inboxState(),filter=$('#inbox-filter').value,items=(value.items||[]).filter(item=>filter==='unread'?item.readAt===null:filter==='completed'?item.status==='completed':filter==='attention'?['failed','paused','attention'].includes(item.status):true);
   $('#inbox-unread-count').textContent=String(value.unreadCount||0);$('#inbox-tab-count').textContent=String(value.unreadCount||0);
   const key=JSON.stringify([value.items,filter]);if(key!==keys.inbox){keys.inbox=key;const list=$('#inbox-list');list.replaceChildren();
+   const formatter=inboxDateFormatter(getLocale(),globalThis.navigator?.languages);
    for(const item of items){const row=node('article',undefined,'inbox-item activity-card'+(item.readAt===null?' is-unread':''));row.dataset.inboxId=item.id;row.dataset.status=item.status;
     const birth=item.type==='chat.born';
-    const heading=node('div',undefined,'activity-item-heading');heading.append(node('h3',item.title),node('span',(item.readAt===null?questText('未読 · '):'')+(birth?worldText('会話の誕生'):questText(statusLabels[item.status]||item.status)),'activity-status'));row.append(heading,node('p',birth?worldText('住民の対話から新しい会話が生まれました。'):item.body),node('small',dateLabel(item.occurredAt),'activity-time'));
+    const heading=node('div',undefined,'activity-item-heading');heading.append(node('h3',item.title),node('span',(item.readAt===null?questText('未読 · '):'')+(birth?worldText('会話の誕生'):questText(statusLabels[item.status]||item.status)),'activity-status'));row.append(heading,node('p',birth?worldText('住民の対話から新しい会話が生まれました。'):item.body),inboxTime(item.occurredAt,formatter));
     const actions=node('div',undefined,'activity-actions');actions.append(button(birth?worldText('地図で見る'):questText('開く'),'inboxOpen',item.id),button(item.readAt===null?questText('既読にする'):questText('未読に戻す'),'inboxRead',item.id));row.append(actions);list.append(row);
    }
    if(!items.length)list.append(node('p',filter==='all'?questText('通知はまだありません。'):questText('この条件に合う通知はありません。'),'module-note'));

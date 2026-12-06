@@ -26,8 +26,14 @@ body.desktop-app[data-view][data-platform="darwin"]:not([data-town-tools="open"]
 .workspace-menu-heading{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 28px;background:#1a3439;border-bottom:1px solid #526e6b}
 .workspace-menu-heading p{margin:0 0 4px;color:#c4d4c9;font-size:14px}
 .workspace-menu-heading h2{margin:0;color:#fff0cb;font-size:26px;line-height:1.4}
-#workspace-menu-close,#workbench-toggle{min-height:44px;padding:10px 16px;font:16px/1.5 var(--font-ui);white-space:normal;border:1px solid #81977a;border-radius:8px;background:#10252d;color:#e8eee2}
+#workspace-menu-close,#workspace-menu-language,#workbench-toggle{min-height:44px;padding:10px 16px;font:16px/1.5 var(--font-ui);white-space:normal;border:1px solid #81977a;border-radius:8px;background:#10252d;color:#e8eee2}
 #workspace-menu-close{flex:none}
+#workspace-menu-language{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;margin-inline-start:auto;color:#f9e6b9;font-family:'Noto Sans JP',system-ui,sans-serif;cursor:pointer}
+#workspace-menu-language svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
+html[lang="ja"] #workspace-menu-language [lang="ja"],html[lang="en"] #workspace-menu-language [lang="en"]{display:none}
+@media(min-width:701px){#workspace-menu-language{margin-inline-start:0}#workspace-menu-close{margin-inline-start:auto}}
+@media(max-width:480px){.workspace-menu-heading{flex-wrap:wrap}#workspace-menu-language{padding-inline:10px}.workspace-menu-heading>div{flex:1;min-width:7ch}}
+@media(max-width:360px){.workspace-menu-heading{display:grid;grid-template-columns:minmax(0,1fr) auto}.workspace-menu-heading>div{grid-column:1/-1}#workspace-menu-language{justify-self:start;margin-inline-start:0}}
 .workspace-menu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:24px 28px}
 .workspace-menu-grid button{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;min-width:0;min-height:80px;padding:14px 16px;text-align:left;border:1px solid #526e6b;border-radius:10px;background:#1b3639;color:#f1eee2;font-family:var(--font-ui);white-space:normal}
 .workspace-menu-grid strong{font-size:18px;line-height:1.5;color:#f5dfac}

@@ -3,6 +3,7 @@
   position: relative;
   flex: none;
   min-width: 0;
+  container-type: inline-size;
 }
 #birth-notice, #birth-visit {
   font-family: 'Noto Sans JP', system-ui, sans-serif;
@@ -35,7 +36,7 @@
 }
 .birth-notice-label {
   grid-column: 1;
-  font-size: 14px;
+  font-size: .875rem;
   font-weight: 500;
   line-height: 1.5;
   color: #d6e2d3;
@@ -43,18 +44,40 @@
 .birth-notice-title, #birth-visit-name {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 600;
   line-height: 1.5;
 }
 .birth-notice-action {
   grid-area: 1 / 2 / 3 / 3;
-  font-size: 15px;
+  font-size: .9375rem;
   font-weight: 600;
   line-height: 1.5;
   color: #ffe2a8;
   text-decoration: underline;
   text-underline-offset: .22em;
+}
+/* When large type no longer fits beside the title, keep the whole card as
+   one target and place the action on its own line. */
+@container (max-width: 18rem) {
+  #birth-notice { grid-template-columns: minmax(0, 1fr); }
+  .birth-notice-action { grid-area: auto; justify-self: start; }
+}
+@media (max-width: 700px), (max-height: 520px) {
+  #birth-notice { padding-block: 5px; margin-bottom: 4px; }
+  #birth-notice > span { line-height: 1.4; }
+}
+@media (max-height: 520px) {
+  /* Use the spare width in landscape. At large type, keep the wrapping layout. */
+  @container (min-width: 33rem) {
+    #birth-notice {
+      width: 100%;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      column-gap: 10px;
+      min-height: 44px;
+    }
+    #birth-notice > span { grid-area: auto; }
+  }
 }
 #birth-visit {
   position: absolute;
@@ -84,7 +107,7 @@
   border-radius: 7px;
   background: #ecd397;
   color: #182d24;
-  font: 600 16px/1.45 'Noto Sans JP', system-ui, sans-serif;
+  font: 600 1rem/1.45 'Noto Sans JP', system-ui, sans-serif;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
@@ -100,11 +123,34 @@
   #birth-notice { width: 100%; column-gap: 8px; padding-inline: 10px; }
   .history-village #birth-visit-return { max-width: 66%; }
   #birth-return-label { text-wrap: balance; }
+  #birth-return-label:lang(ja) { word-break: auto-phrase; }
   #birth-visit { inset: 8px 8px auto; max-width: none; gap: 6px; padding-inline-start: 10px; }
 }
+@media(max-width:22em) {
+  #birth-visit { flex-wrap: wrap; }
+  .history-village #birth-visit-return { flex: 1 1 auto; max-width: 100%; }
+  /* On arrival the map marker displays the same name. Keep the status
+     announced without covering the resident with a duplicate label. */
+  [data-visit-phase="arrived"] #birth-visit-name {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+}
 
-
-@media(max-height:600px) {
+@media(max-height:37.5em) {
+  /* Keep pending reports in the scrollable page. The camera can land on a
+     full map above the fixed navigation even when another report is long. */
+  .main:has(#history-village[data-visit-resident]) {
+    overflow-y: auto;
+    max-height: calc(100dvh - var(--app-bottom, 0px));
+  }
+  .main #town-view:has(#history-village[data-visit-resident]) {
+    flex: 0 0 auto; min-block-size: 0; overflow: visible;
+  }
+  .main #history-village[data-visit-resident] {
+    flex: none; min-height: 0;
+    height: calc(100dvh - var(--app-toolbar, 56px) - var(--app-bottom, 0px) - 12px);
+  }
   #town-view:has(#history-village[data-visit-resident]) :is(#village-work-board, #village-resume-drafts) {
     display: none;
   }

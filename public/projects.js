@@ -12,6 +12,7 @@ import {renderConversationDetails,renderEncounterContext} from './conversation-d
 import { placeDistricts } from "./world-geography.js";
 import { projectDemoJourneys } from "./project-demo.js";
 import { facilities, jobLabel } from "./project-buildings.js";
+const a2acraftRepository = "https://github.com/thinksyncs/a2acraft";
 const node = (tag, text, className) => {
   const n = document.createElement(tag);
   writeProjectLabel(n, text);
@@ -139,22 +140,38 @@ export function initProjects({
     form.append(wrap);
     return input;
   };
+  const useA2ACraft = button(projectLabel("A2ACraftのリポジトリを使う"), () => {
+    if (!name.value.trim()) name.value = "A2ACraft";
+    const separator = repo.value && !repo.value.endsWith("\n") ? "\n" : "";
+    repo.value += separator + a2acraftRepository;
+    refreshPreset();
+    (goal.value.trim() ? repo : goal).focus();
+  });
   form.append(
     title,
     node(
       "p",
       projectLabel("目的を渡すと、調査から編成・実装・検証・PR作成まで隊が進めます。判断が必要になったら、街に「!」が届きます。"),
     ),
+    useA2ACraft,
   );
-  const name = field(projectText("地区の名前"), "project-name", "input", 80),
-    goal = field(projectText("何をできるようにしたい？"), "project-goal", "textarea", 2400),
+  const name = field(projectLabel("地区の名前"), "project-name", "input", 80),
+    goal = field(projectLabel("何をできるようにしたい？"), "project-goal", "textarea", 2400),
     repo = field(
-      projectText("GitHub repoのURL またはローカルの絶対パス（1行に1件・最大4件）"),
+      projectLabel("GitHub repoのURL またはローカルの絶対パス（1行に1件・最大4件）"),
       "project-repository",
       "textarea",
       8200,
     );
   repo.placeholder = "https://github.com/owner/repository";
+  const repositories = () => repo.value.split("\n").map(line => line.trim()).filter(Boolean);
+  function refreshPreset() {
+    const sources = repositories();
+    useA2ACraft.disabled = sources.length >= 4 || sources.some(source =>
+      source.toLowerCase().replace(/\/$/, "").replace(/\.git$/, "") === a2acraftRepository);
+  }
+  repo.addEventListener("input", refreshPreset);
+  form.addEventListener("reset", () => queueMicrotask(refreshPreset));
   const environmentLabel = node("label", projectLabel("作業場所"));
   const environment = node("select"); environment.id = "project-execution-environment";
   for (const [value, label] of [["local", "この端末"], ["cloud", "Codex Cloud"]]) {
@@ -201,10 +218,7 @@ export function initProjects({
         name: name.value.trim(),
         goal: goal.value.trim(),
         executionEnvironment: environment.value,
-        repositories: repo.value
-          .split("\n")
-          .map((v) => v.trim())
-          .filter(Boolean),
+        repositories: repositories(),
         ...getModel(),
       },
       next = JSON.stringify(input);

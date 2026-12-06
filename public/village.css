@@ -1,5 +1,6 @@
-/* The settlement is the room: controls float at its edges. */
-body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-view{position:relative;gap:0;padding:0;overflow:hidden}
+/* A long report or large text can leave less space than the map needs.
+   Scrolling over the work board reveals the rest; the canvas handles camera gestures. */
+body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-view{position:relative;gap:0;padding:0;overflow:hidden auto}
 .history-village{--village-hud-left:12px;--village-legend-top:111px;--village-map-access-top:calc(var(--village-legend-top) + 30px);--village-context-top:calc(var(--village-map-access-top) + 50px);--village-context-bottom:112px;position:relative;flex:1;min-width:0;min-height:360px;height:calc(100dvh - var(--app-toolbar,56px) - var(--app-bottom,0px) - 32px);padding:0;color:#edf2e7;font:16px/1.6 var(--font-ui);isolation:isolate;border-radius:12px;overflow:hidden;background:#536f43}
 .history-village:has(#village-walk-sample){--village-legend-top:137px}
 body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) - var(--app-bottom,0px) - 68px)}
@@ -26,8 +27,10 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-heading h2{font-size:18px;line-height:1.5;font-weight:600;color:#fff0c6;margin:0;letter-spacing:.02em}
 .village-heading h2:focus{outline:none}
 .village-intro{display:none}
-.village-context{position:absolute;z-index:6;top:var(--village-context-top);left:var(--village-hud-left);width:min(300px,calc(100% - 24px));max-height:calc(100% - var(--village-context-top) - var(--village-context-bottom));overflow:auto;padding:10px;border:1px solid #cbd7b344;border-radius:9px;background:#142a26ed;box-shadow:0 5px 18px #10251c33;color:#e9efdd;font-size:12px}
-.village-context>summary{cursor:pointer;font-size:13px;font-weight:600;color:#f7e6ba}
+.village-context{position:absolute;z-index:6;top:min(var(--village-context-top),calc(100% - 54px));left:var(--village-hud-left);width:min(300px,calc(100% - 24px));max-height:max(46px,calc(100% - var(--village-context-top) - var(--village-context-bottom)));overflow:auto;padding:0 9px;border:1px solid #cbd7b344;border-radius:9px;background:#142a26ed;box-shadow:0 5px 18px #10251c33;color:#e9efdd;font-size:12px}
+.village-context:not([open]){width:max-content;max-width:calc(100% - 24px)}
+.village-context>summary{min-height:44px;min-width:44px;box-sizing:border-box;padding:11px 9px;margin-inline:-9px;cursor:pointer;font-size:13px;font-weight:600;color:#f7e6ba}
+.village-context[open]{padding-bottom:9px}
 .village-context>p{margin:7px 0;color:#becdbb;font-size:11px;line-height:1.5}
 .village-context-list{display:grid;gap:7px}
 .village-context-stop{display:grid;min-width:0}
@@ -39,6 +42,15 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-context-row>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;line-height:1.55;color:#e0e7d9}
 .history-village:has(.village-context[open]:not([hidden])) .village-wayfinding{visibility:hidden}
 @media(max-height:620px),(max-width:600px){.village-context{width:min(250px,calc(100% - 24px))}.village-context-stop:nth-child(n+2){display:none}.village-context>p{display:none}}
+/* Keep the disclosure above the bottom navigation on shallow maps. An open
+   panel can use the middle of the map for its independently scrollable list. */
+@media(max-height:520px) and (min-width:480px){
+ .village-context{left:50%;top:auto;bottom:8px;transform:translateX(-50%)}
+ .village-context[open]{max-height:calc(100% - 16px)}
+}
+@media(max-width:479px){
+ .village-context[open]{top:min(var(--village-context-top),max(8px,calc(100% - 192px)));max-height:min(184px,calc(100% - 16px))}
+}
 .village-header-actions{display:flex;gap:5px;pointer-events:auto}
 .history-village .village-header-actions button{display:grid;place-items:center;width:44px;height:44px;padding:0}
 .village-statistics{display:flex;gap:15px;color:#d8dfc4;pointer-events:none}
@@ -374,11 +386,16 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 
 .history-village #village-resident-twin{width:auto;padding-inline:12px;color:#f4dda7;font-weight:700}
 .resident-work-status{display:block;color:#e6cb8e;font-size:.85rem}
-#resident-twin-dialog{width:min(710px,calc(100vw - 24px));border-color:#a99460;background:#142b30;color:#edf2e8;font:16px/1.55 var(--font-ui);scrollbar-color:#718b78 transparent}
+#resident-twin-dialog{width:min(710px,calc(100vw - 24px));border-color:#a99460;background:#142b30;color:#edf2e8;font:1rem/1.55 var(--font-ui);scrollbar-color:#718b78 transparent}
 #resident-twin-dialog [hidden]{display:none!important}
 #resident-twin-dialog h2,#resident-twin-dialog h3,#resident-twin-dialog h4{color:#fff0cb}
+#resident-twin-title{font-size:1.25rem}
+#resident-twin-dialog .history-help{font-size:.875rem}
+#resident-twin-dialog label[for="resident-twin-query"]{font-size:.875rem}
+#resident-twin-dialog .history-heading,#resident-twin-dialog .twin-source-heading{flex-wrap:wrap}
 #resident-twin-dialog h3{margin:0 0 10px;font-size:1.12rem}
 #resident-twin-dialog section{border-top:1px solid #526e6b;padding-block:16px}
+#resident-twin-dialog button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #resident-twin-dialog button,.panel-notice button{min-height:44px;padding:6px 11px;color:#edf2e8;border:1px solid #698679;border-radius:7px;background:#1d3838;font:inherit;cursor:pointer}
 #resident-twin-dialog button.primary{background:#e6cb8e;color:#152824;font-weight:700}
 #resident-twin-dialog button:disabled{opacity:.57;cursor:default}
@@ -415,6 +432,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 .village-work-board select:not([hidden])+button{margin-left:0}
 .village-work-board button,.village-work-dialog button{border:1px solid #637a68;border-radius:5px;color:#edf2e5;background:#223c34;font:inherit;cursor:pointer}
 .village-work-board>header button{min-height:28px;padding:2px 8px;font-size:12px}
+.village-work-board :is(.work-attention-count,.work-all-in-summary,.work-compact-label){display:none}
 .work-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:10px;margin:3px 0 0}
 .work-summary section{min-width:0;display:grid;grid-template-columns:auto 1fr;gap:6px;align-items:stretch}
 .work-summary h4{font-weight:500;font-size:11px;line-height:1.35;color:#c6d3c2;align-self:center}
@@ -472,6 +490,25 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
  }
 }
 .village-work-board:not([hidden])+.history-village{min-height:min(250px,45dvh)}
+/* Let the map take the space normally used by the sample's example records.
+   In a working village every highlighted record remains a direct action. */
+@media (max-width:700px), (max-height:520px) {
+ .village-work-board{padding:3px 8px}
+ .village-work-board>header{flex-wrap:wrap;justify-content:space-between;gap:0 6px}
+ .village-work-board>header h3{flex:1 1 max-content;min-width:0;font-size:.875rem;line-height:1.35;overflow-wrap:anywhere}
+ .village-work-board>header .work-attention-count{display:block;font-size:.8125rem;font-weight:500;color:#ffcc9b}
+ .village-work-board>header button,.village-work-board>header select{min-height:44px;font-size:.875rem}
+ .village-work-board>header [data-work-all]{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .village-work-board [data-work-all]>:first-child{display:none}
+ .village-work-board [data-work-all]>.work-compact-label{display:inline}
+ .sample-work-board .work-summary{display:none}
+ .village-work-board:not(.sample-work-board) .work-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:4px;padding-bottom:2px}
+ .village-work-board:not(.sample-work-board) .work-summary section{display:contents}
+ .work-summary h4{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .work-summary .work-record{min-height:44px;padding:3px 6px}
+ .work-summary .work-record .work-next,.work-summary .work-meta>small{display:none}
+ .work-summary .work-record .work-stage{max-width:100%}
+}
 @media(min-width:361px) and (max-width:580px){
  .history-village .village-header-actions{display:grid;grid-template-columns:repeat(3,44px);align-content:start;justify-items:end}
  .history-village #village-resident-twin{position:static;grid-column:1/-1}
@@ -499,7 +536,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
  .village-header-actions{flex:none}
 }
 
-.history-village button.village-controller{min-height:32px;padding:0 4px;pointer-events:auto;font-size:12px;border:0;background:none;box-shadow:none}
+.history-village button.village-controller{min-height:44px;min-width:44px;padding:0 4px;pointer-events:auto;font-size:12px;border:0;background:none;box-shadow:none}
 
 .work-dialog-body .work-document-body{white-space:pre-wrap}.work-dialog-body section summary{padding:8px 0;cursor:pointer;color:#f1dba7;text-decoration:underline}
 
@@ -522,8 +559,8 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 
 .village-visit-marker{
  position:absolute;z-index:4;pointer-events:none;transform:translate(-50%,calc(-100% - 32px));
- max-width:min(220px,80%);padding:3px 10px;overflow-wrap:anywhere;border:1px solid #f6d68b;
- border-radius:6px;background:#182e28;color:#fff7de;font:600 14px/1.4 var(--font-ui,system-ui,sans-serif);
+ width:max-content;max-width:min(22rem,90%);padding:3px 10px;overflow-wrap:anywhere;border:1px solid #f6d68b;
+ border-radius:6px;background:#182e28;color:#fff7de;font:600 .875rem/1.4 var(--font-ui,system-ui,sans-serif);
  text-align:center;box-shadow:0 2px 5px #10241a66;
 }
 .village-visit-marker::after{

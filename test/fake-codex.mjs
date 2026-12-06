@@ -16,6 +16,13 @@ assert.equal(process.env.OPENAI_API_KEY,undefined);assert.equal(process.env.CODE
 log({args:process.argv.slice(2),cwd:process.cwd()});
 let loggedIn=controls().loggedIn??true,loginNumber=0,loginId=null,threadNumber=0,turnNumber=0,completedTurns=0,accountUpdateSent=false;
 const activeTurns=new Map();
+// Tests release these gates explicitly to exercise overlapping turns even on a busy runner.
+const heldEvents=new Set();
+function afterGate(control,gate,action,delay){
+ if(control[gate]){heldEvents.add({gate,action});return null;}
+ if(delay)return setTimeout(action,delay);
+ action();return null;
+}
 const toolReplies=new Map();let toolNumber=0;
 function boardTool(threadId,turnId,tool,args){
  const id='board-call-'+ ++toolNumber;
@@ -24,6 +31,7 @@ function boardTool(threadId,turnId,tool,args){
 let closedThreadId=null;
 if(process.env.A2ACRAFT_FIXTURE_CONTROL)setInterval(()=>{
  const control=controls();
+ for(const entry of heldEvents)if(!control[entry.gate]){heldEvents.delete(entry);entry.action();}
  if(control.closedThreadId&&closedThreadId!==control.closedThreadId){closedThreadId=control.closedThreadId;emit({method:'thread/closed',params:{threadId:closedThreadId}});}
  if(control.disconnect)process.exit(0);
  if(loginId&&control.completion?.loginId===loginId){
@@ -115,7 +123,7 @@ createInterface({input:process.stdin}).on('line',line=>{
     assert(seen,'Fixture worker must observe its sibling note before completing');
    }
   })();
-  if(control.autoComplete)current.timer=setTimeout(async()=>{
+  if(control.autoComplete)current.timer=afterGate(control,'holdTurnCompletions',async()=>{
    await current.boardTask;
    if(activeTurns.get(p.threadId)!==current)return;activeTurns.delete(p.threadId);completedTurns++;
    const options=controls(),failed=options.failTurnNumber===current.number;
@@ -160,7 +168,8 @@ createInterface({input:process.stdin}).on('line',line=>{
   }else emit({id:m.id,result});
  };
  const replyDelay=m.method==='initialize'?control.initializeDelay:m.method==='turn/start'?control.turnStartDelay:m.method==='thread/start'?control.threadStartDelay:m.method==='thread/fork'?control.threadForkDelay:m.method==='skills/list'?control.skillsDelay:m.method==='account/rateLimits/read'?control.quotaReadDelay:0;
- if(replyDelay)setTimeout(reply,replyDelay);else reply();
+ if(m.method==='turn/start')afterGate(control,'holdTurnStartReplies',reply,replyDelay);
+ else if(replyDelay)setTimeout(reply,replyDelay);else reply();
  if(m.method==='turn/interrupt'){
   const current=activeTurns.get(p.threadId);if(current){clearTimeout(current.timer);activeTurns.delete(p.threadId);}
   if(current||!control.autoComplete)emit({method:'turn/completed',params:{threadId:p.threadId,turn:{id:current?.id||'turn-fixture',status:'interrupted'}}});

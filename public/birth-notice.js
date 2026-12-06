@@ -21,16 +21,22 @@ export function initBirthNotice(button, {getInbox, getChats, onVisit}) {
     return span;
   };
   const label = field('label'), title = field('title'), action = field('action');
+  const resident = document.createElement('bdi'), topic = document.createElement('bdi');
+  const separator = document.createElement('span');
+  // Each value can use a different script from its neighbour and the interface.
+  resident.dir = topic.dir = 'auto';
+  title.append(resident, separator, topic);
   let current = null;
   button.addEventListener('click', () => { if (current) onVisit(current.item); });
   return {render() {
     current = pendingBirth(getInbox(), getChats());
     if (current) {
       const {chat, item} = current;
+      const name = chat.characterName || '', subject = chat.title || item.title || '';
       // Preserve the button, focus and live-region text on unrelated SSE updates.
       const values = [
-        [label, worldText('新しい会話が生まれました')],
-        [title, [chat.characterName, chat.title || item.title].filter(Boolean).join(' · ')],
+        [label, worldText('新しい会話')],
+        [resident, name], [separator, name && subject ? ' · ' : ''], [topic, subject],
         [action, worldText('地図で見る')]
       ];
       for (const [span, text] of values) if (span.textContent !== text) span.textContent = text;

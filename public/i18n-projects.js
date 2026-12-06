@@ -45,6 +45,7 @@ const catalogue = {
   "今はこの住民を見つけられません。別の住民を選んでください。": "This resident is unavailable. Choose another resident.",
   "会話": "Chat",
   "新しい地区をつくる": "Create a district",
+  "A2ACraftのリポジトリを使う": "Use the A2ACraft repository",
   "目的を渡すと、調査から編成・実装・検証・PR作成まで隊が進めます。判断が必要になったら、街に「!」が届きます。": "Give the party a goal. They will research, plan, implement, test and prepare a pull request. Look for a ! when they need your input.",
   "地区の名前": "District name",
   "何をできるようにしたい？": "What should the finished project do?",
