@@ -5,6 +5,7 @@ import {registerMessages, t} from './i18n.js';
 const english = {
   "すべてのプロジェクト": "All projects",
   "個人の会話": "Personal chat",
+  "{name}の会話を再開 · 下書きあり": "Resume chat with {name} · unsent draft",
   "まだ発言がありません。": "No messages yet.",
   "引用元の会話を選択 · 追加先「{title}」": "Choose a source chat · Destination: {title}",
   "「{title}」の下書きに追加": "Add to the draft in “{title}”",

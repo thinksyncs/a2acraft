@@ -76,6 +76,7 @@ test('project requests, answers, previous work and private conversations retain 
   assert.equal(job.request,'Fix the login button'); assert.equal(job.owner,'Luca'); assert.equal(job.eventId,'decision');
   assert.equal(job.stage,'回答待ち'); assert.equal(job.updatedAt,now-3000);
   assert.equal(job.needsDecision,true);
+  assert.equal(job.nextAction,'Which account?');
   assert.ok(job.evidence.some(row=>row.detail==='Which account?')); assert.ok(job.evidence.some(row=>row.detail==='npm test · exit 1'));
   assert.ok(job.evidence.every(row=>row.url===null));
   assert.equal(chat.request,'Second draft'); assert.equal(chat.stage,'返答を受信'); assert.equal(chat.observedAt,null);
@@ -144,10 +145,30 @@ test('a sample quest exposes its real source and ordered assignments, and histor
   assert.equal(running.conversationId,state.party.quest.steps[1].conversationId);
   assert.ok(running.evidence.some(row=>row.detail.includes(state.party.quest.steps[0].output)));
   assert.ok(rows.some(row=>row.status==='queued'));
-  assert.ok(rows.some(row=>row.status==='attention'));
+  const paused = rows.find(row=>row.status==='attention');
+  assert.equal(paused.nextAction,'次は画面の崩れを確認します。');
+  assert.ok(paused.evidence.some(item=>item.detail.endsWith(paused.nextAction)));
   assert.ok(rows.some(row=>row.status==='completed'));
   state.party.quest = null;
   assert.equal(activities().find(row=>row.activity.todoId==='village-sample-work').status,'unknown');
+});
+
+test('a next step comes from the matching interrupted run and does not replace stale or uncertain guidance', () => {
+  const job = {id:'prepare',status:'blocked',error:'Blocked while testing v2.4. Next step: check v2.3 first. Only resume if it passes.'};
+  const state = fixture(null,{jobs:[job]});
+  const run = {id:'retry',questId:'q2',status:'paused',error:'No handoff was recorded.'};
+  state.todos = {items:[{id:'receipt',title:'Delivery',assignee:{type:'party'},runs:[
+    {id:'first',questId:'q1',status:'paused',error:'Next, obsolete instruction.'},run
+  ]}]};
+  const read = kind => projectVillageWorkRecords(state,[],{now}).find(r=>r.id.startsWith(kind+':')).nextAction;
+  assert.equal(read('activity'),'依頼を開いて中断の経緯を確認する');
+  assert.equal(read('project'),'Next step: check v2.3 first. Only resume if it passes.');
+  run.error = 'Paused at review. Next, confirm the current document.';
+  assert.equal(read('activity'),'Next, confirm the current document.');
+  run.status = 'running'; // A saved running snapshot without a live runner is unverified.
+  assert.equal(read('activity'),'依頼の実行記録を確認する');
+  state.projects.items[0].events = [{jobId:'prepare',kind:'uncertain',status:'open'}];
+  assert.equal(read('project'),'作業ログと実行先を照合する');
 });
 
 test('the village tracks current district membership after a move and Cloud setup without local placeholder jobs', () => {

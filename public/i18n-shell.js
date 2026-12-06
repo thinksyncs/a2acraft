@@ -64,6 +64,7 @@ const english = {
   "shell.nav.village": "Village",
   "shell.nav.companions": "Companions",
   "shell.nav.chat": "Chat",
+  "shell.nav.draft": "Draft",
   "shell.nav.all": "All features",
   "shell.nav.menu": "Menu",
   "shell.practice.banner": "Separate town data · AI tasks use your ChatGPT allowance",

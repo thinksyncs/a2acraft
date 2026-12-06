@@ -229,6 +229,22 @@ test('switching at a map flag gives the selected leader the walk and encounter a
   assert.deepEqual(f.state, workBefore, 'map control leaves the saved roster, task and run unchanged');
 });
 
+test('chat identity follows the current formation even before the village opens', t => {
+  const f = fixture(t, {visible:false});
+  assert.equal(f.view.getControlledResident().name, 'a');
+  assert.equal(f.view.getResidentIdentity('a'), null, 'an empty party chat is not a settled resident yet');
+  f.chats[0] = {...f.chats[0], characterName:'Mira'};
+  assert.equal(f.view.getControlledResident().name, 'Mira', 'renaming keeps the same portrait and updates the visible name');
+  f.state.party = {party:{leaderId:'b', members:[{conversationId:'b'}]}};
+  assert.equal(f.view.getControlledResident().conversationId, 'b');
+  f.chats.splice(1,1);
+  assert.equal(f.view.getControlledResident(), null, 'a missing leader cannot be identified as a different party member');
+  f.state.party = {};
+  assert.equal(f.view.getControlledResident(), null);
+  f.state.village.overrides = [{conversationId:'a',kind:'software',stage:'planned'}];
+  assert.equal(f.view.getResidentIdentity('a').name, 'Mira', 'a manual building matches the map roster');
+});
+
 test('switching directly to a resident parks the leader, opens the matching chat and keeps control when the map reopens', t => {
   const {f,inspect}=teamFixture(t);
   const paused='todo:village-sample-pause', originalState=structuredClone(f.state);

@@ -155,7 +155,7 @@
           <button id="adventure-home" type="button" class="outline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 5-2 6 2 5-2v14l-5 2-6-2-5 2Z"/><path d="M9 4v14m6-12v14"/></svg><span data-i18n="shell.nav.adventure">冒険</span></button>
           <button id="adventure-town-nav" type="button" class="outline" aria-label="街と仲間" data-i18n-aria-label="shell.nav.townParty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7"/><path d="M2 21h20"/></svg><span data-i18n="shell.nav.village">村</span></button>
           <button id="town-nav-tavern" type="button" class="outline" data-view="tavern"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M17 4a3 3 0 0 1 0 6m1 4a5 5 0 0 1 3 4v2"/></svg><span data-i18n="shell.nav.companions">仲間</span></button>
-          <button id="town-nav-chat" type="button" class="outline" data-view="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4Z"/><path d="M8 8h8m-8 4h5"/></svg><span data-i18n="shell.nav.chat">会話</span></button>
+          <button id="town-nav-chat" type="button" class="outline" data-view="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4Z"/><path d="M8 8h8m-8 4h5"/></svg><span id="town-nav-chat-label" data-i18n="shell.nav.chat">会話</span><span id="town-chat-draft" hidden><strong id="town-draft-name"></strong><small data-i18n="shell.nav.draft">下書きあり</small></span></button>
           <button id="town-tools-toggle" type="button" class="outline" aria-label="すべての機能" data-i18n-aria-label="shell.nav.all" aria-controls="workspace-menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg><span data-i18n="shell.nav.menu">メニュー</span></button>
         </div>
       </nav>
@@ -279,6 +279,10 @@
         <section id="context-board-panel" aria-label="共有コンテキストのメッセージボード" data-i18n-aria-label="shell.chat.sharedBoard" hidden><p data-i18n="shell.chat.sharedHint">共有内容は受信先の次の送信・追加指示に添付します。</p><div id="context-board-list"></div></section>
         <div id="chat-tabs" class="chat-tabs" role="group" aria-label="会話タブ" data-i18n-aria-label="shell.chat.tabs"></div>
         <div id="grid" class="chat-grid layout-4"></div>
+        <div id="chat-resident-identity" hidden>
+          <div id="chat-controller"><span class="identity-label"></span><strong class="identity-name"></strong></div>
+          <div id="chat-addressee"><span class="identity-label"></span><strong class="identity-name"></strong></div>
+        </div>
         <form id="composer" class="composer">
           <div id="local-chat-controls" hidden>
             <span id="local-chat-status" role="status"></span>

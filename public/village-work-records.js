@@ -35,6 +35,11 @@ function setStage(record, status, ja, en, nextJa, nextEn) {
   record.stage = words(ja, en);
   record.nextAction = words(nextJa, nextEn);
 }
+function recordedNextAction(note) {
+  // Quote the explicitly marked handoff, including any conditions that follow it.
+  // An unlabelled failure message remains evidence in the detail view.
+  return text(note).match(/(?:^|[。！？.!?]\s*|\n\s*)((?:次は|次の(?:操作|手順|作業)[：:]|next(?: steps?)?[:,])\s*\S[\s\S]*)$/iu)?.[1];
+}
 function unavailable(record) {
   record.stale = true;
   record.needsDecision = false;
@@ -256,9 +261,11 @@ function projectRecord(project, job, chat, offline, now) {
     setStage(record, 'unknown', '実行結果が不明', 'Outcome unconfirmed', '作業ログと実行先を照合する', 'Check the log against the execution environment');
   } else if (job.status === 'blocked' && event?.kind === 'question') {
     setStage(record, 'attention', '回答待ち', 'Answer needed', '担当の質問に答える', 'Answer the question');
+    record.nextAction = text(event.question) || record.nextAction;
     record.needsDecision = true;
   } else if (job.status === 'blocked' || job.status === 'failed') {
     setStage(record, 'attention', '工程が停止', 'Work blocked', '原因を確認して担当に指示する', 'Review the issue and respond');
+    record.nextAction = recordedNextAction(job.error) || record.nextAction;
   } else if (job.status === 'done') {
     setStage(record, 'completed', '工程完了', 'Step complete', '工程の記録を確認する', 'Review the work record');
   } else if (['preparing','running','stopping'].includes(job.status)) {
@@ -383,6 +390,9 @@ function activityRecord(squad, projects, byId, links, offline) {
     owner:details.current?.name || member?.name || null, status, stage:squad.statusLabel, nextAction:words(...activityActions[status]),
     updatedAt:time(squad.updatedAt) || null, observedAt:null, stale:false, evidence:[],
   };
+  if (squad.status === 'paused' || squad.status === 'blocked') {
+    record.nextAction = recordedNextAction(details.error) || record.nextAction;
+  }
   if (details.criteria) record.evidence.push(evidence(words('完了条件', 'Acceptance criteria'), details.criteria));
   if (details.artifact) record.evidence.push(evidence(words('予定成果物', 'Expected deliverable'), details.artifact));
   for (const step of details.steps) {

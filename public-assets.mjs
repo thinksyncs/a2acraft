@@ -3,6 +3,7 @@
 const sourceFiles = [
   "activity.css",
   "activity.js",
+  "adventure-sample.js",
   "adventure-world.js",
   "adventure.css",
   "adventure.js",

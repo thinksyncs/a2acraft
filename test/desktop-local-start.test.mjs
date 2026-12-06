@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import {recordSampleVillageResult, sampleVillageAdventure} from '../public/adventure-sample.js';
 
 const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
 function section(first, next) {
@@ -205,6 +206,8 @@ test('a village sample uses only its fixtures while the media demo restores demo
     const context=vm.createContext({
       demo:true,villageSample,desktop:null,URLSearchParams,location:{search:villageSample?'?demo=1&village=sample':'?demo=1'},structuredClone,
       setText(){},todoView:{demoSnapshot:()=>({})},villageDemoChats:()=>[{id:'sample-resident'}],nameDemoChats:chats=>chats,
+      adventure:{demoSnapshot:()=>sampleVillageAdventure({startedAt:1,acceptedAt:2,locale:'ja'},context.chats[0])},
+      recordSampleVillageResult,
       fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({media:{},attachmentDrafts:[{conversationId:'demo1'},{conversationId:'personal'}]})};},
       attachments:{hydrate:items=>hydrated.push(...items)},projectSample:false,subagentSample:false,
       selected:null,drafts:{},$:()=>({}),updateState(){},renderChats(){},switchView(){},
@@ -214,5 +217,6 @@ test('a village sample uses only its fixtures while the media demo restores demo
     assert.deepEqual(calls,villageSample?[]:['/api/state']);
     assert.deepEqual(hydrated.map(item=>item.conversationId),villageSample?[]:['demo1']);
     assert.equal(context.chats.some(item=>item.id==='sample-resident'),villageSample);
+    assert.equal(context.chats[0].messages.at(-1).text,context.state.adventure.journal[0].output);
   }
 });

@@ -105,7 +105,7 @@ export function villageEncounterSightline(scene, conversationId) {
   })};
 }
 
-export function villageSpeechPlacement({width, height, bubbleWidth, bubbleHeight, people, avoid = [], protectedAreas = []}) {
+export function villageSpeechPlacement({width, height, bubbleWidth, bubbleHeight, minHeight = 64, people, avoid = [], protectedAreas = []}) {
   const actors = protectedAreas.length?protectedAreas:people.map(point => ({left: point.x - 18, right: point.x + 18, top: point.y - 32, bottom: point.y + 12}));
   const minX=Math.min(...actors.map(rect=>rect.left)),maxX=Math.max(...actors.map(rect=>rect.right)),
     minY=Math.min(...actors.map(rect=>rect.top)),maxY=Math.max(...actors.map(rect=>rect.bottom)),
@@ -116,8 +116,8 @@ export function villageSpeechPlacement({width, height, bubbleWidth, bubbleHeight
     {left:maxX+12,top:centerY-fullHeight/2,height:fullHeight},
     {left:minX-12-bubbleWidth,top:centerY-fullHeight/2,height:fullHeight},
     {left:centerX-bubbleWidth/2,top:maxY+12,height:fullHeight},
-    ...(above>=64?[{left:centerX-bubbleWidth/2,top:8,height:above}]:[]),
-    ...(below>=64?[{left:centerX-bubbleWidth/2,top:maxY+12,height:below}]:[]),
+    ...(above>=minHeight?[{left:centerX-bubbleWidth/2,top:8,height:above}]:[]),
+    ...(below>=minHeight?[{left:centerX-bubbleWidth/2,top:maxY+12,height:below}]:[]),
   ].map(point => ({left:Math.max(8,Math.min(Math.max(8,width-bubbleWidth-8),point.left)),
     top:Math.max(8,Math.min(Math.max(8,height-point.height-8),point.top)),maxHeight:point.height}));
   const overlap = (point,areas) => areas.reduce((sum, rect) => sum +

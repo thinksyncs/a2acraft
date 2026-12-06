@@ -180,6 +180,15 @@ def exercise(browser, root, output, width, height, locale):
         return result
 
 
+def check_fixture(browser, root, output, seed, test, *, width=1024, height=646, locale="ja-JP"):
+    with server(root, prepare=seed) as (origin, token), browser.new_context(
+        viewport={"width": width, "height": height}, locale=locale
+    ) as context:
+        context.add_cookies([{"name": "chat_ui_session", "value": token, "url": origin}])
+        context.add_init_script(BRIDGE)
+        test(context.new_page(), origin, output)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -199,12 +208,9 @@ if __name__ == "__main__":
                                           (work_fixture, check_village_work, "village-work"),
                                           (project_pr_fixture, check_project_pr, "project-pr"),
                                           (project_cloud_fixture, check_project_cloud, "project-cloud")]:
-                    with server(args.root.resolve(), prepare=seed) as (origin, token), browser.new_context(
-                        viewport={"width": 1024, "height": 646}, locale="ja-JP"
-                    ) as context:
-                        context.add_cookies([{"name": "chat_ui_session", "value": token, "url": origin}])
-                        context.add_init_script(BRIDGE)
-                        test(context.new_page(), origin, args.output / name)
+                    check_fixture(browser, args.root.resolve(), args.output / name, seed, test)
+                check_fixture(browser, args.root.resolve(), args.output / "resident-switch-en-narrow",
+                              switch_fixture, check_resident_switch, width=390, height=844, locale="en-US")
     output = json.dumps(results, ensure_ascii=False, indent=2) + "\n"
     (args.output / "metrics.json").write_text(output, encoding="utf-8")
     print(output)

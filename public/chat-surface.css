@@ -199,6 +199,36 @@
   font-family: var(--chat-ui);
 }
 #chat-view #composer:focus-within { border-color: #b9a27c; }
+#chat-resident-identity:not([hidden]) {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+  padding: 5px 8px 2px;
+  color: var(--chat-paper);
+  font-family: var(--chat-ui);
+}
+#chat-resident-identity > div {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+  min-width: 0;
+  max-width: calc(50% - 6px);
+}
+#chat-addressee { padding-inline-start: 12px; border-inline-start: 1px solid var(--chat-edge); }
+#chat-resident-identity .identity-face {
+  grid-row: 1 / span 2;
+  width: 24px;
+  height: 24px;
+}
+#chat-resident-identity .identity-label { color: var(--chat-muted); font-size: 11px; line-height: 1.25; }
+#chat-resident-identity .identity-name {
+  font-size: 13px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+#chat-resident-identity:not([hidden]) ~ #composer .composer-top { display: none; }
 #chat-view #composer .composer-line {
   padding: 3px 5px;
   gap: 6px;

@@ -1,6 +1,7 @@
 import {questText} from './i18n-quests.js';
 import {getLocale, onLocaleChange} from './i18n.js';
 import {adventureRegionsFor,adventureProgress} from './adventure-world.js';
+import {createSampleReceiptStore,sampleGuideId,sampleVillageAdventure,sampleVillageRequest} from './adventure-sample.js';
 import {characterIcon,characterPortrait} from './character-appearance.js';
 
 const node=(tag,value,className)=>{const element=document.createElement(tag);if(value!==undefined)element.textContent=value;if(className)element.className=className;return element;};
@@ -24,6 +25,14 @@ export function initAdventure({api,demo=false,getState,getChats,getModel,onState
  if(!root)return {render(){}};
  root.classList.add('adventure-world');root.setAttribute('aria-labelledby','adventure-title');
  const storeKey=demo?'chat-ui-demo-adventure-drafts':'chat-ui-adventure-drafts';
+ let sampleStore;
+ if(demo){
+  let storage;try{storage=window.localStorage;}catch{}
+  sampleStore=createSampleReceiptStore(storage);
+  window.addEventListener('storage',event=>{
+   if(sampleStore.tracks(event.key)&&sampleStore.refresh()&&getChats()?.length)publishSample();
+  });
+ }
  let saved={};try{const value=JSON.parse(localStorage.getItem(storeKey)||'{}');if(value&&typeof value==='object'&&!Array.isArray(value))saved=value;}catch{}
  let adventureRegions=adventureRegionsFor(getLocale());
  const drafts=new Map(adventureRegions.map(region=>{const draft=saved[region.id];return [region.id,{defaultPrompt:draft?.defaultPrompt===true||typeof draft?.text!=='string',text:draft?.defaultPrompt!==true&&typeof draft?.text==='string'?draft.text:region.prompt,sourceA:typeof draft?.sourceA==='string'?draft.sourceA:'',sourceB:typeof draft?.sourceB==='string'?draft.sourceB:''}];}));
@@ -94,7 +103,19 @@ export function initAdventure({api,demo=false,getState,getChats,getModel,onState
  const mapTitle=node('h4',questText('世界を広げよう'));mapTitle.id='adventure-map-title';world.append(mapTitle,growth,route);
  root.replaceChildren(heading,journey,stage,world,journal,directAccess);
 
- function current(){return demo?{completed:[],journal:[],active:null,candidate:null}:getState()?.adventure||{completed:[],journal:[],active:null,candidate:null};}
+ function current(){return getState()?.adventure||{completed:[],journal:[],active:null,candidate:null};}
+ function demoSnapshot(){
+  if(!demo)return null;
+  return sampleVillageAdventure(sampleStore.current,getChats()?.find(chat=>chat.id===sampleGuideId));
+ }
+ function publishSample(){
+  onState(demoSnapshot()||{completed:[],journal:[],candidate:null,active:null});
+ }
+ function saveSample(next){
+  const changed=sampleStore.replace(next);
+  publishSample();
+  return changed;
+ }
  function progress(){return adventureProgress(current());}
  function focusTask(){
   const target=!candidate.hidden?candidateTitle:!underway.hidden?underwayTitle:detailTitle;
@@ -104,7 +125,7 @@ export function initAdventure({api,demo=false,getState,getChats,getModel,onState
  function changedDraft(event){if(!formRegion)return;drafts.set(formRegion,{defaultPrompt:event.target!==task&&drafts.get(formRegion).defaultPrompt,text:task.value,sourceA:sourceInputs[0].value,sourceB:sourceInputs[1].value});persistDraft();error='';render();}
  task.oninput=changedDraft;sourceInputs.forEach(field=>field.oninput=changedDraft);
  function reason(region,value,state){
-  if(demo)return questText('画面のお試し中です。実際の依頼にはCodexへの接続が必要です。');
+  if(demo)return region.id==='village'&&!value.completed.includes('village')&&getChats()?.some(chat=>chat.id===sampleGuideId)?'':questText('画面のお試し中です。実際の依頼にはCodexへの接続が必要です。');
   if(busy)return questText('出発の準備、または成果の記録中です…');
   if(region.level>progress().level)return questText('Lv.{level}で、この地域への道がひらきます。',{level:region.level});
   if(value.candidate)return questText('届いた成果を読んで、受け取るか依頼を見直してください。');
@@ -152,8 +173,15 @@ export function initAdventure({api,demo=false,getState,getChats,getModel,onState
   lock.hidden=unlocked;form.hidden=!unlocked;preparation.hidden=!unlocked;reward.hidden=!unlocked;lockText.textContent=questText('ここでは{ability}ができます。',{ability:region.ability})+(adventureRegions[region.level-2]?.name?questText('「{name}」の成果を受け取ると、Lv.{level}で道が開きます。',{name:adventureRegions[region.level-2].name,level:region.level}):'');
   if(formRegion!==region.id){formRegion=region.id;const draft=drafts.get(region.id);task.value=draft.text;sourceInputs[0].value=draft.sourceA;sourceInputs[1].value=draft.sourceB;}
   sources.hidden=!region.requiresSources;for(const field of sourceInputs){field.required=region.requiresSources;field.readOnly=busy;field.disabled=!region.requiresSources;}
-  task.readOnly=busy;renderRoster(region);
-  const blocked=reason(region,value,state);start.disabled=Boolean(blocked);start.hidden=demo;start.textContent=busy?questText('準備中…'):questText('この依頼で冒険をはじめる →');readiness.textContent=blocked||questText('出発するとChatGPTの利用枠を使います。');
+  const sample=demo&&region.id==='village'&&!completed.includes('village');
+  taskLabel.textContent=sample?questText('お試しの依頼'):questText('何を手伝ってほしい？');
+  if(demo)journey.firstElementChild.querySelector('strong').textContent=questText(sample?'お試しの依頼':'依頼を書く');
+  task.readOnly=busy||sample;
+  if(sample)task.value=questText(sampleVillageRequest);
+  renderRoster(region);
+  const blocked=reason(region,value,state);start.disabled=Boolean(blocked);start.hidden=demo&&!sample;start.textContent=sample?questText('お試し依頼を始める'):busy?questText('準備中…'):questText('この依頼で冒険をはじめる →');
+  demoConnect.hidden=!demo||sample;
+  readiness.textContent=blocked||(sample?questText('接続せずに遊べます。成果はこのブラウザの村に残ります。'):questText('出発するとChatGPTの利用枠を使います。'));
   const active=value.active,quest=state.party?.quest,matching=active?.questId&&quest?.id===active.questId;
   const running=active&&activeStatuses.includes(active.status);
   underway.hidden=!running||Boolean(value.candidate);progressButton.disabled=!onProgress||!matching;
@@ -162,16 +190,21 @@ export function initAdventure({api,demo=false,getState,getChats,getModel,onState
   const journeyStep=value.candidate?3:running?2:1;for(const step of journey.children){const current=Number(step.dataset.journeyStep)===journeyStep;step.dataset.current=String(current);if(current)step.setAttribute('aria-current','step');else step.removeAttribute('aria-current');}
   title.textContent=value.candidate?questText('成果を受け取ろう'):running?questText('仲間におまかせ中'):questText('冒険をはじめよう');
   lead.textContent=value.candidate?questText('内容を確かめて、次の土地へ。'):running?questText('終わると、ここに成果が届きます。'):questText('依頼を書いて、仲間に任せましょう。');
+  if(sample&&!value.candidate)lead.textContent=questText('仲間に最初のお試し依頼を任せましょう。');
   if(active){const place=adventureRegions.find(item=>item.id===active.regionId),step=matching?quest.steps?.find(item=>item.status==='running'):null;const labels={starting:questText('出発の準備中'),running:questText('冒険中'),stopping:questText('停止を待っています'),paused:questText('冒険を中断中'),cancelled:questText('冒険を終了しました'),completed:questText('成果を確認できます')};underwayText.textContent=(place?.name||questText('冒険'))+' · '+(step?questText('{role}が行動中',{role:step.role}):labels[active.status]||questText('進行を確認してください'));underwayTitle.textContent=active.status==='paused'?questText('冒険が途中で止まっています'):active.status==='stopping'?questText('停止を待っています'):questText('仲間が依頼に取り組んでいます');runHint.textContent=active.status==='paused'?questText('進み具合を開いて、再開するか依頼を終了できます。'):questText('終わると、この場所に成果が表示されます。');
    const rows=matching?quest.steps||[]:[],key=JSON.stringify(rows.map(item=>[item.id,item.title,item.role,item.status]));
    if(liveSteps.dataset.key!==key){liveSteps.dataset.key=key;liveSteps.replaceChildren(...rows.map(item=>{const row=node('li');row.dataset.status=item.status;row.append(node('strong',item.title),node('span',item.role),node('span',({pending:questText('順番待ち'),running:questText('取り組み中'),completed:questText('完了'),blocked:questText('確認が必要'),failed:questText('中断'),interrupted:questText('中断')})[item.status]||item.status,'adventure-step-state'));return row;}));}
   }
   const result=value.candidate;candidate.hidden=!result;
-  if(result){const place=adventureRegions.find(item=>item.id===result.regionId);candidateCaption.textContent=(result.truncated||result.sourcesTruncated?questText('一部表示 · '):'')+(place?.name||questText('冒険'))+' · '+result.title;candidateCaption.title=candidateCaption.textContent;const key=result.questId+'\n'+result.output;if(candidateKey!==key){candidateKey=key;output.textContent=result.output||'';output.scrollTop=0;}truncation.hidden=!result.truncated&&!result.sourcesTruncated;truncation.textContent=truncationNote(result);const first=!completed.includes(result.regionId);accept.textContent=first&&status.level<adventureRegions.length?questText('成果を受け取って次の土地へ →'):first?questText('成果を受け取って全地方踏破！'):questText('この成果を受け取る');accept.disabled=busy||demo;discard.disabled=busy||demo;}
+  if(result){const place=adventureRegions.find(item=>item.id===result.regionId);candidateCaption.textContent=(result.truncated||result.sourcesTruncated?questText('一部表示 · '):'')+(place?.name||questText('冒険'))+' · '+result.title;candidateCaption.title=candidateCaption.textContent;const key=result.questId+'\n'+result.output;if(candidateKey!==key){candidateKey=key;output.textContent=result.output||'';output.scrollTop=0;}truncation.hidden=!result.truncated&&!result.sourcesTruncated;truncation.textContent=truncationNote(result);const first=!completed.includes(result.regionId);accept.textContent=demo?questText('成果を受け取って村で見る'):first&&status.level<adventureRegions.length?questText('成果を受け取って次の土地へ →'):first?questText('成果を受け取って全地方踏破！'):questText('この成果を受け取る');accept.disabled=busy;discard.disabled=busy;}
   feedback.hidden=!notice;feedback.textContent=notice;failure.hidden=!error;failure.textContent=error;renderJournal(value);
  }
  form.onsubmit=async event=>{
-  event.preventDefault();if(start.disabled||busy||demo)return;
+  event.preventDefault();if(start.disabled||busy)return;
+  if(demo){
+   if(selected!=='village'||current().candidate||current().completed.includes('village'))return;
+   saveSample({startedAt:Date.now(),offerId:crypto.randomUUID(),locale:getLocale(),guideId:sampleGuideId});focusTask();return;
+  }
   const region=adventureRegions.find(item=>item.id===selected),draft={...drafts.get(region.id)};
   busy=true;error='';notice='';render();
   try{const result=await api('adventure/start',{regionId:region.id,locale:getLocale(),text:draft.text,sourceA:draft.sourceA,sourceB:draft.sourceB,...getModel()});onState(result);notice='';}
@@ -180,7 +213,17 @@ export function initAdventure({api,demo=false,getState,getChats,getModel,onState
  };
  function truncationNote(result){return [result.truncated?questText('最終成果の表示は一部が省略されています。'):'',result.sourcesTruncated?questText('仲間から引き継いだ成果に省略が含まれます。'):'',result.truncated||result.sourcesTruncated?questText('元の会話で全文を確認できます。'):''].join('');}
  async function finish(action){
-  const candidate=current().candidate;if(!candidate||busy||demo)return;
+  const candidate=current().candidate;if(!candidate||busy)return;
+  if(demo){
+   if(action==='accept'){
+    const receipt=sampleStore.current;
+    if(!saveSample({...receipt,acceptedAt:Math.max(Date.now(),receipt.startedAt)}))return;
+    selected=progress().nextRegionId;
+    notify(questText('集合メモを村に残しました。協力の森への道が開きました。'));
+    onTown?.();
+   }else{saveSample(null);focusTask();}
+   return;
+  }
   const before=progress(),region=adventureRegions.find(item=>item.id===candidate.regionId);let focusRegion=false;busy=true;error='';notice='';render();
   try{
    const result=await api('adventure/'+action,{questId:candidate.questId});onState(result);
@@ -225,5 +268,5 @@ export function initAdventure({api,demo=false,getState,getChats,getModel,onState
   rosterKey='';journalKey='';delete liveSteps.dataset.key;
   render();
  });
- return {render,focusCurrent};
+ return {render,focusCurrent,demoSnapshot};
 }

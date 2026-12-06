@@ -6,22 +6,23 @@ from playwright.sync_api import expect
 
 
 LEADER = "switch-leader"
+COMPANION = "switch-companion"
 SOLO = "switch-gardener"
 
 
 def switch_fixture(folder):
-    residents = [(LEADER, "道案内", "The trail has three bridges."),
-                 ("switch-companion", "旅の記録", "We left the station at noon."),
-                 (SOLO, "庭の手入れ", "The herb garden needs water.")]
+    residents = [(LEADER, "アオイ", "道案内", "The trail has three bridges."),
+                 (COMPANION, "セナ", "旅の記録", "We left the station at noon."),
+                 (SOLO, "テオ", "庭の手入れ", "The herb garden needs water.")]
     conversations = [
-        {"id": chat_id, "title": title, "status": "completed", "messages": [
+        {"id": chat_id, "characterName": name, "title": title, "status": "completed", "messages": [
             {"id": chat_id + "-request", "role": "user", "text": title},
             {"id": chat_id + "-reply", "role": "assistant", "text": history}]}
-        for chat_id, title, history in residents
+        for chat_id, name, title, history in residents
     ]
     party = {"name": "旅の隊", "leaderId": LEADER, "members": [
         {"conversationId": LEADER, "role": "案内"},
-        {"conversationId": "switch-companion", "role": "記録"}]}
+        {"conversationId": COMPANION, "role": "記録"}]}
     (folder / "conversations.json").write_text(json.dumps(conversations), encoding="utf-8")
     (folder / "party.json").write_text(json.dumps({"version": 1, "revision": 0, "party": party, "quest": None}),
                                       encoding="utf-8")
@@ -37,8 +38,11 @@ def check_resident_switch(page, origin, output):
     assert connected.ok, connected.status
     state = page.request.get(origin + "/api/state").json()
     original_chats = {chat["id"]: chat["messages"] for chat in state["conversations"]}
+    names = {chat["id"]: chat["characterName"] for chat in state["conversations"]}
     original_party = state["party"]
+    page.emulate_media(reduced_motion="reduce")
     page.goto(origin + "/?view=chat", wait_until="domcontentloaded")
+    english = page.locator("html").get_attribute("lang") == "en"
     prompt = page.locator("#prompt")
     active_chat = page.locator("#mobile-chat")
     expect(active_chat).to_have_value(LEADER)
@@ -46,9 +50,72 @@ def check_resident_switch(page, origin, output):
     page.keyboard.type("Draft for the guide")
     output.mkdir(parents=True, exist_ok=True)
 
-    def switch(source, target, first=False):
-        page.locator("#workspace-map-tab").click()
+    portraits = {}
+    map_controller = page.locator("#village-controller")
+
+    def check_map(source):
         expect(page.locator("#history-village")).to_have_attribute("data-controlled-leader", source)
+        name = map_controller.locator("#village-controller-name")
+        expect(name).to_have_text(names[source])
+        expect(name).to_be_in_viewport(ratio=1)
+        assert name.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), "Controller name is clipped"
+        portrait = map_controller.locator("[data-portrait]")
+        expect(portrait).to_be_visible()
+        if source in portraits:
+            expect(portrait).to_have_attribute("data-portrait", portraits[source])
+
+    def check_composer(controller, addressee):
+        roles = [("#chat-controller", controller, "In control" if english else "操作中"),
+                 ("#chat-addressee", addressee, "Talking to" if english else "話し相手")]
+        for selector, resident, label in roles:
+            entry = page.locator(selector)
+            expect(entry.locator(".identity-label")).to_have_text(label)
+            name = entry.locator(".identity-name")
+            expect(name).to_have_text(names[resident])
+            expect(name).to_be_in_viewport()
+            portrait = entry.locator("[data-portrait]")
+            expect(portrait).to_be_visible()
+            if resident in portraits:
+                expect(portrait).to_have_attribute("data-portrait", portraits[resident])
+        expect(active_chat).to_have_value(addressee)
+
+    check_composer(LEADER, LEADER)
+    page.locator("#workspace-map-tab").click()
+    check_map(LEADER)
+    draft_badge = page.locator("#town-chat-draft")
+    draft_name = page.locator("#town-draft-name")
+    expect(draft_badge).to_be_visible()
+    expect(draft_badge.locator("small")).to_have_text("Draft" if english else "下書きあり")
+    expect(draft_name).to_have_text(names[LEADER])
+    page.locator("#village-find").click()
+    for resident in names:
+        portrait = page.locator(f'[data-village-talk="{resident}"] [data-portrait]')
+        expect(portrait).to_be_visible()
+        portraits[resident] = portrait.get_attribute("data-portrait")
+    expect(map_controller.locator("[data-portrait]")).to_have_attribute("data-portrait", portraits[LEADER])
+    page.locator(f'[data-village-talk="{COMPANION}"]').click()
+    expect(page.locator("#village-speech-name")).to_have_text(names[COMPANION])
+    expect(page.locator("#village-speech [data-portrait]")).to_have_attribute("data-portrait", portraits[COMPANION])
+    speech_chat = page.locator("#village-speech-chat")
+    for button in [speech_chat, page.locator("#village-speech-switch")]:
+        expect(button).to_be_in_viewport(ratio=1)
+        assert button.evaluate("""el => {
+            const {left, top, width, height} = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        }"""), f"{button} is covered before the user can choose it"
+    page.screenshot(path=output / "talk-or-control.png")
+    speech_chat.click()
+    check_composer(LEADER, COMPANION)
+    prompt.fill("Are we still meeting at noon?")
+    page.locator("#send-btn").click()
+    expect(page.locator(f'.chat-panel.selected .messages[data-chat="{COMPANION}"]')).to_contain_text("Fixture result 1")
+    page.screenshot(path=output / "talk-without-switching.png")
+    page.locator("#resident-conversation > button.outline").click()
+    check_map(LEADER)
+    expect(draft_badge).to_be_hidden()
+
+    def switch(source, target, first=False):
+        check_map(source)
         page.locator("#village-find").click()
         button = page.locator(f'[data-village-switch="{target}"]')
         expect(button).to_be_enabled()
@@ -58,7 +125,7 @@ def check_resident_switch(page, origin, output):
             button.press("Enter")
         else:
             button.click()
-        expect(active_chat).to_have_value(target)
+        check_composer(target, target)
         expect(prompt).to_be_focused()
         transcript = page.locator(f'.chat-panel.selected .messages[data-chat="{target}"]')
         expect(transcript).to_contain_text(original_chats[target][-1]["text"])
@@ -69,15 +136,23 @@ def check_resident_switch(page, origin, output):
     expect(prompt).to_have_value("")
     page.keyboard.type("Water the rosemary")
     page.locator("#send-btn").click()
-    expect(transcript).to_contain_text("Fixture result 1")
+    expect(transcript).to_contain_text("Fixture result 2")
     page.screenshot(path=output / "switched-chat.png")
     expect(prompt).to_have_value("")
     prompt.click()
     page.keyboard.type("Another garden note")
     expect(prompt).to_have_value("Another garden note")
 
+    page.locator("#workspace-map-tab").click()
+    expect(draft_badge).to_be_visible()
+    expect(draft_name).to_have_text(names[SOLO])
+    page.locator("#town-nav-chat").click()
+    check_composer(SOLO, SOLO)
+    expect(prompt).to_have_value("Another garden note")
+    page.locator("#workspace-map-tab").click()
     switch(SOLO, LEADER)
     expect(prompt).to_have_value("Draft for the guide")
+    page.locator("#workspace-map-tab").click()
     transcript = switch(LEADER, SOLO)
     expect(prompt).to_have_value("Another garden note")
     expect(transcript).to_contain_text("Water the rosemary")
@@ -86,10 +161,9 @@ def check_resident_switch(page, origin, output):
     chats = {chat["id"]: chat["messages"] for chat in final["conversations"]}
     assert final["party"] == original_party
     assert chats.keys() == original_chats.keys()
+    expected = {COMPANION: ["Are we still meeting at noon?", "Fixture result 1"],
+                SOLO: ["Water the rosemary", "Fixture result 2"]}
     for chat_id, messages in original_chats.items():
-        if chat_id == SOLO:
-            assert chats[chat_id][:len(messages)] == messages
-            assert [m["text"] for m in chats[chat_id][len(messages):]] == ["Water the rosemary", "Fixture result 1"]
-        else:
-            assert chats[chat_id] == messages
-    print("Passed resident switching: leader and solo, destination-only send, separate drafts and saved party")
+        assert chats[chat_id][:len(messages)] == messages
+        assert [m["text"] for m in chats[chat_id][len(messages):]] == expected.get(chat_id, [])
+    print("Passed visible resident identities, talking and switching, destination-only sends, separate drafts and saved party")
