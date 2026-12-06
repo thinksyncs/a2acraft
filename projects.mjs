@@ -267,7 +267,9 @@ export class ProjectService extends LocalStore{
    uncertain=error.uncertain??uncertain;
    await this.update(projectId,jobId,(p,j)=>{
     j.error=error.message;
-    if(signal.aborted&&p.paused&&!uncertain){j.status='paused';return;}
+    if(signal.aborted&&p.paused&&!uncertain){
+     j.status=j.cloudRepair&&j.localRepairAllowed?'queued':'paused';return;
+    }
     if(error.needsInput){this.handleInput(p,j,error.needsInput,{uncertain,aborted:signal.aborted});return;}
     // Recoverable agent errors get a bounded repair attempt. Unknown deliveries
     // and interrupted turns are never silently repeated.
