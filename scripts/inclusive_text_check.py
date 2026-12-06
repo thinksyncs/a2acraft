@@ -22,7 +22,8 @@ def large_text_fixture(folder):
     children = []
     for key, name, title, stamp in [("visit", LONG_NAME, "Walk", 180000), ("next", "ليلى 12", "Été 京都 56", 160000)]:
         children.append({"id": key, "characterName": name, "title": title, "status": "idle",
-                         "createdAt": stamp, "updatedAt": stamp, "messages": [],
+                         "createdAt": stamp, "updatedAt": stamp,
+                         "messages": [{"id": key + "-turn", "role": "assistant", "createdAt": stamp, "text": "Where shall we meet?"}],
                          "residentTwin": {"key": hashlib.sha256(key.encode()).hexdigest(), "topic": "Walk",
                                           "sourceIds": [s["id"] for s in sources], "sources": sources,
                                           "method": "local-excerpts", "question": "Where?", "createdAt": stamp}})
