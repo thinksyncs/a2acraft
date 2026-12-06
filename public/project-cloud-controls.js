@@ -17,7 +17,9 @@ function action(caption, work, feedback) {
   return button;
 }
 function field(label, input) {
-  const element=node('label',label); element.append(input); return element;
+  const element=node('label',label);
+  input.setAttribute('aria-label',label);
+  element.append(input); return element;
 }
 function status(task) {
   return ({submitting:text('送信中','Submitting'), queued:text('受付・処理待ち','Pending'),

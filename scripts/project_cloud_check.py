@@ -72,7 +72,7 @@ def check_project_cloud(page, origin, output):
     box = page.locator('#project-detail .project-cloud')
     expect(box).to_be_visible()
     expect(box).to_contain_text('example/notebook · main @ ' + REVISION)
-    repo = box.get_by_label('リポジトリ', exact=True)
+    repo = box.get_by_role('combobox', name='リポジトリ', exact=True)
     repo.select_option('r2')
     expect(box.get_by_role('link',name='ログイン手順')).to_have_attribute('href','https://cli.github.com/manual/gh_auth_login')
     expect(box.get_by_role('button', name='この環境に依頼を送る')).to_be_disabled()
