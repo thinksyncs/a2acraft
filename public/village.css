@@ -498,7 +498,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
   .work-summary .work-pair h4{grid-row:1 / span 2}
  }
 }
-.village-work-board:not([hidden])+.history-village{min-height:min(250px,45dvh)}
+.village-work-board:not([hidden])~.history-village{min-height:min(250px,45dvh)}
 /* Let the map take the space normally used by the sample's example records.
    In a working village every highlighted record remains a direct action. */
 @media (max-width:700px), (max-height:520px) {
@@ -562,6 +562,24 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 
 /* Keep the return link first in the keyboard path when previewing from a chat. */
 .village-heading>div.village-return-heading{backdrop-filter:none}
+@media(max-width:700px),(max-height:520px){
+ body:has(#birth-notice:not([hidden])) #village-life:not(:focus-within):not(:has([aria-pressed="true"])){display:none}
+}
+@media(max-width:580px){
+ html:root .history-village:has(.village-sample-navigation){--village-legend-top:calc(14px + var(--village-sample-heading-height,145px))}
+ .village-heading:has(.village-sample-navigation){display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start}
+ .village-heading:has(.village-sample-navigation)>div:first-child{grid-area:1/1;min-width:0;max-width:none;align-self:start}
+ .village-heading:has(.village-sample-navigation)>.village-header-actions{grid-area:1/2/3/3;align-self:start}
+ .village-heading .village-sample-navigation{position:static;grid-area:2/1;justify-self:start;width:fit-content;max-width:100%;gap:3px;padding:0}
+ .village-return-heading>.village-sample-navigation{grid-area:3/1;justify-self:stretch}
+ html:lang(en) .village-heading .village-sample-navigation{max-width:100%}
+ .village-heading .village-sample-navigation a{max-width:100%;padding-inline:5px}
+ .history-village:has(.village-sample-navigation) .village-leader-toggle{top:var(--village-map-access-top)}
+}
+@media(max-width:360px){
+ .village-heading:has(.village-sample-navigation) .village-header-actions{display:grid;grid-template-columns:repeat(2,44px);gap:3px;justify-items:end}
+ .village-heading:has(.village-sample-navigation) #village-resident-twin{grid-column:1/-1;width:91px;max-width:100%}
+}
 @container(min-width:840px){
  .village-return-heading>.village-sample-navigation{position:absolute;top:0;left:50%;transform:translateX(-50%);max-width:max-content}
 }
@@ -588,3 +606,24 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
  .world-3d-inset,.project-world-access,.village-directory,.village-quest-peek,.village-quest-drawer,.village-speech,
  .village-district-controls,.village-map-help,.village-population-note,#village-ambient
 ){visibility:hidden;pointer-events:none}
+
+/* A close view of the square is legible even on an island-wide map. It has
+   its own row so a change of caption cannot cover work links or map controls. */
+#village-life:not([hidden]){
+ display:flex;flex:none;gap:10px;align-items:center;padding:3px 9px;
+ background:#24372c;border-block:1px solid #607155;color:#f2f2df;font:inherit;
+}
+#village-life canvas{display:block;flex:none;width:88px;height:42px;border-radius:5px}
+#village-life>div{flex:1;min-width:0;line-height:1.35;overflow-wrap:anywhere}
+#village-life strong,#village-life-caption{display:block}
+#village-life strong{font-size:.75rem;color:#e7cfa1}
+#village-life-caption{font-size:.875rem}
+#village-life-focus{flex:none;min-height:44px;padding:4px 10px;max-width:36%;font:inherit;font-size:.875rem;
+ color:#ffe3ae;background:#203329;border:1px solid #9b9b72;border-radius:6px;white-space:normal}
+#village-life-focus:focus-visible{outline:3px solid #ffe3a1;outline-offset:1px}
+.history-village[data-square-focused] :is(.village-sites,.village-quest-sites,.village-work-markers,.village-context,.village-wayfinding){visibility:hidden}
+@media(max-width:520px){
+ #village-life:not([hidden]){gap:6px;padding-inline:5px}
+ #village-life canvas{width:54px;height:32px;object-fit:cover}
+ #village-life-focus{padding-inline:6px}
+}

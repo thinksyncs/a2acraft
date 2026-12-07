@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createVillageDrafts} from '../public/village-drafts.js';
+import {createVillageDrafts, draftPreview} from '../public/village-drafts.js';
 import {conversationCaptions} from '../public/conversation-resume.js';
 import {recoverSendDrafts, requestForSend} from '../public/send-delivery.js';
+
+test('the draft picker shows one line and truncates long text without splitting a Unicode code point',()=>{
+  assert.equal(draftPreview('  First\n\tsecond  '),'First second');
+  assert.equal(draftPreview('🌱'.repeat(80)),'🌱'.repeat(80));
+  assert.equal(draftPreview('🌱'.repeat(81)),'🌱'.repeat(80)+'…');
+});
 
 test('two roles can write to the same recipient without disclosing another account’s draft',()=>{
   const shelf=createVillageDrafts();

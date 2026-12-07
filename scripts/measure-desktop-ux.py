@@ -7,6 +7,7 @@ first-use interaction budgets in CI. Output is JSON plus screenshots.
 """
 import argparse
 from contextlib import contextmanager
+from functools import partial
 import json
 import math
 import os
@@ -28,6 +29,7 @@ from project_cloud_check import check_project_cloud, project_cloud_fixture
 from resident_switch_check import check_resident_switch, switch_fixture
 from resident_birth_check import birth_fixture, check_resident_birth
 from village_agent_exchange_check import village_agent_exchange_fixture
+from village_life_check import check_village_life, village_life_fixture
 from village_work_check import check_handoff_refresh, check_village_work, handoff_refresh_fixture, work_fixture
 from workspace_language_check import check_workspace_language
 
@@ -228,6 +230,11 @@ if __name__ == "__main__":
                               *parallel_workspace_fixture(), width=390, height=844, locale="ja-JP")
                 check_fixture(browser, args.root.resolve(), args.output / "village-agent-exchanges",
                               *village_agent_exchange_fixture(args.root.resolve()), width=390, height=844, locale="ja-JP")
+                for mode, seed, width, locale in [("empty", None, 1024, "ja-JP"),
+                                                  ("saved", village_life_fixture, 390, "en-US"),
+                                                  ("sample", None, 390, "ja-JP")]:
+                    check_fixture(browser, args.root.resolve(), args.output / f"village-life-{mode}",
+                                  seed, partial(check_village_life, mode=mode), width=width, height=844, locale=locale)
                 for width, locale in [(390, "ja-JP"), (1280, "en-US"), (320, "fr-CA")]:
                     check_fixture(browser, args.root.resolve(), args.output / f"workspace-language-{locale}",
                                   None, check_workspace_language, width=width, height=844, locale=locale)

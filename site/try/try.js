@@ -4,16 +4,18 @@ import {residentDemoReply} from './shared/resident-demo.js';
 
 const text = {
   ja: {
-    heading: 'サンプルの村', intro: '返事はサンプル用です。地図からほかの村人にも話しかけられます。',
+    heading: 'サンプルの村', intro: '村人の暮らしを眺めたり、地図から話しかけたりできます。動きと会話はサンプルです。',
     scene: '話しかける村人を選ぶ', languages: '表示言語', you: 'あなた',
     ask: 'この質問をする', bye: 'ありがとう、またね！', restart: 'もう一度話す', next: '次の村人と話す',
     own: '自分の会話を始める（Mac版）', names: ['ルカ', 'エマ', 'シオン'],
+    activity: '村の様子', pause: '一時停止', play: '再生',
   },
   en: {
-    heading: 'Sample village', intro: 'Replies are scripted. Choose another resident on the map to hear their story.',
+    heading: 'Sample village', intro: 'Watch the residents or choose someone on the map to talk. The scenes and replies are scripted.',
     scene: 'Choose a resident to talk to', languages: 'Display language', you: 'You',
     ask: 'Ask this question', bye: 'Thanks, see you!', restart: 'Talk again', next: 'Meet the next resident',
     own: 'Start your own chat on Mac', names: ['Luca', 'Emma', 'Shion'],
+    activity: 'Around the village', pause: 'Pause', play: 'Play',
   },
 };
 
@@ -75,6 +77,61 @@ const pins = residents.map(({name, topic}, index) => {
   el('residents').append(control);
   return control;
 });
+
+// These map vignettes loop independently of the selected conversation.
+const scenes = [
+  {resident: 0, prop: '🗺️', ja: 'ルカが地図を広げ、小川を探しています。', en: 'Luca unfolds a map to find the creek.'},
+  {resident: 1, prop: '🌱', ja: 'エマが花壇にマリーゴールドの種をまいています。', en: 'Emma sows marigold seeds in the flower bed.'},
+  {resident: 2, prop: '📖', ja: 'シオンが木陰で詩集を開きました。', en: 'Shion opens a book of poems in the shade.'},
+  {resident: 0, prop: '🧭', ja: 'ルカが方位磁石で小川への道を確かめています。', en: 'Luca checks the way to the creek with a compass.'},
+  {resident: 1, prop: '💧', ja: 'エマが種をまいた土に水をやっています。', en: 'Emma waters the freshly planted seeds.'},
+  {resident: 2, prop: '🔖', ja: 'シオンがお気に入りの詩にしおりを挟みました。', en: 'Shion marks a favorite poem with a bookmark.'},
+];
+const marker = node('span', '', 'activity-marker');
+marker.setAttribute('aria-hidden', 'true');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const pauseKey = 'a2acraft-sample-activity-paused';
+let sceneIndex = 0, sceneTimer;
+let paused = reducedMotion.matches;
+try { paused ||= sessionStorage.getItem(pauseKey) === 'true'; } catch {}
+
+function showScene() {
+  const scene = scenes[sceneIndex];
+  el('activity-caption').textContent = scene[locale];
+  marker.textContent = scene.prop;
+  pins[scene.resident].append(marker);
+}
+
+function scheduleScene() {
+  clearTimeout(sceneTimer);
+  if (paused || document.hidden) return;
+  sceneTimer = setTimeout(() => {
+    sceneIndex = (sceneIndex + 1) % scenes.length;
+    showScene();
+    scheduleScene();
+  }, 6500);
+}
+
+function updatePlayback() {
+  el('activity-toggle').textContent = paused ? copy.play : copy.pause;
+  scheduleScene();
+}
+
+el('activity-heading').textContent = copy.activity;
+el('activity-toggle').addEventListener('click', () => {
+  paused = !paused;
+  try { sessionStorage.setItem(pauseKey, String(paused)); } catch {}
+  updatePlayback();
+});
+reducedMotion.addEventListener('change', event => {
+  if (event.matches) {
+    paused = true;
+    updatePlayback();
+  }
+});
+document.addEventListener('visibilitychange', scheduleScene);
+showScene();
+updatePlayback();
 
 function render(moveFocus = false) {
   const current = residents[selected];

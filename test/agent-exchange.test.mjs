@@ -70,6 +70,39 @@ test('same request ID from both participants is independent and direction disamb
   assert.equal((await callA('status',{id:'same',direction:'outgoing'})).request.state,'answered');
 });
 
+test('the village follows receipts, replies and actual expirations across both directions',async t=>{
+  const {callA,callB}=await fixture(t);
+  const start=Date.UTC(2026,0,12,16);
+  let now=start;
+  t.mock.method(Date,'now',()=>now);
+  const overview=async ()=>(await callA('overview')).requests;
+  await callB('ask',{id:'older',text:'First question',ttlSeconds:60});
+  await callB('ask',{id:'unanswered',text:'A short-lived question',ttlSeconds:60});
+  now+=1_000;
+  await callA('ask',{id:'newer',text:'Second question'});
+  assert.equal((await overview())[0].id,'newer');
+  now+=1_000;
+  await callA('inbox');
+  assert.deepEqual((await overview()).map(row=>row.id),['older','unanswered','newer']);
+  now+=1_000;
+  await callB('decline',{id:'newer'});
+  assert.equal((await overview())[0].respondedAt,now);
+  now+=1_000;
+  await callA('answer',{id:'older',text:'Reviewed'});
+  const responseTime=now;
+  assert.deepEqual((await overview()).map(row=>[row.id,row.state]),[
+    ['older','answered'],['newer','declined'],['unanswered','pending']]);
+  now=start+61_000;
+  const expired=(await overview())[0];
+  assert.equal(expired.id,'unanswered');
+  assert.equal(expired.state,'expired');
+  assert.equal(expired.respondedAt,null);
+  await callA('answer',{id:'older',text:'Reviewed'});
+  assert.equal((await callB('status',{id:'older'})).request.respondedAt,responseTime);
+  await callA('ask',{id:'after-deadline',text:'New activity'});
+  assert.equal((await overview())[0].id,'after-deadline');
+});
+
 test('separate CLI processes converge on one signed request and one terminal decision',async t=>{
   const {room,a,b,bob,alice,callA}=await fixture(t);
   const invoke=(profile,cmd,args)=>run(process.execPath,['--input-type=module','-e',

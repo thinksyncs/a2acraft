@@ -101,6 +101,7 @@ const sourceFiles = [
   "village-3d-scene.js",
   "village-activity.js",
   "village-ambient.js",
+  "village-life.js",
   "village-encounters.js",
   "village-art.js",
   "village-context.js",

@@ -69,11 +69,10 @@ def village_agent_exchange_fixture(root):
         expect(dialog.get_by_text("回答待ち", exact=True)).to_be_visible(timeout=20_000)
         expect(dialog.get_by_text("エージェントの受領日時", exact=True)).to_be_visible()
         answer = "Confirmed by Casey."
-        command(alice, "answer", peer=bob_id, id="gate", text=answer)
         # The opposite direction may use the same caller-supplied request ID.
         command(alice, "ask", peer=bob_id, id="gate", text="Who checked the roof?")
         command(bob, "decline", peer=alice_id, id="gate", text="Unavailable today.")
-        expect(dialog.get_by_text(answer, exact=True)).to_be_visible(timeout=20_000)
+        expect(entry).to_contain_text("辞退", timeout=20_000)
         expect(ids).to_have_js_property("open", True)
         expect(ids.locator("summary")).to_be_focused()
         expect(dialog.get_by_text(question, exact=True)).to_be_visible()
@@ -81,6 +80,14 @@ def village_agent_exchange_fixture(root):
         options.select_option(label="Bob · 辞退 · Who checked the roof?")
         expect(dialog.get_by_text("自分の村から他の村へ", exact=True)).to_be_visible()
         expect(dialog.get_by_text("Unavailable today.", exact=True)).to_be_visible()
+        # A reply to the older question leads the village summary without replacing
+        # the question the observer is reading or moving keyboard focus.
+        options.focus()
+        command(alice, "answer", peer=bob_id, id="gate", text=answer)
+        expect(entry).to_contain_text("回答済み", timeout=20_000)
+        expect(options.locator("option").first).to_contain_text(question)
+        expect(dialog.get_by_text("Unavailable today.", exact=True)).to_be_visible()
+        expect(options).to_be_focused()
         expect(dialog.locator("script")).to_have_count(0)
         page.screenshot(path=output / "declined-ja.png")
         page.keyboard.press("Escape")
@@ -94,6 +101,8 @@ def village_agent_exchange_fixture(root):
             village.locator("#village-exchanges").click()
             detail = village.locator("#village-exchange-dialog")
             expect(detail.get_by_role("heading", name="Questions with other villages")).to_be_visible()
+            expect(detail.get_by_text(answer, exact=True)).to_be_visible()
+            detail.get_by_role("combobox").select_option(label="Bob · Declined · Who checked the roof?")
             expect(detail.get_by_text("Declined", exact=True)).to_be_visible()
             expect(detail.get_by_text("Unavailable today.", exact=True)).to_be_visible()
             assert village.evaluate("document.documentElement.scrollWidth <= innerWidth")
