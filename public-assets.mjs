@@ -119,6 +119,7 @@ const sourceFiles = [
   "village-world.js",
   "village-work-map.js",
   "village-work-board.js",
+  "village-agent-exchange.js",
   "village-work-records.js",
   "village-work-handoff.js",
   "village.css",

@@ -63,6 +63,14 @@ function fixture() {
 }
 const byKind = (result,kind) => result.evidence.filter(item => item.kind === kind);
 
+test('Pages evidence accepts the earlier reviewed workflow and rejects an unknown workflow', async () => {
+  for (const [sha, expected] of [['4e3bf8a111ed7fc684f2d524e876dcf0172bb16e', true], [headSha, false]]) {
+    const f = fixture();
+    f.table.get(`git/trees/${mergeSha}?recursive=1`).tree.find(entry => entry.path === pages).sha = sha;
+    assert.equal(byKind(await f.read(), 'web-test').length > 0, expected);
+  }
+});
+
 test('records the reviewed production checks only for the exact repo, revision, public asset, digest and attempt', async () => {
   const data = await fixture().read();
   for (const kind of ['deployment','release','asset','web-test','candidate-signature','candidate-notarization','download','signature','notarization','installation']) {

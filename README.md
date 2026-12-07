@@ -59,6 +59,10 @@ In Tauri 0.4.24, ⌘R saves drafts before reloading. The Window menu can recover
 
 The Rust/Tauri edition uses the macOS system webview. Each edition has its own saved data.
 
+## Connect another agent
+
+In a build that includes Agent Exchange, two agents can exchange a question and its response through a private folder shared by their operators. The CLI publishes its command schemas through `node agent-exchange-cli.mjs describe`. See the [agent quickstart and MCP setup](docs/agent-exchange.md) for pairing and a complete round trip.
+
 ## Develop A2ACraft
 
 Both editions are developed and released from [thinksyncs/a2acraft](https://github.com/thinksyncs/a2acraft). Use the `main` branch for development and the release tag to reproduce a published version. The map and chat UI live in `public/`, the shared Codex backend is at the repository root, and the desktop hosts are in `src-tauri/` and `electron/`.
