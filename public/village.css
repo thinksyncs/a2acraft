@@ -562,8 +562,11 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 
 /* Keep the return link first in the keyboard path when previewing from a chat. */
 .village-heading>div.village-return-heading{backdrop-filter:none}
+@media(max-width:700px),(max-height:520px){
+ body:has(#birth-notice:not([hidden])) #village-life:not(:focus-within):not(:has([aria-pressed="true"])){display:none}
+}
 @media(max-width:580px){
- .history-village:has(.village-sample-navigation){--village-legend-top:calc(14px + var(--village-sample-heading-height,145px))}
+ html:root .history-village:has(.village-sample-navigation){--village-legend-top:calc(14px + var(--village-sample-heading-height,145px))}
  .village-heading:has(.village-sample-navigation){display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start}
  .village-heading:has(.village-sample-navigation)>div:first-child{grid-area:1/1;min-width:0;max-width:none;align-self:start}
  .village-heading:has(.village-sample-navigation)>.village-header-actions{grid-area:1/2/3/3;align-self:start}
@@ -572,7 +575,6 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
  html:lang(en) .village-heading .village-sample-navigation{max-width:100%}
  .village-heading .village-sample-navigation a{max-width:100%;padding-inline:5px}
  .history-village:has(.village-sample-navigation) .village-leader-toggle{top:var(--village-map-access-top)}
- html:lang(en) .history-village:has(.village-sample-navigation){--village-legend-top:calc(14px + var(--village-sample-heading-height,145px))}
 }
 @media(max-width:360px){
  .village-heading:has(.village-sample-navigation) .village-header-actions{display:grid;grid-template-columns:repeat(2,44px);gap:3px;justify-items:end}
