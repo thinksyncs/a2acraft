@@ -1,5 +1,5 @@
 import {worldText} from './i18n-world.js';
-import {islandRouteWalkable} from './world-island-travel.js';
+import {islandRouteWalkable,islandWaterObstacles} from './world-island-travel.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const point=p=>({x:p.x,y:p.y});
@@ -12,13 +12,14 @@ const heading=(a,b)=>Math.abs(b.x-a.x)>Math.abs(b.y-a.y)?b.x>a.x?'right':'left':
 export function buildResidentPatrols({homes=new Map(),residents=[],island,obstacles=[],water=[],bridges=[]}={}) {
   const people=new Map(residents.map(resident=>[resident.conversationId,resident]));
   const patrols=new Map();
+  const wet=islandWaterObstacles(water,bridges);
   for(const [id,home] of homes){
     if(!finite(home))continue;
     const seed=hash(id+':'+(people.get(id)?.seed||0));
     let random=seed||1;
     const next=()=>{random^=random<<13;random^=random>>>17;random^=random<<5;return (random>>>0)/4294967296;};
     const solids=obstacles.filter(r=>r.right>=home.x-120&&r.left<=home.x+120&&r.bottom>=home.y-120&&r.top<=home.y+120).map(expand);
-    const terrain={obstacles:solids,water,bridges};
+    const terrain={obstacles:solids,water:wet.filter(r=>r.right>=home.x-120&&r.left<=home.x+120&&r.bottom>=home.y-120&&r.top<=home.y+120)};
     const safe=points=>islandRouteWalkable(points,island,terrain);
     const stops=[],angle=next()*Math.PI*2,clockwise=next()<.5?1:-1;
     // A resident explores the usable space around their own home. The loop
@@ -36,7 +37,7 @@ export function buildResidentPatrols({homes=new Map(),residents=[],island,obstac
     if(points.length>1)points.push(point(home));
     // A narrow shore or courtyard may not admit the wider route. Retain a
     // smaller verified walk rather than crossing the water or a building.
-    if(points.length===1&&home.patrol?.length&&safe([...home.patrol,home.patrol[0]])){
+    if(points.length===1&&home.patrol?.length&&islandRouteWalkable([...home.patrol,home.patrol[0]],island,{obstacles:solids,water:wet})){
       points.splice(0,1,...home.patrol.map(point),point(home.patrol[0]));
     }
     const speed=22+seed%11,legs=[];

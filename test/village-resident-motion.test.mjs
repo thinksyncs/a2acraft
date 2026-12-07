@@ -41,6 +41,17 @@ test('local walks do not cut through buildings, mountain rectangles, river or se
   }
 });
 
+test('a resident patrol can use a completed deck while a distant patrol keeps its original route',()=>{
+  const places=new Map([['keeper-0',{x:0,y:0}],['farmer',{x:-220,y:-140}]]);
+  const water=[{left:16,right:48,top:-400,bottom:400}],deck={x:8,y:-15,w:48,h:30};
+  const before=buildResidentPatrols({homes:places,island,water});
+  const after=buildResidentPatrols({homes:places,island,water,bridges:[deck]});
+  assert.ok(before.get('keeper-0').points.every(p=>p.x<16));
+  assert.ok(after.get('keeper-0').points.some(p=>p.x>48));
+  assert.ok(islandRouteWalkable(after.get('keeper-0').points,island,{water,bridges:[deck]}));
+  assert.deepEqual(after.get('farmer'),before.get('farmer'));
+});
+
 test('encounter-held time can be subtracted without a jump when the villager resumes',()=>{
   const plan=buildResidentPatrols({homes,island}).get('a');
   const before=residentPatrolPosition(plan,4700),heldFor=15000;

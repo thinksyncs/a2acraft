@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {islandLandRoute,islandSegmentOnLand,islandRouteWalkable} from '../public/world-island-travel.js';
 import {createWorldIsland,pointInIsland} from '../public/world-island.js';
 import {routeLength,PartyTravel} from '../public/world-travel.js';
-import {villageIsland} from '../public/village-3d-scene.js';
+import {villageIsland,village3DScene} from '../public/village-3d-scene.js';
+import {createVillageRoadRouter} from '../public/village-road-routing.js';
+import {createVillageConstruction} from '../public/village-construction.js';
 import {villageRiverWater,villageBridge} from '../public/world-terrain.js';
 
 const bay=()=>({gridSize:100,bounds:{left:0,right:500,top:0,bottom:500},
@@ -91,4 +93,49 @@ test('the extended village river still requires the original bridge outside the 
   const route=islandLandRoute(start,target,island,options);
   assert.deepEqual(route.at(-1),target);assert.ok(islandRouteWalkable(route,island,options));
   assert.ok(routeLength(route)>Math.abs(y)*2,'travel returns to the timber bridge instead of cutting the extended river');
+});
+
+test('the party and all followers can use a surveyed crossing only when the full deck opens',()=>{
+  const island=villageIsland(),base=village3DScene({});
+  const start={x:753,y:0},target={x:1044,y:0},width=10;
+  const planned=createVillageRoadRouter({island,water:base.water,bridges:base.bridges}).plan(start,target,width);
+  const deck=planned.bridges[0];
+  assert.equal(deck.existing,false);
+  const midpoint={x:deck.x+deck.w/2,y:deck.y+deck.h/2};
+  const works=createVillageConstruction();
+  works.reconcile([{id:'market-walk',width,...planned}]);
+  const terrain=()=>({water:base.water,bridges:[...base.bridges,...works.view().completedBridges]});
+  const closed=terrain();
+  assert.deepEqual(islandLandRoute(start,midpoint,island,closed),[]);
+  const oldRoute=islandLandRoute(start,target,island,closed);
+  assert.deepEqual(oldRoute.at(-1),target,'the original timber bridge stays open');
+  while(works.view().active.kind!=='bridge')works.advance(200);
+  works.advance(2_000);
+  assert.ok(works.view().bridges[0].built>0 && works.view().bridges[0].built<1);
+  assert.deepEqual(islandLandRoute(start,midpoint,island,terrain()),[]);
+  works.advance(6_000);
+  const open=terrain(),shortcut=islandLandRoute(start,target,island,open);
+  assert.deepEqual(shortcut.at(-1),target);
+  assert.ok(routeLength(shortcut)<routeLength(oldRoute));
+  assert.deepEqual(islandLandRoute(start,{...midpoint,y:100},island,open),[],'no other strip of river opens');
+  const party=new PartyTravel(start,3);
+  party.go(shortcut);
+  let followerOnDeck=false,allPastDeck=false;
+  for(let n=0;n<200&&party.route;n++){
+    party.advance(.05);
+    for(const member of party.members)assert.ok(islandRouteWalkable([member,member],island,open));
+    const last=party.members[2];
+    if(party.members[0].x>deck.x+deck.w && !islandRouteWalkable([last,last],island,closed)){
+      assert.equal(islandRouteWalkable(party.remainingRoute(),island,closed),false);
+      followerOnDeck=true;
+    }
+    if(party.members[2].x>deck.x+deck.w && party.route){
+      assert.ok(islandRouteWalkable(party.remainingRoute(),island,closed));
+      allPastDeck=true;
+    }
+  }
+  assert.ok(followerOnDeck&&allPastDeck);
+  assert.deepEqual(party.members,[target,target,target]);
+  works.reconcile([]);
+  assert.deepEqual(islandLandRoute(start,midpoint,island,terrain()),[]);
 });

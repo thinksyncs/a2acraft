@@ -627,3 +627,15 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
  #village-life canvas{width:54px;height:32px;object-fit:cover}
  #village-life-focus{padding-inline:6px}
 }
+
+#village-roadworks{
+ position:absolute;left:12px;bottom:73px;z-index:4;min-height:44px;
+ max-width:calc(100% - 24px);padding:4px 12px;border:1px solid #ad9366;
+ border-radius:6px;background:#26392f;color:#ffe9bd;font:inherit;font-size:.875rem;
+}
+#village-roadworks:focus-visible{outline:3px solid #ffe3a1;outline-offset:2px}
+.history-village:has(#village-roadworks:not([hidden])) .village-map-help{visibility:hidden}
+.history-village[data-worksite-focused] :is(.village-context,.village-quest-sites,.village-work-markers,.village-sites,.village-wayfinding){visibility:hidden}
+@media(max-width:700px){
+ #village-roadworks{bottom:126px;left:8px;max-width:calc(100% - 16px)}
+}

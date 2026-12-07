@@ -5,6 +5,7 @@ import {worldPersonColor} from './village-art.js';
 import {districtTerrainGeometry, villageOutskirtsGeometry, villageRiverWater} from './world-terrain.js';
 import {createWorldIsland, pointInIsland} from './world-island.js';
 import {worldBiomes} from './world-biomes.js';
+import {constructionCrew} from './village-construction-art.js';
 
 export const VILLAGE_MIN_ZOOM = .001;
 
@@ -129,7 +130,7 @@ export function villageSpeechPlacement({width, height, bubbleWidth, bubbleHeight
 }
 
 // Projection only: rendering never creates jobs, progress, or AI activity.
-export function village3DScene({projects = [], residents = [], population = residents.length, hero, squads = [], heading = 0, delegates = null, roads: semanticRoads = [], clearings = [],time=0,motion=true}) {
+export function village3DScene({projects = [], residents = [], population = residents.length, hero, squads = [], heading = 0, delegates = null, roads: semanticRoads = [], clearings = [],time=0,motion=true,construction=null}) {
   const terrain = districtTerrainGeometry({x:0,y:0},{population}), outskirts=villageOutskirtsGeometry(), outer=islandOutskirts(),island=villageIsland();
   const buildings=projects.map(project=>({...projectModel(project),id:'project:'+project.conversationId,label:project.title}));
   buildings.push(...VILLAGE_PLACES.map(place=>({...facilityModel(place),label:place.name})));
@@ -162,7 +163,8 @@ export function village3DScene({projects = [], residents = [], population = resi
       {left:item.x-22*size,right:item.x+22*size,top:item.y-58*size,bottom:item.y+10*size};
     return !patches.some(p=>box.left<p.right&&box.right>p.left&&box.top<p.bottom&&box.bottom>p.top);
   };
-  return addDelegatesToScene({buildings, people, leader, roads, water,biomes,
+  people.push(...constructionCrew(construction?.active,time,motion));
+  return addDelegatesToScene({buildings, people, leader, roads, water,biomes,construction,
     scenery:[...terrain.scenery,...outskirts.scenery,...biomes.scenery].filter(keptScenery).concat(clearings), bridges:[terrain.bridge],island,bounds:island.seaBounds}, delegates);
 }
 

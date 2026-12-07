@@ -1,7 +1,7 @@
 import {worldText} from './i18n-world.js';
 import {finite, clamp, perspective, lookAt, multiply, transform, cameraPose, initialCamera,
   sanitizeCamera, screenRay, rayGround, rayBox, movementTarget, worldBounds} from './world-3d-math.js';
-import {staticMesh, naturalTiles, naturalTileMesh, peopleMesh, visiblePeople, buildingShape} from './world-3d-mesh.js';
+import {staticMesh, naturalTiles, naturalTileMesh, peopleMesh, visiblePeople, buildingShape, constructionMesh} from './world-3d-mesh.js';
 import {worldDelegateLabels} from './village-delegates.js';
 import {ROAD_SURFACE,ROAD_EARTH,ROAD_WEAR} from './road-material.js';
 const materialColor=hex=>[1,3,5].map(index=>(parseInt(hex.slice(index,index+2),16)/255).toFixed(5)).join(',');
@@ -74,6 +74,7 @@ function resources(gl) {
     gl.deleteProgram(program); throw new Error(worldText('この環境では3D描画を開始できません。'));
   }
   return {program, groundBuffer: gl.createBuffer(), peopleBuffer: gl.createBuffer(),
+    finishedWorksBuffer: gl.createBuffer(), activeWorksBuffer: gl.createBuffer(),
     attributes: ['aPosition', 'aNormal', 'aColor'].map(name => gl.getAttribLocation(program, name)),
     viewProjection: gl.getUniformLocation(program, 'uViewProjection'), eye: gl.getUniformLocation(program, 'uEye'),
     fogDistance: gl.getUniformLocation(program, 'uFogDistance')};
@@ -138,6 +139,7 @@ export function createWorld3D({canvas, onGround = () => {}, onSelect = () => {},
   let labelCanvas = null, labelContext = null;
   let tiles=[],tileBytes=0;
   const tileBuffers=new Map(),tileBudget=12*1024*1024;
+  let constructionView=null, finishedParts=[], finishedVertices=0, activeVertices=0;
   let width = Math.max(1, canvas.clientWidth || 640), height = Math.max(1, canvas.clientHeight || 420), pixelRatio = 1;
   const listeners = [];
   const fail = message => queueMicrotask(() => { if (!destroyed) onFailure(message); });
@@ -160,6 +162,25 @@ export function createWorld3D({canvas, onGround = () => {}, onSelect = () => {},
   }
   function renderBuffer(buffer,count){
     if(count){bindBuffer(buffer);gl.drawArrays(gl.TRIANGLES,0,count);}
+  }
+  function updateConstruction(view) {
+    if (view === constructionView) return;
+    constructionView = view;
+    const activeId = view?.active?.roadId, finished = [], active = [];
+    for (const part of [...(view?.roads || []), ...(view?.bridges || [])]) {
+      (activeId && part.roadId === activeId ? active : finished).push(part);
+    }
+    // Finished routes retain their projected objects as the crew advances. Only
+    // the active job updates its buffer from one construction frame to the next.
+    if (finished.length !== finishedParts.length || finished.some((part, i) => part !== finishedParts[i])) {
+      const vertices = constructionMesh(finished);
+      finishedVertices = vertices.length / 9;
+      upload(gpu.finishedWorksBuffer, vertices, gl.STATIC_DRAW);
+      finishedParts = finished;
+    }
+    const vertices = constructionMesh(active);
+    activeVertices = vertices.length / 9;
+    upload(gpu.activeWorksBuffer, vertices, gl.DYNAMIC_DRAW);
   }
   function paintGround(){
     bindBuffer(gpu.groundBuffer);
@@ -262,6 +283,8 @@ export function createWorld3D({canvas, onGround = () => {}, onSelect = () => {},
       gl.useProgram(gpu.program); gl.uniformMatrix4fv(gpu.viewProjection, false, viewProjection);
       gl.uniform3fv(gpu.eye, pose.eye); gl.uniform1f(gpu.fogDistance, Math.max(1400, span * 1.3, camera.distance * 2));
       paintGround();
+      renderBuffer(gpu.finishedWorksBuffer, finishedVertices);
+      renderBuffer(gpu.activeWorksBuffer, activeVertices);
       paintNature();
       shownPeople = peopleInView(visiblePeople(scene, pose.eye, camera.mode),viewProjection);
       const people = peopleMesh(shownPeople);
@@ -292,6 +315,7 @@ export function createWorld3D({canvas, onGround = () => {}, onSelect = () => {},
       const vertices = staticMesh(scene,{separateNature:true});signature=next;ground=groundRanges(vertices);
       upload(gpu.groundBuffer, vertices, gl.STATIC_DRAW);
     }
+    updateConstruction(scene.construction || null);
     schedule();
   }
   function setMode(mode) {
@@ -427,7 +451,7 @@ export function createWorld3D({canvas, onGround = () => {}, onSelect = () => {},
     destroyed = true; visible = false; supported = false;
     if (frame) cancelAnimationFrame(frame);
     for (const entry of listeners) canvas.removeEventListener(...entry);
-    if (gl && gpu) {releaseTiles();gl.deleteBuffer(gpu.groundBuffer); gl.deleteBuffer(gpu.peopleBuffer); gl.deleteProgram(gpu.program);}
+    if (gl && gpu) {releaseTiles();gl.deleteBuffer(gpu.finishedWorksBuffer);gl.deleteBuffer(gpu.activeWorksBuffer);gl.deleteBuffer(gpu.groundBuffer); gl.deleteBuffer(gpu.peopleBuffer); gl.deleteProgram(gpu.program);}
     labelCanvas?.remove();labelCanvas=null;labelContext=null;
     gpu = null; frame = 0;
   }
@@ -450,6 +474,7 @@ export function createWorld3D({canvas, onGround = () => {}, onSelect = () => {},
       event.preventDefault();supported=false;
       if(frame)cancelAnimationFrame(frame);
       frame=0;drag=null;tileBuffers.clear();tileBytes=0;tiles=[];
+      constructionView=null;finishedParts=[];finishedVertices=0;activeVertices=0;
       if(labelCanvas)labelCanvas.style.display='none';
       canvas.dataset.renderer='restoring';onContextChange(false);
     });

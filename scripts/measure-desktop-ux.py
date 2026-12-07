@@ -30,6 +30,7 @@ from resident_switch_check import check_resident_switch, switch_fixture
 from resident_birth_check import birth_fixture, check_resident_birth
 from village_agent_exchange_check import village_agent_exchange_fixture
 from village_life_check import check_village_life, village_life_fixture
+from village_roadworks_check import check_bridge, check_road, road_fixture
 from village_work_check import check_handoff_refresh, check_village_work, handoff_refresh_fixture, work_fixture
 from workspace_language_check import check_workspace_language
 
@@ -230,6 +231,10 @@ if __name__ == "__main__":
                               *parallel_workspace_fixture(), width=390, height=844, locale="ja-JP")
                 check_fixture(browser, args.root.resolve(), args.output / "village-agent-exchanges",
                               *village_agent_exchange_fixture(args.root.resolve()), width=390, height=844, locale="ja-JP")
+                check_fixture(browser, args.root.resolve(), args.output / "village-construction-road",
+                              road_fixture, check_road, width=1024, height=844, locale="en-US")
+                check_fixture(browser, args.root.resolve(), args.output / "village-construction-bridge",
+                              None, check_bridge, width=1024, height=844, locale="ja-JP")
                 for mode, seed, width, locale in [("empty", None, 1024, "ja-JP"),
                                                   ("saved", village_life_fixture, 390, "en-US"),
                                                   ("sample", None, 390, "ja-JP")]:
