@@ -168,3 +168,28 @@ if (askedFromLanding) residents[0].step = 1;
 render();
 el('village').hidden = false;
 if (askedFromLanding) el('conversation').focus({preventScroll: true});
+
+const roadwork = el('roadwork');
+const roadworkSummary = roadwork.querySelector('summary');
+roadworkSummary.textContent = locale === 'ja' ? '道路工事を見る' : 'Watch roadwork';
+let mounted = false;
+async function openRoadwork() {
+  if (!roadwork.open || mounted) return;
+  try {
+    const {startRoadwork} = await import('./roadwork.js');
+    if (!mounted && roadwork.open) {
+      startRoadwork(roadwork, locale);
+      mounted = true;
+    }
+  } catch {
+    el('roadwork-caption').textContent = locale === 'ja'
+      ? '工事を読み込めませんでした。ページを再読み込みしてください。'
+      : 'The roadwork could not load. Reload the page to try again.';
+  }
+}
+roadwork.addEventListener('toggle', openRoadwork);
+roadwork.hidden = false;
+if (location.hash === '#roadwork') {
+  roadwork.open = true;
+  roadwork.scrollIntoView();
+}

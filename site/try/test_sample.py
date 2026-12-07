@@ -134,6 +134,58 @@ def watch_village(page, lang):
     expect(caption).to_contain_text(names[0])
 
 
+def watch_roadwork(page, lang):
+    details = page.locator("#roadwork")
+    summary = details.locator("summary")
+    button = details.locator("button")
+    caption = details.locator("p")
+    canvas = details.locator("canvas")
+    expect(summary).to_have_text("道路工事を見る" if lang == "ja" else "Watch roadwork")
+    expect(canvas).to_be_hidden()
+    assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.endsWith('/roadwork.js'))")
+    page.emulate_media(reduced_motion="reduce")
+    summary.click()
+    expect(button).to_have_text("次の工程" if lang == "ja" else "Next stage")
+    stages = (["西岸に道", "橋脚", "床板", "欄干", "東岸の小道", "両岸の小道"] if lang == "ja" else
+              ["west bank", "supports", "Deck boards", "railings", "east bank", "two paths"])
+    def patches():
+        # Sample the rendered western road, middle of the river, and eastern road.
+        return canvas.evaluate("""el => [[.28,.69], [.55,.62], [.80,.54]].map(([x,y]) =>
+            Array.from(el.getContext('2d').getImageData(x*el.width,y*el.height,5,5).data).join(','))""")
+    before = patches()
+    for index, stage in enumerate(stages):
+        if index:
+            button.click()
+        expect(caption).to_contain_text(stage)
+        if index == 0:
+            page.clock.fast_forward(30000)
+            assert patches() == before
+        if index == 1:
+            west, channel, east = patches()
+            assert west != before[0] and channel == before[1] and east == before[2]
+        if index == 4:
+            assert patches()[1] != before[1] and patches()[2] == before[2]
+    assert all(a != b for a, b in zip(before, patches()))
+    button.click()  # Replay, then watch the same route advance without stepping.
+    page.emulate_media(reduced_motion="no-preference")
+    expect(button).to_have_text("一時停止" if lang == "ja" else "Pause")
+    button.click()
+    page.clock.fast_forward(30000)
+    expect(caption).to_contain_text(stages[0])
+    button.click()
+    summary.click()
+    page.clock.fast_forward(30000)
+    summary.click()
+    expect(caption).to_contain_text(stages[0])
+    # Opening a native details dispatches its toggle event asynchronously. Wait for
+    # the visible crew to reach the bridge before advancing its running clock.
+    expect(caption).not_to_have_text(caption.inner_text(), timeout=10000)
+    page.clock.run_for(18000)
+    expect(caption).to_contain_text(stages[-1])
+    expect(summary).to_be_focused()
+    summary.click()
+
+
 def exercise(browser, origin, lang, width, measure_only):
     mobile = width == 390
     height = 844 if mobile else 800
@@ -219,6 +271,7 @@ def exercise(browser, origin, lang, width, measure_only):
         activate(page.locator(".reply"))
         expect(ask).to_be_visible()
         expect(page.locator("#dialogue .line")).to_have_count(0)
+        watch_roadwork(page, lang)
         assert page.locator("#own-chat").get_attribute("href") == ("../#install" if lang == "ja" else "../en/#install")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert all(method == "GET" and url.startswith(origin + "/a2acraft/") and

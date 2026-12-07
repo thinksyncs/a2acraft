@@ -47,6 +47,12 @@ a:focus-visible, button:focus-visible { outline: 3px solid #ffd67c; outline-offs
 .activity p { min-height: 2.8em; font-size: .94rem; line-height: 1.4; }
 .activity button { min-width: 4.6rem; min-height: 2.75rem; padding: .3rem .5rem; flex: none; border: 1px solid #70806d; border-radius: .4rem; background: transparent; font-size: .87rem; }
 .activity button:hover { background: #314535; }
+.roadwork { margin-top: .7rem; max-width: 44rem; border-top: 1px solid var(--line); }
+.roadwork summary { width: fit-content; max-width: 100%; padding: .7rem .25rem; min-height: 2.75rem; cursor: pointer; color: var(--gold); }
+.roadwork summary:focus-visible { outline: 3px solid #ffd67c; outline-offset: 2px; }
+.roadwork canvas { display: block; width: 100%; height: auto; border-radius: .65rem .65rem 0 0; background: #78924f; }
+.roadwork .activity { border: 1px solid var(--line); border-radius: 0 0 .65rem .65rem; background: #203025; }
+.roadwork .activity button { min-width: 6rem; }
 [data-resident="1"] .portrait, .portrait[data-resident="1"] { background-position: 100% 0; }
 [data-resident="2"] .portrait, .portrait[data-resident="2"] { background-position: 0 100%; }
 .conversation { align-self: start; min-width: 0; padding: clamp(1.25rem, 3vw, 2.6rem); }
