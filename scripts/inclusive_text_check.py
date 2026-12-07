@@ -90,6 +90,8 @@ def check_opening_map_space(page, origin, output, shell):
         expect(page.locator("html")).to_have_css("font-size", f"{font}px")
         expect(page.locator("html")).to_have_attribute("lang", "ja" if shell == "desktop" else "en")
         expect(page.locator("#village-work-board [data-work-all]")).to_be_visible()
+        if width <= 390:
+            check_sample_header(page)
         notice = page.locator("#birth-notice")
         button_metrics(notice, follow_text=".birth-notice-action")
         expect(notice.locator(".birth-notice-title")).to_have_css("font-size", f"{font}px")
@@ -131,6 +133,25 @@ def check_opening_map_space(page, origin, output, shell):
         expect(heading).to_have_text(resident_name)
     (output / f"opening-{shell}.json").write_text(json.dumps(results, indent=2))
     session.detach()
+
+
+def check_sample_header(page):
+    # DOM visibility alone misses the return button painting over the counts.
+    # Check map-relative geometry even when larger text requires scrolling.
+    heading = page.locator(".village-heading")
+    expect(heading.locator("#village-preview-return")).to_be_visible()
+    geometry = heading.evaluate("""async header => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const box = selector => document.querySelector(selector).getBoundingClientRect();
+        const counts = box('.village-statistics'), note = box('#village-preview-note');
+        return {countsBottom: counts.bottom, noteTop: note.top, noteBottom: note.bottom,
+            legendTop: box('.village-legend').top, mapRight: box('.village-map-frame').right,
+            returnRight: box('#village-preview-return').right};
+    }""")
+    assert geometry["countsBottom"] <= geometry["noteTop"] + 1, geometry
+    assert geometry["noteBottom"] <= geometry["legendTop"] + 1, geometry
+    assert geometry["returnRight"] <= geometry["mapRight"] + 1, geometry
 
 
 def check_large_text(page, origin, output):
