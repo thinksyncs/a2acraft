@@ -80,6 +80,13 @@ for(const count of [26,168])test(`${count} fictional conversations keep repeated
   }
   const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
   assert.equal(layout.homes.size,chats.length);
+  if(count===168){
+    const crossing=layout.roads.find(road=>road.bridges?.some(deck=>!deck.existing));
+    assert.ok(crossing,'a divided sample neighborhood must have a real bridge project to watch');
+    const terrain={obstacles:[...sceneBuildingObstacles(base),...layout.mountains],water:base.water,bridges:base.bridges};
+    assert.equal(islandRouteWalkable(crossing.points,villageIsland(),terrain),false,'the river is impassable before the deck opens');
+    assert.ok(roadRouteIsSafe(crossing.points,crossing.width,villageIsland(),{...terrain,bridges:[...base.bridges,...crossing.bridges]}));
+  }
   assert.ok(related.length>0&&unrelated.length>0,'compare both repeated topics and different topics');
   assert.ok(median(related)<median(unrelated)/3,'terrain snapping must preserve the visible relationship between topic and distance');
 });

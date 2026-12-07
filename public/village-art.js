@@ -6,6 +6,7 @@ import {biomeLandmarks} from './world-biomes.js';
 import {biomeColorField} from './world-biome-blend.js';
 import {mainAgentLabel} from './village-delegates.js';
 import {drawVillageRoadNetwork, drawRoadNetwork, villageRoadRects} from './world-road-art.js';
+import {constructionCrew, paintConstructionBridges} from './village-construction-art.js';
 import {districtScenery, villageRiverBanks, villageRiverSection, villageBridge, villageOutskirtsGeometry, villageSurroundingsScenery} from './world-terrain.js';
 export {drawWorldHydrology,drawWorldHydrologyOutlets,drawWorldBridges} from './world-hydrology-art.js';
 
@@ -14,7 +15,7 @@ export {drawWorldHydrology,drawWorldHydrologyOutlets,drawWorldBridges} from './w
 const WIDTH=1000,HEIGHT=640;
 const grass=['#718e4c','#789451','#819b55','#6e8a48','#8b9f5c'];
 const clothing=['#cfaa5b','#7895ae','#c36e56','#af8ba3','#789b6c','#e0c7a1','#687b9e','#a6bfb0'];
-const objectLayers={project:0,marker:1,resident:2,adventurer:3};
+const objectLayers={project:0,marker:1,resident:2,adventurer:3,builder:3};
 let cachedBackground=null,cachedHomes=-1;
 let cachedOutskirts=null;
 const outskirtsBounds={left:-700,top:-400,right:1720,bottom:540};
@@ -510,16 +511,18 @@ export function drawVillageConversationFocus(ctx,options){
  ctx.restore();return markers;
 }
 
-export function drawVillageWorld(ctx,{time=0,residents=[],projects=[],population=0,selectedId=null,motion=true,squads=[],protagonist=null,outskirtsVisible=true,terrainVisible=true,delegates=null,roads=[],clearings=[]}={}){
+export function drawVillageWorld(ctx,{time=0,residents=[],projects=[],population=0,selectedId=null,motion=true,squads=[],protagonist=null,outskirtsVisible=true,terrainVisible=true,delegates=null,roads=[],clearings=[],construction=null}={}){
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  if(terrainVisible){terrain(ctx,population);if(outskirtsVisible)outskirts(ctx);}
  drawWorldSettlement(ctx,{clearings},{layer:'ground'});
- drawRoadNetwork(ctx,roads,{edgeWidth:35,width:25});
+ drawRoadNetwork(ctx,construction?.roads.length?[...roads,...construction.roads]:roads,{edgeWidth:35,width:25});
+ if(construction)paintConstructionBridges(ctx,construction.bridges);
  const clock=motion?time:0;
  const groups=Array.isArray(squads)?[...squads]:[];
  if(protagonist&&!groups.some(squad=>squad.id===protagonist.id||protagonist.activityId&&squad.id===protagonist.activityId))groups.push({...protagonist,isProtagonist:true});
  // Depth sorting lets villagers pass behind roofs and in front of doorsteps.
  const objects=[...projects.map(value=>({type:'project',value})),...residents.map(value=>({type:'resident',value}))];
+ for(const value of constructionCrew(construction?.active,time,motion))objects.push({type:'builder',value});
  for(const squad of groups){
   objects.push({type:'marker',value:squad});
   for(const [index,member]of(Array.isArray(squad.members)?squad.members:[]).entries())objects.push({type:'adventurer',value:{...member,x:Number.isFinite(member.x)?member.x:squad.x-12-index*12,y:Number.isFinite(member.y)?member.y:squad.y+index*6},squad,index});
@@ -529,6 +532,7 @@ export function drawVillageWorld(ctx,{time=0,residents=[],projects=[],population
   if(type==='project')project(ctx,value,clock,motion,selectedId);
   else if(type==='marker')questMarker(ctx,value,clock,motion);
   else if(type==='adventurer')adventurer(ctx,value,squad,index,clock,motion,selectedId);
+  else if(type==='builder')drawMapPerson(ctx,value);
   else resident(ctx,value,clock,motion,selectedId);
  }
  drawWorldDelegates(ctx,delegates);

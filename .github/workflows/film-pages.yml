@@ -19,10 +19,8 @@ on:
     branches: [main]
     paths:
       - 'site/**'
-      - 'public/village-demo.js'
-      - 'public/resident-demo.js'
-      - 'public/i18n.js'
-      - 'public/i18n-world.js'
+      # The public sample shares road planning, terrain and rendering modules with the app.
+      - 'public/*.js'
       - 'public/assets/arrival-landscape.png'
       - 'public/assets/resident-portraits.png'
       - 'media/*.mp4'

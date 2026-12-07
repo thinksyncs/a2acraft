@@ -1,11 +1,11 @@
 import {coastalFootprintDry} from './world-coast.js';
-import {islandLandRoute,islandRouteWalkable,islandSegmentOnLand} from './world-island-travel.js';
-import {meanderRoad} from './world-road-shape.js';
+import {islandLandRoute,islandRouteWalkable} from './world-island-travel.js';
+import {createVillageRoadRouter} from './village-road-routing.js';
+export {roadRouteIsSafe} from './village-road-routing.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const hash=value=>{let n=2166136261;for(const c of String(value))n=Math.imul(n^c.charCodeAt(0),16777619);return n>>>0;};
 const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
-const expand=(r,p)=>({left:r.left-p,right:r.right+p,top:r.top-p,bottom:r.bottom+p});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 export const affinityRoadWidth=similarity=>3+25*clamp(Number(similarity)||0,0,1);
 export const VILLAGE_ROAD_MIN_AFFINITY=.45;
@@ -61,23 +61,6 @@ export function conversationCoordinates(ids,affinity,center={x:400,y:320}) {
   return result;
 }
 
-function narrowedBridge(b,padding){
-  const r={left:b.left??b.x,right:b.right??b.x+b.w,top:b.top??b.y,bottom:b.bottom??b.y+b.h};
-  const horizontal=r.right-r.left>=r.bottom-r.top;
-  return horizontal?{...r,top:r.top+padding,bottom:r.bottom-padding}:{...r,left:r.left+padding,right:r.right-padding};
-}
-export function roadRouteIsSafe(points,width,island,{obstacles=[],water=[],bridges=[]}={}) {
-  const padding=width/2+5;
-  if(!islandRouteWalkable(points,island,{obstacles:obstacles.map(r=>expand(r,padding)),water:water.map(r=>expand(r,padding)),
-    bridges:bridges.map(b=>narrowedBridge(b,padding)).filter(r=>r.left<r.right&&r.top<r.bottom)}))return false;
-  for(let i=1;i<points.length;i++){
-    const a=points[i-1],b=points[i],length=distance(a,b);if(!length)continue;
-    const nx=-(b.y-a.y)/length*padding,ny=(b.x-a.x)/length*padding;
-    for(const sign of [-1,1])if(!islandSegmentOnLand({x:a.x+nx*sign,y:a.y+ny*sign},{x:b.x+nx*sign,y:b.y+ny*sign},island))return false;
-  }
-  return true;
-}
-
 /** One source of positions/roads for painting, 3D projection and walking. */
 export function buildVillageSemanticLayout({residents=[],projects=[],affinity,island,terrain={},obstacles=[],biomes={}}) {
   const ids=residents.map(r=>r.conversationId),coordinates=conversationCoordinates(ids,affinity,{x:(island.bounds.left+island.bounds.right)/2,y:(island.bounds.top+island.bounds.bottom)/2}),projectsById=new Map(projects.map(p=>[p.conversationId,p]));
@@ -119,7 +102,7 @@ export function buildVillageSemanticLayout({residents=[],projects=[],affinity,is
     if(project)placedProjects.push({...project,...point});
   }
   const buildingObstacles=placedProjects.map(p=>({left:p.x-62,right:p.x+62,top:p.y-72,bottom:p.y+24}));
-  const solid=[...fixed,...buildingObstacles],roads=[],groups=[];
+  const solid=[...obstacles,...natural,...buildingObstacles],roads=[],groups=[];
   const placed=[...homes.keys()].sort();
   const clusters=[],groupById=new Map(),roadCounts=new Map();
   for(const id of placed){
@@ -138,24 +121,32 @@ export function buildVillageSemanticLayout({residents=[],projects=[],affinity,is
   const join=(map,a,b)=>{a=find(map,a);b=find(map,b);if(a===b)return false;map.set(b,a);return true;};
   // A maximum-affinity forest joins nearest equivalents first. Weak links
   // stay invisible; separate topics do not need decorative connecting roads.
+  const fields=(terrain.scenery||[]).filter(p=>p.kind==='field').map(p=>({left:p.x,right:p.x+p.width,top:p.y,bottom:p.y+p.depth}));
+  const router=createVillageRoadRouter({island,obstacles:[...solid,...fields],water,bridges:terrain.bridges||[],roads:terrain.roads||[]});
+  const plannedBridges=[];
   let detours=0;
-  for(const edge of candidatesEdges){
+  function addRoad(edge,localCrossing=false) {
     const {from,to,similarity}=edge;
-    if(roads.length>=40)break;
     const connectedGroups=[...new Set([groupById.get(from),groupById.get(to)])];
-    if(connectedGroups.some(group=>(roadCounts.get(group)||0)>=3))continue;
-    if(find(parents,from)===find(parents,to))continue;
-    const width=affinityRoadWidth(similarity),padding=width/2+5;
-    const options={obstacles:solid.map(r=>expand(r,padding)),water:water.map(r=>expand(r,padding)),
-      bridges:(terrain.bridges||[]).map(b=>narrowedBridge(b,padding)).filter(r=>r.left<r.right&&r.top<r.bottom)};
-    const safe=points=>roadRouteIsSafe(points,width,island,{obstacles:solid,water,bridges:terrain.bridges||[]});
-    let points=[homes.get(from),homes.get(to)];
-    if(!safe(points)){if(detours>=32)continue;detours++;points=islandLandRoute(homes.get(from),homes.get(to),island,options);}
-    if(points.length&&safe(points)){
-      points=meanderRoad(points,{seed:from+':'+to,amplitude:32,step:72,isSafe:safe});
-      roads.push({id:'affinity:'+from+':'+to,from,to,similarity,width,points});join(parents,from,to);
-      for(const group of connectedGroups)roadCounts.set(group,(roadCounts.get(group)||0)+1);
-    }
+    if(connectedGroups.some(group=>(roadCounts.get(group)||0)>=3) || find(parents,from)===find(parents,to))return false;
+    const width=affinityRoadWidth(similarity),a=homes.get(from),b=homes.get(to);
+    // Grid detours are expensive. Short overland connections and surveyed
+    // river crossings can still be tried after this budget is exhausted.
+    const route=router.plan(a,b,width,from+':'+to,{plannedBridges,allowDetour:detours<32});
+    if(!route){if(!localCrossing)detours++;return false;}
+    roads.push({id:'affinity:'+from+':'+to,from,to,similarity,width,...route});join(parents,from,to);
+    plannedBridges.push(...route.bridges.filter(deck=>!deck.existing));
+    for(const group of connectedGroups)roadCounts.set(group,(roadCounts.get(group)||0)+1);
+    return true;
+  }
+  // Give a divided neighborhood one connection before its per-topic budget
+  // fills up with short streets on a single bank. Survey a bounded number.
+  const divided=candidatesEdges.filter(edge=>edge.similarity>=.7&&edge.length<=1000&&
+    router.crossesRiver(homes.get(edge.from),homes.get(edge.to))).slice(0,12);
+  for(const edge of divided)if(addRoad(edge,true))break;
+  for(const edge of candidatesEdges){
+    if(roads.length>=40)break;
+    addRoad(edge);
   }
   for(const members of clusters)groups.push({conversationId:members[0],members,count:members.length,
     x:members.reduce((s,id)=>s+homes.get(id).x,0)/members.length,y:members.reduce((s,id)=>s+homes.get(id).y,0)/members.length});

@@ -101,7 +101,20 @@ export function personMesh(out,person={},hero=false){
   }
   face([-2.45,20.1,2.8],[2.45,20.1,2.8],[2.45,22.6,2.8],[-2.45,22.6,2.8],hair);
 
-  if(helper){
+  if(person.kind==='builder'){
+    const ochre=color('#efbc50');
+    loft([[0,22.1,0,4.1,3.7],[0,22.9,0,4.1,3.7],[0,23.0,0,3.3,3.0],[0,25.4,.1,2.7,2.4],[0,26,.1,1.3,1.3]],ochre,octagon,2);
+    for(const side of [-1,1])detail(side*2,11,-2.65,.95,4.5,linen);
+    if(role==='stone-carrier'||role==='timber-carrier'){
+      const timber=role==='timber-carrier';
+      for(const side of [-1,1])block(side*1.8,8,3.6,timber?3.1:3.6,timber?2:3.3,timber?11:4,timber?gold:metal);
+    }else{
+      const lift=(gait+1)*2.6,toolZ=-3-gait;
+      loft([[5.15,7,0,.65,.7],[5.6,3+lift,toolZ,.65,.7]],leather,hexagon,3);
+      if(role==='carpenter')block(5.6,2+lift,toolZ,4.6,2.1,2.1,metal);
+      else loft([[5.6,3+lift,toolZ,1.8,1.1],[5.6,1+lift,toolZ-1,2.2,1.0],[5.6,lift,toolZ-1.4,.65,.6]],metal,hexagon,3);
+    }
+  }else if(helper){
     loft([[0,21.9,.2,3.5,3.3],[0,24.8,.7,2.8,2.7],[.5,27.3,1.1,.25,.3]],cloth,hexagon,2);
     const shade=color(person.statusColor,'#d1cfcb');
     const badge=[[0,32.1,0],[2.8,29.5,0],[0,26.9,0],[-2.8,29.5,0],[0,29.5,1.5],[0,29.5,-1.5]];

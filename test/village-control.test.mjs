@@ -7,6 +7,7 @@ import { VILLAGE_WORLD } from "../public/village-world.js";
 import { islandRouteWalkable } from "../public/world-island-travel.js";
 import { buildConversationAffinity } from "../public/conversation-affinity.js";
 import { buildVillageSemanticLayout } from "../public/village-semantic-layout.js";
+import { createVillageConstruction } from "../public/village-construction.js";
 import { projectVillage } from "../public/village-model.js";
 import { villageBiomes } from "../public/village-3d-scene.js";
 import { sceneBuildingObstacles } from "../public/project-buildings.js";
@@ -605,6 +606,32 @@ test('a companion speaks to a nearby villager after the encounter closes and the
   assert.equal(notice.hidden, true);
   assert.equal(f.storage.get('chat-ui-village-ambient'), 'off');
   assert.equal(f.root.dataset.encounterStatus, undefined);
+});
+
+test('a restored party on a completed deck returns to the bank when its road is retired',t=>{
+  const extraChats=villageDemoChats();
+  const chats=[...['a','b','c'].map(id=>({id,title:id,characterName:id,messages:[]})),...extraChats];
+  const projection=projectVillage(chats),terrain=village3DScene({population:projection.residents.length}),island=villageIsland();
+  const layout=buildVillageSemanticLayout({...projection,terrain,island,obstacles:sceneBuildingObstacles(terrain),
+    biomes:villageBiomes(),affinity:buildConversationAffinity(chats)});
+  const deck=layout.roads.flatMap(road=>road.bridges||[]).find(deck=>!deck.existing);
+  assert.ok(deck);
+  const works=createVillageConstruction();
+  works.reconcile(layout.roads);works.advance(3_600_000);
+  const center={x:deck.x+deck.w/2,y:deck.y+deck.h/2};
+  const f=fixture(t,{extraChats,saved:{camera:{...center,zoom:1},construction:{personal:works.snapshot()},
+    hero:{point:center,members:[center,center,center]}}});
+  assert.ok(Number(f.root.dataset.openBridges)>0);
+  assert.ok(Math.hypot(f.hero().x-center.x,f.hero().y-center.y)<.2);
+  f.chats.splice(3);
+  f.advance(1,300);f.view.render();f.advance(1,100);
+  assert.equal(f.root.dataset.openBridges,'0');
+  const bank=f.hero();
+  assert.ok(Math.hypot(center.x-bank.x,center.y-bank.y)<150,'party stays by the old bridge');
+  assert.ok(islandRouteWalkable([bank,bank],island,terrain));
+  f.view.saveView();
+  const saved=JSON.parse(f.storage.get(f.key)).hero;
+  assert.ok(saved.members.every(member=>islandRouteWalkable([member,member],island,terrain)));
 });
 
 

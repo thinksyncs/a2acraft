@@ -108,6 +108,18 @@ export class PartyTravel {
     this.route = null;
     this.onArrival = null;
   }
+  // A closing crossing matters until the last follower is past it.
+  remainingRoute() {
+    if (!this.route) return [];
+    let behind = Math.max(0, this.progress - (this.count - 1) * 18);
+    const points = this.route;
+    for (let i = 1; i < points.length; i++) {
+      const length = distance(points[i - 1], points[i]);
+      if (behind < length) return [this.members.at(-1), ...points.slice(i)];
+      behind -= length;
+    }
+    return [this.position, this.position];
+  }
   go(points, onArrival, { instant = false } = {}) {
     this.cancel();
     if (!points.length) return false;

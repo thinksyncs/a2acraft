@@ -1,6 +1,11 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "「{from}」と「{to}」を結ぶ道": "Road between {from} and {to}",
+  "架橋中 {percent}%": "Building bridge {percent}%",
+  "道路工事 {percent}%": "Roadwork {percent}%",
+  "開通": "Open to traffic",
+  "現場を見る": "Visit site",
   "広場のひとこま": "At the village square",
   "広場を見る": "Show square",
   "地図に戻る": "Back to map",

@@ -21,6 +21,7 @@ const bridgeRect=b=>({left:b.left??b.x,right:b.right??b.x+b.w,top:b.top??b.y,bot
 // Water is checked as geometry, never fed into the building visibility graph.
 // Cutting out the actual timber deck also keeps narrow bridges traversable.
 export function islandWaterObstacles(water=[],bridges=[]) {
+  if(!bridges.length)return water;
   return water.flatMap(rect=>{
     let parts=[rect];
     for(const bridge of bridges){

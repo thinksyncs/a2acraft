@@ -8,6 +8,7 @@ import {biomeColorField} from './world-biome-blend.js';
 import {hash,color,triangle,quad,box,roof,cone} from './world-model-primitives.js';
 import {buildingMesh} from './world-building-model.js';
 import {personMesh} from './world-character-model.js';
+import {bridgeTimber} from './village-construction-art.js';
 import {cottageModel} from './world-model-descriptors.js';
 export {hash,color,box} from './world-model-primitives.js';
 export {buildingShape} from './world-building-model.js';
@@ -320,6 +321,21 @@ export function staticMesh(scene,{separateNature=false}={}) {
   }
   return new Float32Array(out);
 }
+export function constructionMesh(parts) {
+  const out = [];
+  for (const part of parts) {
+    if (part.points) {
+      for (let index = 1; index < part.points.length; index++) {
+        road(out, part.points[index - 1], part.points[index], clamp(finite(part.width,20),3,80), .16, part.rounded === true);
+      }
+    } else {
+      bridgeTimber(part, timber => box(out, timber.x, timber.base, timber.y, timber.length,
+        timber.height, timber.width, color(timber.shade), timber.direction));
+    }
+  }
+  return new Float32Array(out);
+}
+
 export function visiblePeople(scene, eye, mode, limit = 320) {
   const leader = scene.leader || {}, people = (scene.people || []).filter(p =>
     Number.isFinite(p.x) && Number.isFinite(p.y) &&

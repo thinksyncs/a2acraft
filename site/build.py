@@ -59,7 +59,7 @@ def build(output, revision=None):
     sample = output / "try"
     for folder in (sample / "shared", sample / "assets"):
         folder.mkdir(parents=True, exist_ok=True)
-    for name in ("try.js", "try.css"):
+    for name in ("try.js", "try.css", "roadwork.js"):
         shutil.copyfile(SITE / "try" / name, sample / name)
     def write_page(path, html):
         if revision:
@@ -67,7 +67,14 @@ def build(output, revision=None):
         path.write_text(html, encoding="utf-8")
 
     write_page(sample / "index.html", (SITE / "try/index.html").read_text(encoding="utf-8"))
-    for name in ("village-demo.js", "resident-demo.js", "i18n.js", "i18n-world.js"):
+    for name in ("village-demo.js", "resident-demo.js", "i18n.js", "i18n-world.js",
+                 "village-construction.js", "village-road-routing.js", "village-construction-art.js",
+                 "village-world.js", "village-art.js", "village-delegates.js", "world-terrain.js",
+                 "world-island.js", "world-island-travel.js", "world-coast.js", "world-travel.js",
+                 "world-road-art.js", "world-road-shape.js", "road-material.js", "world-map-models.js",
+                 "world-model-descriptors.js", "world-model-primitives.js", "world-building-model.js",
+                 "world-character-model.js", "character-appearance.js", "world-scenery-model.js",
+                 "world-3d-math.js", "world-biomes.js", "world-biome-blend.js", "world-hydrology-art.js"):
         shutil.copyfile(ROOT / "public" / name, sample / "shared" / name)
     for name in ("arrival-landscape.png", "resident-portraits.png"):
         shutil.copyfile(ROOT / "public/assets" / name, sample / "assets" / name)
