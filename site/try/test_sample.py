@@ -94,6 +94,46 @@ def first_reply(page, landing, lang, width, height, revision=None):
     return metrics
 
 
+def watch_village(page, lang):
+    names = ("ルカ", "エマ", "シオン") if lang == "ja" else ("Luca", "Emma", "Shion")
+    caption = page.locator("#activity-caption")
+    toggle = page.locator("#activity-toggle")
+    expect(caption).to_have_attribute("aria-live", "off")
+    pin_positions = [pin.bounding_box() for pin in page.locator(".pin").all()]
+    seen = set()
+    for step in range(6):
+        actor = step % len(names)
+        expect(caption).to_contain_text(names[actor])
+        expect(page.locator(".pin").nth(actor).locator(".activity-marker")).to_be_visible()
+        expect(page.locator(".pin").first).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#dialogue .line")).to_have_count(0)
+        assert page.evaluate("document.activeElement === document.body")
+        for before, pin in zip(pin_positions, page.locator(".pin").all()):
+            assert pin.bounding_box() == before
+            assert pin.evaluate("el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)); }")
+        seen.add(caption.inner_text())
+        page.clock.run_for(6500)
+    assert len(seen) == 6
+    expect(caption).to_contain_text(names[0])
+    toggle.click()
+    frozen = caption.inner_text()
+    page.clock.fast_forward(20000)
+    expect(caption).to_have_text(frozen)
+    expect(toggle).to_be_focused()
+    play = "再生" if lang == "ja" else "Play"
+    page.reload()
+    expect(toggle).to_have_text(play)
+    toggle.click()
+    page.clock.run_for(6500)
+    expect(caption).to_contain_text(names[1])
+    page.emulate_media(reduced_motion="reduce")
+    expect(toggle).to_have_text(play)
+    page.reload()
+    expect(toggle).to_have_text(play)
+    page.clock.fast_forward(20000)
+    expect(caption).to_contain_text(names[0])
+
+
 def exercise(browser, origin, lang, width, measure_only):
     mobile = width == 390
     height = 844 if mobile else 800
@@ -139,7 +179,9 @@ def exercise(browser, origin, lang, width, measure_only):
         page.keyboard.press("Enter")
         expect(downloads.first).to_be_visible()
         expect(downloads.nth(1)).to_be_visible()
+        page.clock.install()
         page.goto(f"{origin}/a2acraft/try/?lang={lang}")
+        watch_village(page, lang)
         ask = page.locator("button.ask")
         expect(ask).to_be_visible()
         assert ask.bounding_box()["y"] + ask.bounding_box()["height"] < height

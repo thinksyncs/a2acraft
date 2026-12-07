@@ -41,7 +41,7 @@ import {renderAgentDelegation} from './agent-delegation-view.js';
 import {withAgentDelegationSample} from './agent-delegation-demo.js';
 import {createDraftPersistence,mergeRecoveredDrafts} from './draft-persistence.js';
 import {mapStorage} from './map-storage.js';
-import {createVillageDrafts} from './village-drafts.js';
+import {createVillageDrafts, draftPreview} from './village-drafts.js';
 import {captureReadingPosition,restoreReadingPosition,conversationCaptions} from './conversation-resume.js';
 import {requestForSend,sendWasAccepted,recoverSendDrafts,restoreSendDraft} from './send-delivery.js';
 const $ = selector => document.querySelector(selector);
@@ -1300,6 +1300,7 @@ function draftLabel(row){
   const recipient=village.getResidentIdentity(row.conversationId)?.name;
   const topic=chats.find(chat=>chat.id===row.conversationId)?.title;
   const actor=villageChatIdentity(chats.find(chat=>chat.id===row.actorId))?.name||(row.actorId?chatText('以前の担当者'):worldText('あなた'));
+  if(row.actorId===row.conversationId)return [worldText('{name}の作業会話',{name:recipient||actor}),topic].filter(Boolean).join(' · ');
   return actor+' → '+[recipient,topic].filter(Boolean).join(' · ');
 }
 function resumeDraft(row){
@@ -1319,6 +1320,7 @@ function resumeDraft(row){
   syncDraftRole();
   select(row.conversationId,'chat',()=>$('#prompt').focus({preventScroll:true}));
 }
+let draftDialogOwner=null;
 function openVillageDrafts(){
   const rows=visibleDrafts(),dialog=$('#village-drafts-dialog');
   if(!rows.length){switchView('chat');return;}
@@ -1326,12 +1328,18 @@ function openVillageDrafts(){
   setText('#village-drafts-heading',getLocale()==='en'?'Drafts':'下書き');
   setText('#village-drafts-close',chatText('閉じる'));
   $('#village-drafts-list').replaceChildren(...rows.map(row=>{
-    const button=document.createElement('button');button.type='button';button.className='outline';button.textContent=draftLabel(row);
+    const button=document.createElement('button');button.type='button';button.className='outline';
+    const label=document.createElement('span'),preview=document.createElement('small');
+    label.textContent=draftLabel(row);preview.textContent=draftPreview(row.text);
+    button.append(label,preview);
     button.onclick=()=>{dialog.close();resumeDraft(row);};return button;
   }));
+  draftDialogOwner=draftOwner();
   dialog.showModal();
 }
 function updateTownDraftLink(){
+  const dialog=$('#village-drafts-dialog');
+  if(dialog.open&&draftDialogOwner!==draftOwner())dialog.close();
   const rows=view==='town'?visibleDrafts():[],cue=$('#town-chat-draft'),button=$('#town-nav-chat'),bar=$('#village-resume-drafts');
   const hasDraft=rows.length>0,one=rows.length===1;
   $('#town-nav-chat-label').hidden=hasDraft;cue.hidden=!hasDraft;
@@ -1344,6 +1352,12 @@ function updateTownDraftLink(){
 }
 $('#village-resume-drafts').onclick=openVillageDrafts;
 $('#village-drafts-close').onclick=()=>$('#village-drafts-dialog').close();
+$('#village-drafts-dialog').onclose=()=>{
+  if(!$('#village-drafts-dialog').open){
+    draftDialogOwner=null;
+    $('#village-drafts-list').replaceChildren();
+  }
+};
 $('#discard-village-draft').onclick=()=>{
   if(!selected||!drafts[selected])return;
   drafts[selected]='';if(!pendingSends.has(selected))delete sendRequests[selected];

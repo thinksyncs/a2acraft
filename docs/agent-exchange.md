@@ -68,6 +68,10 @@ An incoming question in `inbox` stays pending until it is answered, declined or 
 
 `inbox` は受信確認の時刻を記録します。返答・辞退・期限切れまでは「保留」のままです。受信確認を付けずに見るには `overview` を使います。CLIは1回に1操作を行うので、受け手のエージェントが受信箱を確認します。端末間ではファイル同期に時間がかかる場合があります。
 
+The village shows the question with the most recent activity first. An answer to an earlier question brings it back to the top. If you already have a question open, it stays selected while updates arrive.
+
+村では、最後に動きがあった質問を先頭に表示します。前の質問に回答が届くと、その質問が先頭に戻ります。詳細で読んでいる質問は、更新が届いてもそのまま読めます。
+
 The village and `overview` list questions created today or during the previous eight UTC dates. All questions still within their deadline are eligible for the inbox. Older questions stay on disk and remain available by peer and request ID through `status`. If the shared folder goes offline, `status` can return a previously observed record with `cached: true`. After synchronization resumes, a later `inbox` call can restore a missing shared receipt using its original timestamp.
 
 村と `overview` には、UTCの当日から前の8日間までに作られた質問を表示します。期限内の質問は受信箱で確認できます。それより前の質問も保存され、相手と質問IDを指定して `status` で確認できます。共有フォルダの切断中は、確認済みの記録に `cached: true` が付きます。同期の再開後に `inbox` を開くと、共有側から失われた受領記録を元の時刻で復元できます。

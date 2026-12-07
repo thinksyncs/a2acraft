@@ -1,3 +1,9 @@
+export function draftPreview(text) {
+  const limit = 80;
+  const characters = Array.from(text.trim().replace(/\s+/gu, ' ').slice(0, (limit + 1) * 2));
+  return characters.length > limit ? characters.slice(0, limit).join('') + '…' : characters.join('');
+}
+
 // The normal composer still works with one {conversationId: text} dictionary.
 // Keep that dictionary alive across role switches so pending sends can finish
 // against the author who submitted them.

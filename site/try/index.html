@@ -22,10 +22,16 @@
         <div id="dialogue" role="log" aria-live="polite" aria-relevant="additions"></div>
         <div id="actions"></div>
       </section>
-      <nav class="scene" id="scene" aria-label="話しかける村人を選ぶ">
-        <img class="landscape" src="./assets/arrival-landscape.png" width="420" height="280" alt="">
-        <div id="residents"></div>
-      </nav>
+      <div class="map-panel">
+        <nav class="scene" id="scene" aria-label="話しかける村人を選ぶ">
+          <img class="landscape" src="./assets/arrival-landscape.png" width="420" height="280" alt="">
+          <div id="residents"></div>
+        </nav>
+        <section class="activity" aria-labelledby="activity-heading">
+          <div><h2 id="activity-heading">村の様子</h2><p id="activity-caption" aria-live="off"></p></div>
+          <button type="button" id="activity-toggle" aria-controls="activity-caption"></button>
+        </section>
+      </div>
     </section>
     <a class="own-chat" id="own-chat" href="../#install">自分の会話を始める（Mac版）</a>
     <noscript><p lang="ja">会話を始めるにはJavaScriptを有効にしてください。</p><p lang="en">Enable JavaScript to talk to the residents.</p></noscript>

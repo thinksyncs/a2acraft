@@ -11,10 +11,10 @@ const reviewed = {
   'scripts/package-macos-ci.py': ['dd0c3c4ed01be9d5a82af9347ad9e053baabd307'],
   'scripts/verify-macos-first-launch.sh': ['6944c5a0ab38ba7e865fe7c5e5db01dea77fcfe6'],
   'scripts/macos-first-launch': ['e0b1c760949e10ff636d9fe51ce43c2e28299666'],
-  // The second revision also runs PR checks for the village exchange browser fixture.
-  [pagesWorkflow]: ['4e3bf8a111ed7fc684f2d524e876dcf0172bb16e', '57ff6e06724c96cc2ca3dc7ad86a2ff2f3f028ee'],
+  // All three revisions retain the published first-reply check.
+  [pagesWorkflow]: ['4e3bf8a111ed7fc684f2d524e876dcf0172bb16e', '57ff6e06724c96cc2ca3dc7ad86a2ff2f3f028ee', '5fbda767e1ba7a65acabb4ba851f0dff7c0160d5'],
   'site/try/test_published.py': ['58b98ecf04f4d6ad3087254ccbf7360cd16fe456'],
-  'site/try/test_sample.py': ['c98eccd026eba936915c06121be9f6fbb065ab81'],
+  'site/try/test_sample.py': ['c98eccd026eba936915c06121be9f6fbb065ab81', '95e2b57ab4a36ffb3909f0b6cf995e7276724474'],
 };
 const shaPattern = /^[0-9a-f]{40}$/;
 const digestPattern = /^sha256:([0-9a-f]{64})$/;

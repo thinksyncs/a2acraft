@@ -1,6 +1,18 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "広場のひとこま": "At the village square",
+  "広場を見る": "Show square",
+  "地図に戻る": "Back to map",
+  "ミナが広場へ種の包みを運んでいる。": "Mina carries a packet of seeds to the square.",
+  "ミナがレンに種の包みを手渡した。": "Mina hands Ren the packet of seeds.",
+  "レンが包みを花壇のそばに置いた。": "Ren sets the packet beside the flower bed.",
+  "レンが花壇に種をまいている。": "Ren sows seeds in the flower bed.",
+  "ミナが水をやりに来た。": "Mina comes over to water the seeds.",
+  "二人は小さな芽を見つけた。": "The two spot a tiny green shoot.",
+  "ミナが広場で笛を吹き始めた。": "Mina plays a tune on her flute.",
+  "レンが手拍子で応えている。": "Ren claps along to the tune.",
+  "二人が一礼して、それぞれの道へ。": "They take a bow and go their separate ways.",
   "他の村との質問（{count}件）": "Questions with other villages ({count})",
   "最後に確認した記録": "Last known status",
   "相手の村と同期できません。最後に確認した記録です。": "The other village is unavailable. Showing the last known exchange.",
@@ -45,6 +57,7 @@ const english = {
   "会話の誕生": "New conversation",
   "地図で見る": "View on map",
   "作業会話": "Work chat",
+  "村人": "Resident",
   "{name}の作業会話": "{name}’s work chat",
   "応答 · {source}": "Replies · {source}",
   "伝言受付（デモ）": "Message desk (demo)",

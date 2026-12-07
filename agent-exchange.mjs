@@ -235,7 +235,12 @@ async function details(ch,slot,q){
   const b=q.envelope.body,r=response?.body;
   return {id:b.id,peer:ch.peer.card.id,peerName:ch.peer.card.name,direction:b.from===ch.owner.card.id?'outgoing':'incoming',
     state:r?(r.action==='answer'?'answered':'declined'):Date.now()>=b.expiresAt?'expired':'pending',
-    question:b.text,response:r?.text??null,createdAt:b.createdAt,expiresAt:b.expiresAt,receivedAt:receipt?.body.createdAt??null};
+    question:b.text,response:r?.text??null,createdAt:b.createdAt,expiresAt:b.expiresAt,
+    receivedAt:receipt?.body.createdAt??null,respondedAt:r?.createdAt??null};
+}
+
+function latestActivity(row){
+  return Math.max(row.createdAt,row.receivedAt??0,row.respondedAt??0,row.state==='expired'?row.expiresAt:0);
 }
 async function respond(ch,slot,q,kind,action,text){
   const b=q.envelope.body,old=await record(ch,slot,kind,q),same=other=>other.action===action&&other.text===text;
@@ -320,7 +325,9 @@ async function listRequests(owner,contacts,markRead){
       }
     }
   }
-  requests.sort((a,b)=>b.createdAt-a.createdAt||a.peer.localeCompare(b.peer)||a.id.localeCompare(b.id)||a.direction.localeCompare(b.direction));
+  // The observer follows changes. Keep the agent's inbox in question creation order.
+  requests.sort((a,b)=>(markRead?0:latestActivity(b)-latestActivity(a))||
+    b.createdAt-a.createdAt||a.peer.localeCompare(b.peer)||a.id.localeCompare(b.id)||a.direction.localeCompare(b.direction));
   return unavailablePeers.length?{requests,unavailablePeers}:{requests};
 }
 

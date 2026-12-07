@@ -25,7 +25,8 @@ h1 { font-size: clamp(2.1rem, 5vw, 4rem); }
 #intro { color: var(--muted); margin-block: .6rem 1.55rem; }
 .village { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: stretch; overflow: clip; border: 1px solid var(--line); border-radius: .8rem; background: #203025; }
 [hidden] { display: none; }
-.scene { position: relative; align-self: stretch; width: 100%; min-width: 0; overflow: clip; min-height: 24rem; aspect-ratio: 1.5; border-inline-start: 1px solid var(--line); }
+.map-panel { display: flex; flex-direction: column; min-width: 0; border-inline-start: 1px solid var(--line); }
+.scene { position: relative; flex: 1 0 auto; width: 100%; min-width: 0; overflow: clip; min-height: 21rem; aspect-ratio: 1.65; }
 .landscape { pointer-events: none; width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; image-rendering: pixelated; }
 button { font: inherit; cursor: pointer; color: inherit; }
 button, a { touch-action: manipulation; }
@@ -40,6 +41,12 @@ a:focus-visible, button:focus-visible { outline: 3px solid #ffd67c; outline-offs
 .pin[aria-pressed="true"] .portrait { border-color: #ffe69e; box-shadow: 0 0 0 3px #594925, 0 3px 8px #182015d9; }
 .pin .name { border-radius: .25rem; background: #1f2d22; color: white; font-size: .8rem; font-weight: 650; padding: .05rem .45rem; }
 .pin[aria-pressed="true"] .name { background: #f3d898; color: #2a3023; }
+.activity-marker { position: absolute; left: calc(50% + .65rem); top: -.35rem; display: grid; place-items: center; min-width: 1.75rem; height: 1.75rem; border: 1px solid #555f46; border-radius: .45rem .45rem .45rem 0; background: #faf1d5; color: #223124; box-shadow: 0 2px 4px #1722179c; font-size: 1rem; line-height: 1; pointer-events: none; }
+.activity { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .55rem .9rem; border-top: 1px solid var(--line); }
+.activity h2 { font: 650 .8rem/1.4 "Source Sans 3", system-ui, sans-serif; color: var(--muted); margin: 0; }
+.activity p { min-height: 2.8em; font-size: .94rem; line-height: 1.4; }
+.activity button { min-width: 4.6rem; min-height: 2.75rem; padding: .3rem .5rem; flex: none; border: 1px solid #70806d; border-radius: .4rem; background: transparent; font-size: .87rem; }
+.activity button:hover { background: #314535; }
 [data-resident="1"] .portrait, .portrait[data-resident="1"] { background-position: 100% 0; }
 [data-resident="2"] .portrait, .portrait[data-resident="2"] { background-position: 0 100%; }
 .conversation { align-self: start; min-width: 0; padding: clamp(1.25rem, 3vw, 2.6rem); }
@@ -69,7 +76,9 @@ h2 { font-size: clamp(1.35rem, 2.6vw, 2rem); margin-block: .2rem 0; }
   main { padding-top: 1.15rem; }
   #intro { margin-bottom: 1rem; }
   .village { grid-template-columns: minmax(0, 1fr); }
-  .scene { min-height: 0; aspect-ratio: 2.05; border-inline-start: 0; border-top: 1px solid var(--line); }
+  .map-panel { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .scene { min-height: 0; aspect-ratio: 2.05; }
+  .activity { padding-inline: .65rem; }
   .conversation { padding: 1rem; }
   .conversation-head { padding-bottom: .85rem; }
   #actions { margin-top: .9rem; }

@@ -72,4 +72,5 @@ body[data-town-tools="open"] #town-navigation button svg{width:18px;height:18px}
 
 #village-resume-drafts:not([hidden]){display:block;text-align:start;max-width:100%;width:fit-content;min-height:40px;margin-block:0 6px;padding:7px 12px;white-space:normal;color:#f1d7a7}
 #village-drafts-list{display:grid;gap:8px;padding:10px 0}
-#village-drafts-list button{text-align:start;white-space:normal;min-height:44px}
+#village-drafts-list button{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:3px;min-width:0;text-align:start;white-space:normal;overflow-wrap:anywhere;min-height:44px}
+#village-drafts-list small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:inherit;font-weight:normal}
