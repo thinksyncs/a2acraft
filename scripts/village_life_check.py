@@ -55,7 +55,9 @@ def check_village_life(page, origin, output, *, mode):
     expect(action).to_have_accessible_name("広場を見る" if ja else "Show square")
     expect(action).to_be_in_viewport(ratio=1)
     bounds = action.bounding_box()
-    assert min(bounds["width"], bounds["height"]) >= 44, bounds
+    layout_size = action.evaluate("el => Math.min(el.offsetWidth, el.offsetHeight)")
+    # A 44px layout box can project to 43.99998 in Chromium's viewport.
+    assert layout_size >= 44 and min(bounds["width"], bounds["height"]) >= 44 - 0.01, bounds
     assert action.evaluate("""el => { const r = el.getBoundingClientRect();
         return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }""")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
