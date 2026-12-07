@@ -2,7 +2,7 @@
 
 [日本語](mac-first-start.md)
 
-Download the notarized Tauri 0.4.30 ZIP for Apple Silicon from the [Mac download page](https://thinksyncs.github.io/a2acraft/en/). The ZIP’s SHA-256 is listed under **Assets** in the [0.4.30 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.30-tauri). See the [README](../README.md#try-a2acraft-on-mac) for supported macOS versions. In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it from there.
+Download the notarized Tauri 0.4.31 ZIP for Apple Silicon from the [Mac download page](https://thinksyncs.github.io/a2acraft/en/). The ZIP’s SHA-256 is listed under **Assets** in the [0.4.31 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.31-tauri). See the [README](../README.md#try-a2acraft-on-mac) for supported macOS versions. In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it from there.
 
 ## Choose your language
 
