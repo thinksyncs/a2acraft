@@ -97,6 +97,28 @@ export function villagePeopleAtPoint({residents, groups, x, y, scale}) {
   return hits.sort((a,b) => a.distance - b.distance);
 }
 
+// Keep a reader's place inside the scrollable panel when another turn grows above it.
+function readingAnchor(panel, cards, remaining, focusedCard, focused) {
+  if (!panel.open || (!focusedCard && !panel.scrollTop)) return null;
+  const viewport = panel.getBoundingClientRect();
+  const top = Math.max(0,viewport.top), bottom = Math.min(viewport.bottom,globalThis.innerHeight ?? Infinity);
+  if (top >= bottom) return null;
+  const visible = rect => rect.bottom > top && rect.top < bottom;
+  let card = focusedCard;
+  let action = null;
+  if (card && remaining.has(card.dataset.conversationId) && visible(focused.getBoundingClientRect())) {
+    // An expanded heading sticks to the top while its long body scrolls. Its
+    // normal-flow card remembers how far into the conversation we were.
+    if (focused !== card.firstElementChild) action = focused;
+  } else {
+    if (!panel.scrollTop) return null;
+    card = cards.find(item => remaining.has(item.dataset.conversationId) && visible(item.getBoundingClientRect()));
+  }
+  if (!card) return null;
+  return {id:card.dataset.conversationId, cardTop:card.getBoundingClientRect().top - viewport.top,
+    actionClass:action?.className, actionTop:action && action.getBoundingClientRect().top - viewport.top};
+}
+
 export function createVillageContext({demo = false, onTalk, onVisit = onTalk, getTransit = conversationTransit}) {
   const panel = document.createElement('details');
   panel.className = 'village-context'; panel.id = 'village-context';
@@ -115,7 +137,7 @@ export function createVillageContext({demo = false, onTalk, onVisit = onTalk, ge
     const byResident = new Map(residents.map(person => [person.conversationId, person]));
     picked = picked.filter(id => byResident.has(id));
     const rows = picked.length ? picked.map(id => byResident.get(id)) : nearbyVillageConversations({residents,homes,point,overlap});
-    summary.textContent = picked.length ? worldText('この位置の会話（{count}）',{count:rows.length}) : worldText('この辺りの会話');
+    const label = picked.length ? worldText('この位置の会話（{count}）',{count:rows.length}) : worldText('この辺りの会話');
     const connections = new Map();
     const strongestFirst = [...roads].sort((a,b) => b.similarity - a.similarity);
     const data = rows.map(person => {
@@ -138,13 +160,14 @@ export function createVillageContext({demo = false, onTalk, onVisit = onTalk, ge
       return {id, name:person.name, title:person.title, preview:context.text,
         entries:entries.length ? entries : [context], transit:transitLabel(transit), connection};
     });
-    const next = JSON.stringify([getLocale(),data]);
+    const next = JSON.stringify([getLocale(),label,data]);
     if (signature === next) return;
     signature = next;
-    const expanded = new Set(Array.from(list.children).filter(card => card.dataset.expanded === 'true').map(card => card.dataset.conversationId));
+    const oldCards = Array.from(list.children);
+    const expanded = new Set(oldCards.filter(card => card.dataset.expanded === 'true').map(card => card.dataset.conversationId));
     const focused = document.activeElement;
-    const focusId = focused && list.contains(focused) && focused.closest('.village-context-stop')?.dataset.conversationId;
-    const scroll = panel.scrollTop;
+    const focusedCard = focused && list.contains(focused) && focused.closest('.village-context-stop');
+    const anchor = readingAnchor(panel,oldCards,new Set(data.map(row=>row.id)),focusedCard,focused);
     const titles = new Set();
     const cards = data.map(({id,name,title,preview,entries,transit,connection}) => {
       function action(className, label, handler) {
@@ -171,12 +194,19 @@ export function createVillageContext({demo = false, onTalk, onVisit = onTalk, ge
       if (expanded.has(id)) card.setExpanded(true);
       return card;
     });
+    summary.textContent = label;
     list.replaceChildren(...cards);
-    if (focusId) {
-      const card = cards.find(item => item.dataset.conversationId === focusId);
-      const control = card && Array.from(card.querySelectorAll('button')).find(button => button.className === focused.className);
-      (control || card?.firstElementChild || summary).focus({preventScroll:true});
-      panel.scrollTop = scroll;
+    const byCardId = new Map(cards.map(card => [card.dataset.conversationId,card]));
+    const actionIn = (card,className) => card && Array.from(card.querySelectorAll('button')).find(button => button.className === className);
+    if (focusedCard) {
+      const card = byCardId.get(focusedCard.dataset.conversationId);
+      (actionIn(card,focused.className) || card?.firstElementChild || byCardId.get(anchor?.id)?.firstElementChild || summary).focus({preventScroll:true});
+    }
+    if (anchor) {
+      const card = byCardId.get(anchor.id);
+      const action = anchor.actionClass && actionIn(card,anchor.actionClass);
+      const offset = (action || card).getBoundingClientRect().top - panel.getBoundingClientRect().top;
+      panel.scrollTop += offset - (action ? anchor.actionTop : anchor.cardTop);
     }
   }
   function reset() {

@@ -120,3 +120,92 @@ def check_density(page, origin, output):
     assert not errors, errors
     (output/'result.json').write_text(json.dumps({'overlapping': ['market', 'ferry'], 'row':heights, 'font':font,
         'viewport':page.viewport_size,'locale':page.locator('html').get_attribute('lang'),'errors':errors}, ensure_ascii=False, indent=2), encoding='utf-8')
+    check_live_reading_position(page, origin, output)
+
+
+def check_live_reading_position(page, origin, output):
+    """Exercise a dense group in the shipped panel with a reliably timed incoming answer."""
+    # The full village playthrough above covers the hit target and integration.
+    # Isolate the panel here so a long reply arrives precisely while the reader
+    # is near the bottom and the surrounding document is already scrolled.
+    url = origin + '/conversation-density-fixture'
+    shell = '''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="/village.css"><style>
+        *{box-sizing:border-box}body{margin:0}.spacer{height:600px}
+        #outside{position:fixed;right:5px;top:5px;z-index:20}
+        </style><div class="spacer"></div><main class="history-village"></main><div class="spacer"></div>
+        <button id="outside">Map control</button>'''
+    page.route(url, lambda route: route.fulfill(content_type='text/html', body=shell))
+    page.goto(url)
+    page.evaluate("""async () => {
+        const {createVillageContext, villagePeopleAtPoint} = await import('/village-context.js');
+        const {setLocale} = await import('/i18n.js');
+        await setLocale(navigator.language.startsWith('ja') ? 'ja' : 'en');
+        const point = {x:490, y:430}, title = '港の観測 · Harbor observations';
+        const chats = Array.from({length:24}, (_, i) => {
+            const id = 'chat-' + String(i + 1).padStart(2, '0');
+            return {id, title, messages:[
+                {role:'user', text:'Question ' + id + ' ' + '港の地図を確認。Read the map. '.repeat(6)},
+                {role:'assistant', text:'Answer ' + id + ' ' + '観測結果を記録。Record the observations. '.repeat(8)}
+            ]};
+        });
+        const residents = chats.map(c => ({conversationId:c.id, name:title, title, ...point}));
+        const state = {point, chats, residents, homes:new Map(chats.map(c => [c.id, point]))};
+        const nearby = createVillageContext({onTalk:() => {}});
+        document.querySelector('main').append(nearby.element);
+        nearby.update(state);
+        const hits = villagePeopleAtPoint({residents, groups:[], x:point.x, y:point.y-6, scale:1});
+        nearby.select(hits.map(hit => hit.person.conversationId));
+        window.addEventListener('fixture-reply', ({detail:receipt}) => {
+            chats[0].messages[1].text += '\\n' + '昼の観測を追加しました。 '.repeat(110) + receipt + ' chat-01';
+            chats.at(-1).messages[1].text += '\\n' + receipt + ' chat-24';
+            nearby.update({...state, residents:[...residents].reverse(), chats:[...chats].reverse()});
+        });
+        window.scrollTo(0, 600);
+    }""")
+    panel = page.locator('#village-context')
+    expect(panel.locator('.village-context-stop')).to_have_count(24)
+    expect(panel.locator('.village-context-title')).to_have_count(1)
+    first = panel.locator('[data-conversation-id="chat-01"]')
+    last = panel.locator('[data-conversation-id="chat-24"]')
+    first_toggle, last_toggle = (card.locator('.village-context-row') for card in (first, last))
+    expect(first_toggle).to_be_focused()
+    page.keyboard.press('Enter')
+    tab_count = 0
+    while not last_toggle.evaluate('b => b === document.activeElement') and tab_count < 35:
+        page.keyboard.press('Tab')
+        tab_count += 1
+    expect(last_toggle).to_be_focused()
+    page.keyboard.press('Enter')
+    outside = page.locator('#outside')
+
+    def position():
+        return last_toggle.evaluate("""b => {
+            const r = b.getBoundingClientRect(), p = b.closest('details').getBoundingClientRect();
+            return {y:r.top-p.top, outer:window.scrollY,
+                visible:b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};
+        }""")
+
+    results = []
+    for case, focused in [('reading', last_toggle), ('outside', outside), ('offscreen', first_toggle)]:
+        if case == 'outside':
+            outside.click()
+        if case == 'offscreen':
+            # A reader can keep keyboard focus on an early card and then scroll
+            # down with a mouse. Focus restoration must not pull them back up.
+            first_toggle.evaluate('b => b.focus({preventScroll:true})')
+        before = position()
+        assert before['visible'] and before['outer'] > 0, (case, before)
+        page.evaluate("id => dispatchEvent(new CustomEvent('fixture-reply', {detail:id}))", case)
+        expect(focused).to_be_focused()
+        after = position()
+        assert after['visible'] and abs(after['y'] - before['y']) <= 2, (case, before, after)
+        assert abs(after['outer'] - before['outer']) <= 1, (case, before, after)
+        for card, key, other in ((first, 'chat-01', 'chat-24'), (last, 'chat-24', 'chat-01')):
+            body = card.locator('.village-context-body')
+            expect(body).to_be_visible()
+            expect(body).to_contain_text(case + ' ' + key)
+            expect(body).not_to_contain_text(case + ' ' + other)
+        results.append({'focus':case, 'before':before, 'after':after})
+    page.screenshot(path=output/'dense-live.png')
+    (output/'dense-live.json').write_text(json.dumps({'tabsToLast':tab_count, 'refreshed':results}, indent=2))
