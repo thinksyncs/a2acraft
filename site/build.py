@@ -67,7 +67,8 @@ def build(output, revision=None):
         path.write_text(html, encoding="utf-8")
 
     write_page(sample / "index.html", (SITE / "try/index.html").read_text(encoding="utf-8"))
-    for name in ("village-demo.js", "resident-demo.js", "i18n.js", "i18n-world.js",
+    for name in ("village-demo.js", "resident-demo.js", "map-conversation-card.js", "map-conversation-card.css",
+                 "conversation-text-size.js", "conversation-text-size.css", "i18n.js", "i18n-world.js",
                  "village-construction.js", "village-road-routing.js", "village-construction-art.js",
                  "village-world.js", "village-art.js", "village-delegates.js", "world-terrain.js",
                  "world-island.js", "world-island-travel.js", "world-coast.js", "world-travel.js",

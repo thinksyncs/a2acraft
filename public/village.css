@@ -1,3 +1,5 @@
+@import './map-conversation-card.css';
+
 /* A long report or large text can leave less space than the map needs.
    Scrolling over the work board reveals the rest; the canvas handles camera gestures. */
 body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-view{position:relative;gap:0;padding:0;overflow:hidden auto}
@@ -27,21 +29,16 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-heading h2{font-size:18px;line-height:1.5;font-weight:600;color:#fff0c6;margin:0;letter-spacing:.02em}
 .village-heading h2:focus{outline:none}
 .village-intro{display:none}
-.village-context{position:absolute;z-index:6;top:min(var(--village-context-top),calc(100% - 54px));left:var(--village-hud-left);width:min(300px,calc(100% - 24px));max-height:max(46px,calc(100% - var(--village-context-top) - var(--village-context-bottom)));overflow:auto;padding:0 9px;border:1px solid #cbd7b344;border-radius:9px;background:#142a26ed;box-shadow:0 5px 18px #10251c33;color:#e9efdd;font-size:12px}
+.village-context{position:absolute;z-index:6;top:min(var(--village-context-top),calc(100% - 54px));left:var(--village-hud-left);width:min(300px,calc(100% - 24px));max-height:max(46px,calc(100% - var(--village-context-top) - var(--village-context-bottom)));overflow:auto;padding:0 9px;border:1px solid #cbd7b344;border-radius:9px;background:rgb(17 37 31 / 80%);box-shadow:0 5px 18px #10251c33;color:#e9efdd;font-size:12px}
 .village-context:not([open]){width:max-content;max-width:calc(100% - 24px)}
 .village-context>summary{min-height:44px;min-width:44px;box-sizing:border-box;padding:11px 9px;margin-inline:-9px;cursor:pointer;font-size:13px;font-weight:600;color:#f7e6ba}
 .village-context[open]{padding-bottom:9px}
 .village-context>p{margin:7px 0;color:#becdbb;font-size:11px;line-height:1.5}
-.village-context-list{display:grid;gap:7px}
-.village-context-stop{display:grid;min-width:0}
-.history-village .village-context-road{justify-self:start;padding:5px 8px;text-align:left;white-space:normal;overflow-wrap:anywhere;color:#f7e6ba;background:transparent;border:0;box-shadow:none;text-decoration:underline;text-underline-offset:3px;font:inherit}
-@media(pointer:coarse){.history-village .village-context-road{min-height:44px}}
-.history-village .village-context-row{display:flex;flex-direction:column;gap:3px;min-width:0;text-align:left;padding:8px;background:#284338;border:1px solid #809a7955;border-radius:6px;box-shadow:none;white-space:normal}
-.village-context-row strong{font-size:13px;line-height:1.4;color:#fff0c9;overflow-wrap:anywhere}
-.village-context-row small{font-size:11px;color:#c3d5bd}
-.village-context-row>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;line-height:1.55;color:#e0e7d9}
+.village-context-list{display:grid;gap:4px}
+/* The panel already tints the map. A light second tint keeps the ground visible through each row. */
+.village-context-list .village-context-stop{background:rgb(24 43 37 / 24%)}
 .history-village:has(.village-context[open]:not([hidden])) .village-wayfinding{visibility:hidden}
-@media(max-height:620px),(max-width:600px){.village-context{width:min(250px,calc(100% - 24px))}.village-context-stop:nth-child(n+2){display:none}.village-context>p{display:none}}
+@media(max-height:620px),(max-width:600px){.village-context>p{display:none}}
 /* Keep the disclosure above the bottom navigation on shallow maps. An open
    panel can use the middle of the map for its independently scrollable list. */
 @media(max-height:520px) and (min-width:480px){
@@ -135,14 +132,14 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .village-quest-row>span{font-size:14px;color:#e7cd94}
 .village-quest-row small{font-size:12px;color:#b5c8b3}
 .village-speech,.village-quest-peek{position:absolute;z-index:15;width:min(320px,calc(100% - 24px));padding:16px;border:1px solid #e1d19a;border-radius:12px;background:#f1e5c4;color:#25372b;box-shadow:0 8px 30px #14301a55}
-.village-speech{display:flex;flex-direction:column;width:min(460px,calc(100% - 24px));padding:12px 14px;max-height:calc(100% - 16px);box-sizing:border-box;overflow:hidden}
+.village-speech{display:flex;flex-direction:column;width:min(460px,calc(100% - 24px));padding:8px 10px;max-height:calc(100% - 16px);box-sizing:border-box;overflow:hidden}
 .village-speech>.village-speaker,.village-speech>.village-speech-actions{flex:none}
 .village-speech-body{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#8d9473 transparent}
 .village-speech .resident-work-status,.village-speech .village-rail-label{color:#66532e}
-.village-speaker{padding-right:36px;flex-wrap:wrap;color:#385134}
-#village-speech-name{display:block;overflow-wrap:anywhere;font-size:14px;font-weight:600;color:#385134;line-height:1.5}
+.village-speaker{min-height:26px;padding-right:36px;flex-wrap:wrap;color:#385134}
+#village-speech-name{display:block;overflow-wrap:anywhere;font-size:.75rem;font-weight:600;color:#385134;line-height:1.4}
 #village-speech-close,#village-quest-peek-close{position:absolute;top:4px;right:4px;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;color:#4a5c40;font-size:24px;box-shadow:none}
-#village-speech-text{margin:8px 0;font-size:14px;line-height:1.6;font-weight:500;overflow-wrap:anywhere}
+#village-speech-text{margin:4px 0;font-size:var(--conversation-text-size,.875rem);line-height:1.5;font-weight:500;overflow-wrap:anywhere}
 #village-speech .village-speech-body{max-height:min(48vh,440px)}
 #village-speech .message-markdown a{color:#24513e}
 #village-speech .message-markdown a:hover{color:#123d2b}
@@ -155,12 +152,20 @@ body.desktop-app .history-village{height:calc(100dvh - var(--app-toolbar,56px) -
 .map-conversation-details{font-size:14px;line-height:1.7;overflow-wrap:anywhere}
 .map-conversation-details>section+section{margin-top:20px;padding-top:14px;border-top:1px solid #7d917544}
 .map-conversation-details h3{font-size:14px;margin:0 0 8px;color:inherit}
-.resident-encounter-context section+section{margin-top:8px}
-.resident-encounter-context section>strong{display:block;font-size:12px;line-height:1.4;opacity:.8}
+.resident-encounter-context section+section{margin-top:5px}
+.encounter-passage-header{display:flex;align-items:baseline;justify-content:space-between;gap:.5em}
+.encounter-passage-header strong{font-size:.75rem;line-height:1.4}
+:is(#village-speech,#project-speech) .encounter-passage-toggle{
+  flex:none;min-height:24px;margin:0;padding:1px 4px;border:0;background:transparent;color:inherit;
+  box-shadow:none;font:inherit;font-size:.75rem;cursor:pointer;text-decoration:underline;text-underline-offset:2px
+}
+#village-speech .encounter-passage-toggle:hover{background:#decea9;color:#25372b}
+#village-speech .encounter-passage-toggle:focus-visible{outline:2px solid #395a3b;outline-offset:0}
+@media(pointer:coarse){:is(#village-speech,#project-speech) .encounter-passage-toggle{min-height:44px;min-width:44px}}
 .resident-encounter-context section .message-markdown{margin:2px 0 0;font-weight:500}
 .resident-encounter-context .message-markdown>:first-child{margin-top:0}
 .resident-encounter-context .message-markdown>:last-child{margin-bottom:0}
-.village-speech-actions{position:relative;display:flex;gap:6px;padding-top:7px}
+.village-speech-actions{position:relative;display:flex;gap:6px;padding-top:4px}
 .history-village .village-speech-actions button{flex:1 1 auto;padding:6px 8px;font-size:14px;line-height:1.3;background:#e7d7af;color:#2a412f;border-color:#b5b385;box-shadow:none}
 .history-village .village-speech-actions button.primary{background:#395a3b;border-color:#395a3b;color:#fff2ca}
 .village-quest-peek{right:12px;bottom:140px;color:#e7eedb;border-color:#c2ba8855}
@@ -317,7 +322,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
     background: rgb(23 52 44 / 65%);
   }
   .village-speech {
-    background: rgb(245 233 203 / 92%);
+    background: rgb(245 233 203 / 88%);
     backdrop-filter: blur(3px);
   }
 }
@@ -554,11 +559,6 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 .village-chooser-list button{text-align:left}
 .village-control-notice{position:absolute;z-index:6;top:10%;left:50%;transform:translateX(-50%);max-width:90%;margin:0;padding:6px 12px;background:#142c28;color:#fff1cd;border-radius:6px;pointer-events:none}
 .work-dialog-body details form label{display:grid;gap:2px;margin:8px 0}.work-dialog-body details form :is(input,textarea,select){max-width:100%;font:inherit}
-
-.history-village .village-context-stop{position:relative}
-.history-village .village-context-visit{position:absolute;top:3px;right:3px;min-height:44px;max-width:85px;padding:4px 8px;font-size:12px}
-.village-context-row :is(strong,small):not(.village-context-transit){max-width:calc(100% - 80px)}
-.village-context-row .village-context-talk{color:#ffe4aa;text-decoration:underline;text-underline-offset:2px}
 
 /* Keep the return link first in the keyboard path when previewing from a chat. */
 .village-heading>div.village-return-heading{backdrop-filter:none}

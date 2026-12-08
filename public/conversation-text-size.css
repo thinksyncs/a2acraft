@@ -1,0 +1,29 @@
+:root[data-conversation-text-size="small"] { --conversation-text-size: .8125rem; }
+:root[data-conversation-text-size="standard"] { --conversation-text-size: .875rem; }
+:root[data-conversation-text-size="large"] { --conversation-text-size: 1.125rem; }
+
+.conversation-text-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .4rem;
+  padding: .2rem .25rem;
+  font-size: .75rem;
+  line-height: 1.35;
+}
+.conversation-text-size select {
+  width: auto;
+  max-width: 100%;
+  min-height: 2rem;
+  padding: .15rem .3rem;
+  font: inherit;
+  color: inherit;
+  background: #25392e;
+  border: 1px solid #809282;
+  border-radius: .3rem;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .conversation-text-size select { min-height: 2.75rem; }
+}

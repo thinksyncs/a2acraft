@@ -1,6 +1,12 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "本文サイズ": "Text size",
+  "小": "Small",
+  "標準": "Standard",
+  "大": "Large",
+  "全文を読む": "Read full text",
+  "折りたたむ": "Show less",
   "「{from}」と「{to}」を結ぶ道": "Road between {from} and {to}",
   "架橋中 {percent}%": "Building bridge {percent}%",
   "道路工事 {percent}%": "Roadwork {percent}%",
@@ -931,6 +937,7 @@ const english = {
   "開発": "Development",
   "仕事": "Work",
   "研究": "Research",
+  "この位置の会話（{count}）": "Conversations here ({count})",
   "怪談・民俗": "Folklore",
   "暮らし": "Everyday life"
 };

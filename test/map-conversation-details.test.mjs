@@ -84,8 +84,26 @@ test('long replies remain available verbatim in details, and wrapper-only chats 
   const answer='確認した内容です。\n'.repeat(50);
   const chat={messages:[{role:'user',text:'道を確認して。'},{role:'assistant',text:answer}]};
   assert.match(encounterContextRows(chat).at(-1).text,/…$/u);
+  assert.equal(encounterContextRows(chat).at(-1).fullText,answer);
   assert.equal(latestConversationExchange(chat).at(-1).text,answer);
   assert.deepEqual(encounterContextRows({title:snapshot,messages:[{role:'user',text:snapshot}]}),[
     {label:'会話',text:'表示できる依頼や返答はまだありません。'},
   ]);
+});
+
+test('encounters omit a repeated heading without hiding distinct titles or altering messages', () => {
+  const request = '# A2ACraft の道路工事\n\n杭と床板の進み方を確認。';
+  const chat = {title:'Ａ２ＡＣｒａｆｔ   の道路工事',messages:[{role:'user',text:request}]};
+  const topic = (speaker = '') => encounterContextRows(chat,null,speaker).find(row => row.label === '話題');
+  assert.equal(topic(), undefined);
+  chat.title = 'A2ACraft…';
+  chat.messages[0].text = 'A2ACraftの道路工事を確認。';
+  assert.equal(topic(), undefined);
+  chat.title = 'A2ACraft'; // An ordinary short prefix can identify a distinct topic.
+  assert.equal(topic().text, chat.title);
+  assert.equal(topic('Ａ２ＡＣｒａｆｔ'), undefined);
+  assert.equal(encounterContextRows(chat,null,'Ａ２ＡＣｒａｆｔ')[0].text,chat.messages[0].text);
+  chat.messages[0].text = '潮位と河床の記録。'.repeat(16);
+  chat.title = chat.messages[0].text.slice(0,80);
+  assert.equal(topic(), undefined);
 });
