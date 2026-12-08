@@ -1,6 +1,7 @@
 import { createDraftPersistence } from "./draft-persistence.js";
 
 export const MAP_STORAGE_KEYS = Object.freeze([
+  "chat-ui-conversation-text-size", "chat-ui-demo-conversation-text-size",
   "chat-ui-village-layout", "chat-ui-village-view", "chat-ui-resident-heard",
   "chat-ui-project-camera", "chat-ui-project-camera-hero",
   "chat-ui-project-camera-leader-inset", "chat-ui-project-camera-residents",

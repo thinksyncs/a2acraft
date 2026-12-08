@@ -1,6 +1,9 @@
 import {setLocale} from './shared/i18n.js';
 import {villageDemoChats} from './shared/village-demo.js';
 import {residentDemoReply} from './shared/resident-demo.js';
+import {createMapConversationCard} from './shared/map-conversation-card.js';
+import {worldText} from './shared/i18n-world.js';
+import {createConversationTextSizeControl} from './shared/conversation-text-size.js';
 
 const text = {
   ja: {
@@ -8,14 +11,14 @@ const text = {
     scene: '話しかける村人を選ぶ', languages: '表示言語', you: 'あなた',
     ask: 'この質問をする', bye: 'ありがとう、またね！', restart: 'もう一度話す', next: '次の村人と話す',
     own: '自分の会話を始める（Mac版）', names: ['ルカ', 'エマ', 'シオン'],
-    activity: '村の様子', pause: '一時停止', play: '再生',
+    nearby: '近くの会話を読む', activity: '村の様子', pause: '一時停止', play: '再生',
   },
   en: {
     heading: 'Sample village', intro: 'Watch the residents or choose someone on the map to talk. The scenes and replies are scripted.',
     scene: 'Choose a resident to talk to', languages: 'Display language', you: 'You',
     ask: 'Ask this question', bye: 'Thanks, see you!', restart: 'Talk again', next: 'Meet the next resident',
     own: 'Start your own chat on Mac', names: ['Luca', 'Emma', 'Shion'],
-    activity: 'Around the village', pause: 'Pause', play: 'Play',
+    nearby: 'Read nearby conversations', activity: 'Around the village', pause: 'Pause', play: 'Play',
   },
 };
 
@@ -136,7 +139,7 @@ updatePlayback();
 function render(moveFocus = false) {
   const current = residents[selected];
   for (const link of el('languages').querySelectorAll('[lang]')) {
-    link.href = `?lang=${link.lang}${selected === 0 && current.step === 1 ? '&ask=hike' : ''}`;
+    link.href = `?lang=${link.lang}${selected === 0 && current.step === 1 ? '&ask=hike' : ''}${location.hash === '#nearby' ? '#nearby' : ''}`;
   }
   pins.forEach((pin, index) => pin.setAttribute('aria-pressed', String(index === selected)));
   el('speaker-portrait').dataset.resident = selected;
@@ -168,6 +171,28 @@ if (askedFromLanding) residents[0].step = 1;
 render();
 el('village').hidden = false;
 if (askedFromLanding) el('conversation').focus({preventScroll: true});
+
+// Two residents share the photo organizer as a topic, but each keeps their own
+// village assignment and exchange. Use the same expandable card as the map.
+const nearby = el('nearby');
+nearby.querySelector('summary').textContent = copy.nearby;
+const sharedTitle = chats.find(chat => chat.id === 'village-demo-2').title;
+for (const [index, id] of ['village-demo-18', 'village-demo-30'].entries()) {
+  const chat = chats.find(chat => chat.id === id);
+  const entries = chat.messages.map(({role, text}) => ({
+    label: role === 'user' ? worldText('最新の依頼') : worldText('最新の返答'), text,
+  }));
+  el('nearby-cards').append(createMapConversationCard({
+    id, name: chat.title, title: sharedTitle, showTitle: index === 0,
+    preview: entries[0].text, entries,
+  }));
+}
+el('nearby-cards').after(createConversationTextSizeControl());
+nearby.hidden = false;
+if (location.hash === '#nearby') {
+  nearby.open = true;
+  nearby.scrollIntoView();
+}
 
 const roadwork = el('roadwork');
 const roadworkSummary = roadwork.querySelector('summary');

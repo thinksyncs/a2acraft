@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {perspective, lookAt, multiply, transform, invert, screenRay, rayGround,
   rayBox, initialCamera, sanitizeCamera, cameraPose, movementTarget} from '../public/world-3d-math.js';
 import {staticMesh, peopleMesh, visiblePeople, groundRectangles, waterRectangle} from '../public/world-3d-mesh.js';
-import {createWorld3D} from '../public/world-3d.js';
+import {createWorld3D, pickWorldSelection} from '../public/world-3d.js';
 
 const close = (actual, expected, tolerance = 0.002) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} should be close to ${expected}`);
 const projection = (point, matrix) => {
@@ -43,6 +43,21 @@ test('Ray selection respects depth and rejects boxes behind the eye', () => {
   assert.equal(near, 30); assert.equal(far, 130); assert.ok(near < far);
   assert.equal(rayBox(ray, {min: [-10, 0, 30], max: [10, 30, 50]}), null);
   assert.equal(rayBox(ray, {min: [30, 0, -50], max: [50, 30, -30]}), null);
+});
+
+test('Picking a group returns nearby residents sharing the ray in depth order', () => {
+  const ray = {origin: [0, 10, 0], direction: [0, 0, 1]};
+  const person = (id, x, y, options) => ({id, x, y, ...options});
+  const group = [person('far', 0, 100), person('behind', 0, 36), person('near', 0, 20),
+    person('to the side', 15, 20), person('crew', 0, 15, {selectable: false})];
+  const near = {type: 'person', id: 'near'}, behind = {type: 'person', id: 'behind'};
+  assert.deepEqual(pickWorldSelection(ray, [], group), {primary: near, people: [near, behind]});
+
+  const wall = {id: 'wall', x: 0, y: 32, width: 10, height: 20, depth: 8};
+  assert.deepEqual(pickWorldSelection(ray, [wall], group), {primary: near, people: [near]});
+  assert.deepEqual(pickWorldSelection(ray, [{...wall, y: 10}], group),
+    {primary: {type: 'building', id: 'wall'}, people: []});
+  assert.equal(pickWorldSelection(ray, [], [person('offscreen', 20, 20)]), null);
 });
 
 test('Leader eye and follow camera track the actual leader while overview remains fixed', () => {

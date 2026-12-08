@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {conversationRoadSigns,createVillageContext,drawConversationRoadSigns,villageConversationContext,nearbyVillageConversations} from '../public/village-context.js';
+import {conversationRoadSigns,createVillageContext,drawConversationRoadSigns,villageConversationContext,nearbyVillageConversations,villagePeopleAtPoint} from '../public/village-context.js';
 import {villageDemoActivityState,villageDemoChats} from '../public/village-demo.js';
 import {latestConversationExchange} from '../public/conversation-details.js';
 import {getLocale,setLocale} from '../public/i18n.js';
@@ -20,6 +20,10 @@ test('Map context changes with camera location and omits unplaced residents',()=
   const homes=new Map([['near',{x:10,y:20}],['far',{x:4000,y:3000}]]);
   assert.deepEqual(nearbyVillageConversations({residents,homes,point:{x:0,y:0}}).map(p=>p.conversationId),['near','far']);
   assert.equal(nearbyVillageConversations({residents,homes,point:{x:3900,y:3000},limit:1})[0].conversationId,'far');
+  const crowd=['a','b','c','d'].map(conversationId=>({conversationId}));
+  const positions=new Map(crowd.map(({conversationId},index)=>[conversationId,{x:[0,15,20,280][index],y:0}]));
+  assert.deepEqual(nearbyVillageConversations({residents:crowd,homes:positions,point:{x:0,y:0},overlap:6})
+    .map(person=>person.conversationId),['a','b','c']);
   assert.deepEqual(nearbyVillageConversations({residents,homes,point:{x:NaN,y:0}}),[]);
 });
 
@@ -81,6 +85,8 @@ test('nearby residents use their own transport evidence and refresh edited hints
   panel.update(input);
   assert.deepEqual(hints(),['鉄道 · 山手線','航路 · 佐渡汽船']);
   for(const row of panel.withClass('village-context-row')) row.click();
+  assert.deepEqual(panel.visits,[]);
+  for(const talk of panel.withClass('village-context-talk')) talk.click();
   assert.deepEqual(panel.visits,['a','b']);
   assert.deepEqual(panel.withClass('village-context-road'),[]);
 
@@ -109,7 +115,10 @@ test('displayed roads choose actual strongest edges of nearby homes and visit th
     homes:new Map(ids.slice(0,5).map((id,i)=>[id,{x:i*80,y:0}])),point:{x:0,y:0}};
   input.chats[0]=chat('a','山手線に乗る'); input.chats[1]=chat('b','山手線の時刻を調べる');
   const edge=(from,to,similarity)=>({from,to,similarity});
-  const endpoints=()=>panel.withClass('village-context-road').map(button=>[button.dataset.origin,button.dataset.destination]);
+  const endpoints=()=>{
+    for(const row of panel.withClass('village-context-row')) if(row['aria-expanded']==='false') row.click();
+    return panel.withClass('village-context-road').map(button=>[button.dataset.origin,button.dataset.destination]);
+  };
   panel.update({...input,roads:[edge('c','e',1)]});
   assert.deepEqual(endpoints(),[]);
   const roads=[edge('unplaced','a',1),edge('c','a',0.3),edge('b','a',0.9),edge('a','b',0.9),
@@ -128,6 +137,42 @@ test('displayed roads choose actual strongest edges of nearby homes and visit th
   panel.update({...input,roads:[]});
   assert.equal(panel.element.hidden,false);
   assert.deepEqual(endpoints(),[]);
+});
+
+test('a shared map point exposes distinct conversation IDs, full turns and independent expanded state',async t=>{
+  await setLocale('ja');
+  const panel=contextPanel(t);
+  const ids=['a','b','c'];
+  const long='一緒に観察した範囲を整理する。'.repeat(12);
+  const input={residents:ids.map(id=>({...resident(id),title:'観察',name:'観察'})),
+    homes:new Map(ids.map(id=>[id,{x:20,y:20}])),point:{x:20,y:20}, roads:[],
+    chats:ids.map(id=>({...chat(id,long+id),messages:[{role:'user',text:long+id},{role:'assistant',text:'answer '+id}]}))};
+  panel.update(input);
+  assert.equal(panel.select(['a','a','unknown']),false);
+  assert.equal(panel.select(['b','a','b','c','unknown']),true);
+  assert.ok(panel.element.open);
+  assert.deepEqual(panel.withClass('village-context-stop').map(card=>card.dataset.conversationId),['b','a','c']);
+  assert.equal(panel.withClass('village-context-title').length,1);
+  assert.equal(panel.withClass('village-context-name').length,0);
+  const rows=panel.withClass('village-context-row');
+  rows[0].click(); rows[2].click();
+  assert.deepEqual(panel.withClass('village-context-message').map(node=>node.textContent),[long+'b','answer b',long+'c','answer c']);
+  assert.equal(rows[1]['aria-expanded'],'false');
+  input.chats[2].messages[1].text='edited answer';
+  panel.update(input);
+  assert.deepEqual(panel.withClass('village-context-row').map(row=>row['aria-expanded']),['true','false','true']);
+  assert.equal(panel.withClass('village-context-message').at(-1).textContent,'edited answer');
+  panel.reset();
+  assert.deepEqual(panel.withClass('village-context-stop').map(card=>card.dataset.conversationId),['a','b']);
+});
+
+test('top-down hit areas include overlapping residents and party members at the actual zoom',()=>{
+  const residents=[{conversationId:'far',x:0,y:0},{conversationId:'a',x:114,y:107}];
+  const group={id:'squad',members:[{conversationId:'b',x:110,y:110}]};
+  const hits=villagePeopleAtPoint({residents,groups:[group],x:110,y:100,scale:1});
+  assert.deepEqual(hits.map(hit=>hit.person.conversationId),['b','a']);
+  assert.equal(hits[0].group,group);
+  assert.deepEqual(villagePeopleAtPoint({residents,groups:[group],x:300,y:320,scale:2}),[]);
 });
 
 test('every assigned sample resident answers a request about their actual quest and role',()=>{

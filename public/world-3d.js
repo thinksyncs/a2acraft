@@ -125,6 +125,40 @@ export function peopleInView(people,matrix){
   });
 }
 
+// One tap can cover several residents in the same group. A building still blocks
+// the ray, and a distant actor on the same sightline belongs to a different group.
+export function pickWorldSelection(ray, buildings, people) {
+  let buildingDepth = Infinity, buildingHit = null;
+  for (const building of buildings) {
+    if (building.id == null) continue;
+    const b = buildingShape(building);
+    const depth = rayBox(ray, {
+      min: [b.x - b.width / 2, 0, b.y - b.depth / 2],
+      max: [b.x + b.width / 2, b.height * 1.5 + 4, b.y + b.depth / 2],
+    });
+    if (depth != null && depth < buildingDepth) {
+      buildingDepth = depth;
+      buildingHit = {type: 'building', id: building.id};
+    }
+  }
+
+  const hits = [];
+  for (const person of people) {
+    if (person.hero || person.id == null || person.kind === 'subagent' || person.selectable === false) continue;
+    const {x, y} = person;
+    const depth = rayBox(ray, {min: [x - 7, 0, y - 7], max: [x + 7, 27, y + 7]});
+    if (depth != null && depth < buildingDepth) hits.push({person, depth});
+  }
+  if (!hits.length) return buildingHit && {primary: buildingHit, people: []};
+
+  hits.sort((a, b) => a.depth - b.depth);
+  const front = hits[0].person;
+  // The existing hit box is 14 world units wide. Include actors within two widths.
+  const nearby = hits.filter(({person}) => Math.hypot(person.x - front.x, person.y - front.y) <= 28)
+    .map(({person}) => ({type: 'person', id: person.id}));
+  return {primary: nearby[0], people: nearby};
+}
+
 /**
  * WebGL world renderer. x/y world coordinates map to X/Z; heading 0 faces north.
  * The supplied scene is display data only. Navigation callbacks delegate movement
@@ -372,17 +406,8 @@ export function createWorld3D({canvas, onGround = () => {}, onSelect = () => {},
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const ray = screenRay((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2, viewProjection);
-    let nearest = Infinity, selection = null;
-    for (const building of scene.buildings) {
-      const b = buildingShape(building), distance = rayBox(ray, {min: [b.x - b.width / 2, 0, b.y - b.depth / 2], max: [b.x + b.width / 2, b.height * 1.5 + 4, b.y + b.depth / 2]});
-      if (building.id != null && distance != null && distance < nearest) {nearest = distance; selection = {type: 'building', id: building.id};}
-    }
-    for (const person of shownPeople) {
-      if (person.hero || person.id == null || person.kind === 'subagent' || person.selectable === false) continue;
-      const distance = rayBox(ray, {min: [person.x - 7, 0, person.y - 7], max: [person.x + 7, 27, person.y + 7]});
-      if (distance != null && distance < nearest) {nearest = distance; selection = {type: 'person', id: person.id};}
-    }
-    if (selection) {onSelect(selection); return;}
+    const selection = pickWorldSelection(ray, scene.buildings, shownPeople);
+    if (selection) { onSelect(selection.primary, selection.people); return; }
     const point = rayGround(ray), bounds = worldBounds(scene.bounds);
     if (point && point.x >= bounds.left && point.x <= bounds.right && point.y >= bounds.top && point.y <= bounds.bottom)
       onGround({x: point.x, y: point.y});

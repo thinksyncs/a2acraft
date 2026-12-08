@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#192720">
   <link rel="icon" href="../media/icon.png">
   <link rel="stylesheet" href="./try.css">
+  <link rel="stylesheet" href="./shared/map-conversation-card.css">
+  <link rel="stylesheet" href="./shared/conversation-text-size.css">
   <title>A2ACraft · サンプルの村</title>
 </head>
 <body>
@@ -34,6 +36,12 @@
       </div>
     </section>
     <a class="own-chat" id="own-chat" href="../#install">自分の会話を始める（Mac版）</a>
+    <details class="nearby" id="nearby" hidden>
+      <summary>近くの会話を読む</summary>
+      <div class="nearby-map">
+        <div id="nearby-cards"></div>
+      </div>
+    </details>
     <details class="roadwork" id="roadwork" hidden>
       <summary>道路工事を見る</summary>
       <canvas width="784" height="392" role="img" aria-describedby="roadwork-caption"></canvas>

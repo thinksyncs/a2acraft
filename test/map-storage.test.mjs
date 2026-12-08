@@ -27,6 +27,7 @@ test("map camera, protagonist, district and visited residents survive a new desk
   const first = createMapStorage({ storage: () => memoryStorage() });
   await first.initialize({ desktop: bridge(createMapStateStore(file.disk)) });
   first.setItem(camera, value(1200));
+  first.setItem("chat-ui-conversation-text-size", JSON.stringify({size:"large"}));
   first.setItem(hero, JSON.stringify({ point: { x: 1300, y: 430 }, selected: "hero", heading: 1.2 }));
   first.setItem(village, JSON.stringify({ camera: { x: 700, y: 320, zoom: 0.7 }, district: 2, insetVisible: false }));
   first.setItem("chat-ui-resident-heard", JSON.stringify({ person: { version: 3, sources: ["job-4"] } }));
@@ -37,6 +38,7 @@ test("map camera, protagonist, district and visited residents survive a new desk
   const reopened = createMapStorage({ storage: () => local });
   await reopened.initialize({ desktop: bridge(createMapStateStore(file.disk)) });
   assert.equal(reopened.getItem(camera), value(1200));
+  assert.equal(JSON.parse(reopened.getItem("chat-ui-conversation-text-size")).size, "large");
   assert.equal(JSON.parse(reopened.getItem(hero)).point.x, 1300);
   assert.equal(JSON.parse(reopened.getItem(village)).district, 2);
   assert.equal(JSON.parse(reopened.getItem("chat-ui-resident-heard")).person.version, 3);

@@ -1,5 +1,8 @@
 import {worldText, setWorldLabel, getLocale} from './i18n-world.js';
-import {latestConversationExchange} from './conversation-details.js';
+import {latestConversationExchange, repeatsConversationHeading} from './conversation-details.js';
+import {mapStorage} from './map-storage.js';
+import {createConversationTextSizeControl} from './conversation-text-size.js';
+import {createMapConversationCard} from './map-conversation-card.js';
 import {conversationTransit} from './conversation-transit.js';
 
 const excerpt = value => {
@@ -8,18 +11,30 @@ const excerpt = value => {
 };
 
 // Display the user's actual request, never a fabricated description or a tool log.
-export function villageConversationContext(chat = {}) {
-  const [current] = latestConversationExchange(chat);
+function conversationPreview(entries) {
+  const [current] = entries;
   return current ? {label:current.label === worldText('最新の依頼') ? worldText('直近の依頼') : worldText('直近の返答'), text:excerpt(current.text)} :
     {label:worldText('会話'), text:worldText('履歴を開いて内容を確認できます。')};
 }
 
-export function nearbyVillageConversations({residents = [], homes, point, limit = 2}) {
+export function villageConversationContext(chat = {}) {
+  return conversationPreview(latestConversationExchange(chat));
+}
+
+export function nearbyVillageConversations({residents = [], homes, point, limit = 2, overlap = 0}) {
   if (!homes || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return [];
-  return residents.filter(person => homes.has(person.conversationId)).map(person => {
+  const ordered = residents.filter(person => homes.has(person.conversationId)).map(person => {
     const home = homes.get(person.conversationId);
     return {...person, distance:Math.hypot(home.x - point.x, home.y - point.y)};
-  }).sort((a,b) => a.distance-b.distance || a.conversationId.localeCompare(b.conversationId)).slice(0,limit);
+  }).sort((a,b) => a.distance-b.distance || a.conversationId.localeCompare(b.conversationId));
+  const near = ordered.slice(0,limit);
+  if (overlap <= 0) return near;
+  // A keyboard reader opening Nearby can also reach every chat sharing either map target.
+  const targets = near.map(person => homes.get(person.conversationId));
+  return near.concat(ordered.slice(limit).filter(person => {
+    const home = homes.get(person.conversationId);
+    return targets.some(target => Math.hypot(home.x-target.x,home.y-target.y) <= overlap);
+  }));
 }
 
 const transitKinds = {rail:'鉄道', bus:'バス路線', ferry:'航路', trail:'登山道', cycle:'自転車道'};
@@ -66,21 +81,41 @@ export function drawConversationRoadSigns(context, signs, scale, viewport) {
   context.restore();
 }
 
-export function createVillageContext({onTalk, onVisit = onTalk, getTransit = conversationTransit}) {
+// Match the map's painted resident and party hit areas at the current zoom.
+export function villagePeopleAtPoint({residents, groups, x, y, scale}) {
+  const hits = [];
+  for (const person of residents) {
+    const distance = Math.hypot(person.x - x, person.y - 6 - y);
+    if (distance < Math.max(15, 20 / scale)) hits.push({person, distance});
+  }
+  for (const group of groups) {
+    for (const person of group.members) {
+      const distance = Math.hypot(person.x - x, person.y - 9 - y);
+      if (distance < Math.max(12, 14 / scale)) hits.push({person, group, distance});
+    }
+  }
+  return hits.sort((a,b) => a.distance - b.distance);
+}
+
+export function createVillageContext({demo = false, onTalk, onVisit = onTalk, getTransit = conversationTransit}) {
   const panel = document.createElement('details');
   panel.className = 'village-context'; panel.id = 'village-context';
   // Pick an initial layout only. A resize or a new report must not undo the user's toggle.
   panel.open = !globalThis.matchMedia?.('(max-width: 700px), (max-height: 520px)').matches;
-  const summary = document.createElement('summary'); setWorldLabel(summary,'この辺りの会話');
+  const summary = document.createElement('summary'); summary.textContent = worldText('この辺りの会話');
   const list = document.createElement('div'); list.className = 'village-context-list';
-  panel.append(summary,list);
-  let signature = '';
-  return {element:panel, update({residents, homes, point, chats = [], roads = [], hidden = false, revision = ''}) {
+  panel.append(summary,list,createConversationTextSizeControl({storage:mapStorage,demo}));
+  let signature = '', input, picked = [];
+  function update(value) {
+    input = value;
+    const {residents, homes, point, chats = [], roads = [], hidden = false, overlap = 0} = value;
     panel.hidden = hidden || !residents.length;
     if (panel.hidden) return;
-    const rows = nearbyVillageConversations({residents,homes,point});
     const byId = new Map(chats.map(chat => [chat.id,chat]));
     const byResident = new Map(residents.map(person => [person.conversationId, person]));
+    picked = picked.filter(id => byResident.has(id));
+    const rows = picked.length ? picked.map(id => byResident.get(id)) : nearbyVillageConversations({residents,homes,point,overlap});
+    summary.textContent = picked.length ? worldText('この位置の会話（{count}）',{count:rows.length}) : worldText('この辺りの会話');
     const connections = new Map();
     const strongestFirst = [...roads].sort((a,b) => b.similarity - a.similarity);
     const data = rows.map(person => {
@@ -89,7 +124,7 @@ export function createVillageContext({onTalk, onVisit = onTalk, getTransit = con
       let connection = null;
       for (const road of strongestFirst) {
         const other = road.from === id ? road.to : road.to === id ? road.from : null;
-        if (!other || id === other || connections.get(other) === id || !homes.has(other) || !byResident.has(other)) continue;
+        if (!other || id === other || connections.get(other) === id || !homes?.has(other) || !byResident.has(other)) continue;
         const linkedTransit = getTransit(byId.get(other));
         const sharedRoute = sharedRouteLabel(transit,linkedTransit);
         const title = byResident.get(other).title;
@@ -98,35 +133,68 @@ export function createVillageContext({onTalk, onVisit = onTalk, getTransit = con
         connections.set(id,other);
         break;
       }
-      return {id, name:person.name, title:person.title, context:villageConversationContext(chat), transit:transitLabel(transit), connection};
+      const entries = latestConversationExchange(chat);
+      const context = conversationPreview(entries);
+      return {id, name:person.name, title:person.title, preview:context.text,
+        entries:entries.length ? entries : [context], transit:transitLabel(transit), connection};
     });
-    const next = JSON.stringify([revision,getLocale(),data]);
+    const next = JSON.stringify([getLocale(),data]);
     if (signature === next) return;
-    signature = next; list.replaceChildren();
-    for (const {id,name:residentName,title:chatTitle,context,transit,connection} of data) {
-      const stop = document.createElement('div'); stop.className = 'village-context-stop';
-      const row = document.createElement('button'); row.type = 'button'; row.className = 'village-context-row';
-      row.setAttribute('aria-label',worldText("{name}に話しかける · {title}", {name:residentName,title:chatTitle}) + (transit ? ' · ' + transit : ''));
-      const title = document.createElement('strong'); title.textContent = chatTitle;
-      const name = document.createElement('small'); name.textContent = residentName;
-      const text = document.createElement('span'); text.textContent = context.label+(getLocale()==='en'?': ':'：')+context.text;
-      const talk = document.createElement('small'); talk.className = 'village-context-talk'; setWorldLabel(talk,'すぐ話す');
-      row.append(title,name,talk,text);
-      if (transit) {
-        const route = document.createElement('small'); route.className = 'village-context-transit'; route.textContent = transit;
-        row.append(route);
+    signature = next;
+    const expanded = new Set(Array.from(list.children).filter(card => card.dataset.expanded === 'true').map(card => card.dataset.conversationId));
+    const focused = document.activeElement;
+    const focusId = focused && list.contains(focused) && focused.closest('.village-context-stop')?.dataset.conversationId;
+    const scroll = panel.scrollTop;
+    const titles = new Set();
+    const cards = data.map(({id,name,title,preview,entries,transit,connection}) => {
+      function action(className, label, handler) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = className;
+        setWorldLabel(button,label); button.onclick = handler;
+        return button;
       }
-      row.onclick = () => onTalk(id); stop.append(row);
-      const visit = document.createElement('button'); visit.type = 'button'; visit.className = 'village-context-visit';
-      setWorldLabel(visit,'歩いて訪ねる');
-      visit.setAttribute('aria-label',worldText('{name}を歩いて訪ねる',{name:residentName}));
-      visit.onclick = () => onVisit(id); stop.append(visit);
+      const talk = action('village-context-talk','すぐ話す',() => onTalk(id));
+      talk.setAttribute('aria-label',worldText('{name}に話しかける',{name}));
+      const visit = action('village-context-visit','歩いて訪ねる',() => onVisit(id));
+      visit.setAttribute('aria-label',worldText('{name}を歩いて訪ねる',{name}));
+      const actions = [talk,visit];
       if (connection) {
-        const link = document.createElement('button'); link.type = 'button'; link.className = 'village-context-road';
+        const link = document.createElement('button');
+        link.type = 'button'; link.className = 'village-context-road';
         link.dataset.origin = id; link.dataset.destination = connection.id; link.textContent = connection.label;
-        link.onclick = () => onVisit(connection.id); stop.append(link);
+        link.onclick = () => onVisit(connection.id); actions.push(link);
       }
-      list.append(stop);
+      const normalized = title?.normalize('NFKC').trim();
+      const showTitle = !titles.has(normalized) && !repeatsConversationHeading(title,entries[0].text);
+      titles.add(normalized);
+      const card = createMapConversationCard({id,name,title,preview,entries,transit,showTitle,actions});
+      if (expanded.has(id)) card.setExpanded(true);
+      return card;
+    });
+    list.replaceChildren(...cards);
+    if (focusId) {
+      const card = cards.find(item => item.dataset.conversationId === focusId);
+      const control = card && Array.from(card.querySelectorAll('button')).find(button => button.className === focused.className);
+      (control || card?.firstElementChild || summary).focus({preventScroll:true});
+      panel.scrollTop = scroll;
     }
+  }
+  function reset() {
+    if (!picked.length) return;
+    picked = [];
+    if (input) update(input);
+  }
+  panel.ontoggle = () => { if (!panel.open) reset(); };
+  return {element:panel, update, reset, select(ids) {
+    if (!input || ids.length < 2) return false;
+    const available = new Set(input.residents.map(person => person.conversationId));
+    const candidates = [...new Set(ids)].filter(id => available.has(id));
+    if (candidates.length < 2) return false;
+    picked = candidates;
+    panel.open = true;
+    update({...input,hidden:false});
+    panel.scrollTop = 0;
+    list.firstElementChild?.firstElementChild?.focus({preventScroll:true});
+    return true;
   }};
 }

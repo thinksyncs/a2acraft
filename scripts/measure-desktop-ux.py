@@ -16,6 +16,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from playwright.sync_api import expect, sync_playwright
@@ -29,6 +30,7 @@ from project_cloud_check import check_project_cloud, project_cloud_fixture
 from resident_switch_check import check_resident_switch, switch_fixture
 from resident_birth_check import birth_fixture, check_resident_birth
 from village_agent_exchange_check import village_agent_exchange_fixture
+from village_conversation_density_check import check_density, density_fixture
 from village_life_check import check_village_life, village_life_fixture
 from village_roadworks_check import check_bridge, check_road, road_fixture
 from village_work_check import check_handoff_refresh, check_village_work, handoff_refresh_fixture, work_fixture
@@ -231,6 +233,9 @@ if __name__ == "__main__":
                               *parallel_workspace_fixture(), width=390, height=844, locale="ja-JP")
                 check_fixture(browser, args.root.resolve(), args.output / "village-agent-exchanges",
                               *village_agent_exchange_fixture(args.root.resolve()), width=390, height=844, locale="ja-JP")
+                for width, locale in [(390, "ja-JP"), (1024, "en-US")]:
+                    check_fixture(browser, args.root.resolve(), args.output / ("nearby-conversations-" + locale),
+                                  density_fixture, check_density, width=width, height=844, locale=locale)
                 check_fixture(browser, args.root.resolve(), args.output / "village-construction-road",
                               road_fixture, check_road, width=1024, height=844, locale="en-US")
                 check_fixture(browser, args.root.resolve(), args.output / "village-construction-bridge",
@@ -254,3 +259,5 @@ if __name__ == "__main__":
             assert all(min(target["size"]) >= 44 for target in result["targets"]), result["targets"]
             assert result["keyboard"]["shift_tabs_from_prompt_to_sample"] <= 2, result["keyboard"]
             assert result["keyboard"]["tabs_from_village_title_to_return"] <= 1, result["keyboard"]
+        subprocess.run([sys.executable, str(args.root / "site/try/test_nearby.py"),
+                        "--output", str(args.output / "nearby-public")], check=True)

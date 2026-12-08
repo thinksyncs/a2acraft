@@ -432,6 +432,20 @@
   width: min(480px, calc(100vw - 32px));
   max-height: 55dvh;
   z-index: 10;
+  padding: 10px 12px;
+}
+#project-speech > h2 {
+  margin: 0 0 5px;
+  font-size: .8rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#project-speech .resident-encounter-context {
+  font-size: var(--conversation-text-size, .875rem);
+  line-height: 1.5;
+}
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  #project-speech { background: rgb(23 39 43 / 89%); backdrop-filter: blur(3px); }
 }
 @media (max-width: 600px) {
   #project-speech {

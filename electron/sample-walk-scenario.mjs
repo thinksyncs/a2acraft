@@ -64,7 +64,10 @@ export function createSampleWalkScenario() {
         const choices = Array.from(nearby.querySelectorAll('.village-context-row'));
         const choice = choices.find(button => / · \d+$/.test(button.querySelector('strong')?.textContent)) || choices[0];
         if (!choice) throw Error('No nearby sample resident');
-        choice.click();
+        if (choice.getAttribute('aria-expanded') !== 'true') choice.click();
+        const talk = choice.closest('.village-context-stop')?.querySelector('.village-context-talk');
+        if (!talk) throw Error('Nearby resident has no conversation action');
+        talk.click();
         break;
       }
       case 'close':
