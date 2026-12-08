@@ -43,12 +43,20 @@ test('a map sign names a shared route on its actual road and remains legible at 
   assert.deepEqual(displayed,['山手線']);
 });
 
-function contextPanel(t) {
+function contextPanel(t, bounds = () => ({top:0,bottom:0})) {
   // Only the element operations used by the real context panel are needed here.
   class Element {
     constructor(tag) { this.tagName=tag; this.children=[]; this.dataset={}; }
-    append(...nodes) { this.children.push(...nodes); }
-    replaceChildren(...nodes) { this.children=nodes; }
+    append(...nodes) { for(const node of nodes) if(typeof node==='object') node.parentElement=this; this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children=[]; this.append(...nodes); }
+    get firstElementChild() { return this.children.find(node=>typeof node==='object'); }
+    closest(selector) { return selector==='.'+this.className ? this : this.parentElement?.closest(selector); }
+    contains(node) { return Boolean(node && (node===this || this.contains(node.parentElement))); }
+    querySelectorAll(tag) {
+      return this.children.filter(node=>typeof node==='object').flatMap(node=>[...(node.tagName===tag?[node]:[]),...node.querySelectorAll(tag)]);
+    }
+    focus() { document.activeElement=this; }
+    getBoundingClientRect() { return bounds(this); }
     setAttribute(name,value) { this[name]=String(value); }
     get textContent() { return this.children.map(node=>typeof node==='string' ? node : node.textContent).join(''); }
     set textContent(text) { this.replaceChildren(String(text)); }
@@ -164,6 +172,53 @@ test('a shared map point exposes distinct conversation IDs, full turns and indep
   assert.equal(panel.withClass('village-context-message').at(-1).textContent,'edited answer');
   panel.reset();
   assert.deepEqual(panel.withClass('village-context-stop').map(card=>card.dataset.conversationId),['a','b']);
+});
+
+test('new upstream replies preserve the reading offset of the visible chat, independently of focus',t=>{
+  const viewport={top:100,bottom:300};
+  const cards=()=>panel.withClass('village-context-stop');
+  function height(card) {
+    return card.dataset.expanded==='true' ? 100+card.children[1].textContent.length : 60;
+  }
+  function bounds(node) {
+    if(node===panel.element)return viewport;
+    const card=node.closest('.village-context-stop'), rows=cards();
+    const top=viewport.top+44+rows.slice(0,rows.indexOf(card)).reduce((total,row)=>total+height(row),0)-panel.element.scrollTop;
+    const bottom=top+height(card);
+    if(node===card)return {top,bottom};
+    const buttonTop=node===card.firstElementChild ? Math.max(top,Math.min(bottom-44,viewport.top)) : bottom-44;
+    return {top:buttonTop,bottom:buttonTop+44};
+  }
+  const panel=contextPanel(t,bounds);
+  const ids=Array.from({length:24},(_,i)=>'chat-'+String(i).padStart(2,'0'));
+  const input={residents:ids.map(resident),homes:new Map(ids.map(id=>[id,{x:0,y:0}])),point:{x:0,y:0},
+    overlap:20,chats:ids.map(id=>chat(id,'Request for '+id))};
+  panel.element.scrollTop=0;
+  panel.update(input);
+  cards()[0].setExpanded(true);
+  cards().at(-1).setExpanded(true);
+  const external=document.createElement('button');
+  function moveTo(index,offset) { panel.element.scrollTop+=bounds(cards()[index]).top-viewport.top-offset; }
+  function reply() {
+    input.chats[0].messages[0].text+='A new block of upstream content. '.repeat(10);
+    panel.update(input);
+  }
+  // A sticky header can remain pinned even as the actual text is displaced.
+  moveTo(23,-18);
+  cards()[23].firstElementChild.focus();
+  reply();
+  assert.equal(bounds(cards()[23]).top,viewport.top-18);
+  assert.equal(document.activeElement,cards()[23].firstElementChild);
+
+  // The user then scrolls away from the still-focused control, and later focuses another surface.
+  moveTo(7,-12);
+  reply();
+  assert.equal(bounds(cards()[7]).top,viewport.top-12);
+  assert.equal(document.activeElement,cards()[23].firstElementChild);
+  external.focus();
+  reply();
+  assert.equal(bounds(cards()[7]).top,viewport.top-12);
+  assert.equal(document.activeElement,external);
 });
 
 test('top-down hit areas include overlapping residents and party members at the actual zoom',()=>{
