@@ -18,7 +18,7 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 Mac版は初回からローカルの会話画面が開きます。**設定 → 言語** で **English / 日本語** を切り替えられます。[英語の初回起動ガイド](docs/mac-first-start.en.md)にも、Codexへの接続と専用フォルダへのファイル作成の手順を載せています。
 
-[Apple Silicon用のA2ACraft 0.4.31をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.31-tauri)
+[Apple Silicon用のA2ACraft 0.4.33をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)
 
 アプリ本体はmacOS 13.5以降のApple Silicon Mac（Mシリーズ）向けです。同梱の文書読み取り・音声用の一部部品はmacOS 14以降を必要とします。CodexとNodeはアプリに含まれます。
 
@@ -27,7 +27,7 @@ Mac版は初回からローカルの会話画面が開きます。**設定 → �
 3. 入力欄に最初のメッセージを書けます。オンラインのCodexを使うときは、その会話の **ChatGPTでログイン** を選び、ブラウザで認証してA2ACraftに戻ります。
 4. ファイル作成を試すには、新しい会話で入力欄の **＋** を開き、実行範囲を **作業（専用フォルダ内）** にします。「`hello.txt` に `Hello from A2ACraft` と書いて、保存場所を教えて」と送ります。Finderでそのファイルを開き、本文を確認します。
 
-ZIPのSHA-256は、[0.4.31のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.31-tauri)の **Assets** で `A2ACraft-0.4.31-Tauri-mac-arm64-notarized.zip` に表示される値と照合できます。
+ZIPのSHA-256は、[0.4.33のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)の **Assets** で `A2ACraft-0.4.33-Tauri-mac-arm64-notarized.zip` に表示される値と照合できます。
 
 ## 目指す体験
 
