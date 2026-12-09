@@ -25,8 +25,9 @@ COPY = {
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
         "demo_link": "デモ動画", "film_title": "村のプレイ動画",
-        "film_description": "村の広場へ向かい、川に橋が架かる様子を眺め、同じ場所に集まった二つの会話を順に開きます。",
-        "film_info": "42秒 · 日本語・英語字幕",
+        "film_description": "村人に山歩きの相談をしたら、港に集まった二つの会話を読み、道や橋の工事を見に行きます。",
+        "film_info": "3分 · 日本語音声 · 日英字幕", "voice_credit": "VOICEVOX:四国めたん",
+        "other_audio": "英語音声で見る",
         "install_title": "Macにインストール",
         "unzip": "ダウンロードしたZIPファイルをダブルクリックして展開します。",
         "move": "A2ACraft.app を「アプリケーション」フォルダにドラッグします。",
@@ -45,8 +46,9 @@ COPY = {
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
         "demo_link": "Demo", "film_title": "Watch the village in action",
-        "film_description": "Visit the village square, watch a bridge take shape over the river, then open two conversations at the same spot.",
-        "film_info": "42 seconds · Japanese and English captions",
+        "film_description": "Ask a resident about a hike, read two conversations on the harbor road, then visit the crew building a road and a bridge.",
+        "film_info": "3 minutes · English audio · Japanese and English captions", "voice_credit": "Kokoro · af_heart",
+        "other_audio": "Watch in Japanese",
         "install_title": "Install on your Mac",
         "unzip": "Double-click the downloaded ZIP file to extract the app.",
         "move": "Drag A2ACraft.app into your Applications folder.",
@@ -88,7 +90,7 @@ def build(output, revision=None):
     template = Template((SITE / "film.html").read_text(encoding="utf-8"))
     shutil.copyfile(SITE / "film.css", output / "film.css")
     shutil.copyfile(ROOT / "assets/mac/A2ACraft.iconset/icon_128x128.png", media / "icon.png")
-    for name in ("a2acraft-demo.mp4", "poster-demo.jpg"):
+    for name in ("a2acraft-demo.mp4", "a2acraft-demo-en.mp4", "poster-demo.jpg"):
         shutil.copyfile(ROOT / "media" / name, media / name)
     for lang, strings in COPY.items():
         shutil.copyfile(SITE / f"demo-{lang}.vtt", media / f"demo-{lang}.vtt")
@@ -108,6 +110,8 @@ def build(output, revision=None):
             html = template.substitute(
                 lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
                 prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
+                film_file="a2acraft-demo-en.mp4" if lang == "en" else "a2acraft-demo.mp4",
+                other_film=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#demo",
                 en_default=" default" if lang == "en" else "", ja_default=" default" if lang == "ja" else "",
                 **{key: escape(value) for key, value in strings.items()},
             )
