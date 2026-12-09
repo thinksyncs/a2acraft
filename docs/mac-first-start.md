@@ -9,7 +9,7 @@ Mac 用 ZIP は **Tauri 版 0.4.33** です。地図と会話の操作は Electr
 ## アプリを入れる
 
 1. Appleメニューの「このMacについて」で、お使いのMacを確認します。今回の確認版はApple Mシリーズの `arm64` が対象です。Intel Macは文書取り込み用部品が未対応のため、配布対象に含めません。
-2. [Mac 版の配布ページ](https://thinksyncs.github.io/a2acraft/)から公証済みの Tauri 版 0.4.33（ZIP）をダウンロードします。ZIPのSHA-256は[0.4.33のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)の **Assets** に、対応するmacOSのバージョンは[READMEの「Macで試す」](../README.ja.md#macで試す)に記載しています。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
+2. [Mac 版の配布ページ](https://thinksyncs.github.io/a2acraft/download/)から公証済みの Tauri 版 0.4.33（ZIP）をダウンロードします。ZIPのSHA-256は[0.4.33のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)の **Assets** に、対応するmacOSのバージョンは[READMEの「Macで試す」](../README.ja.md#macで試す)に記載しています。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
 3. コピーしたアプリを開きます。利用する側でNode.jsやHomebrewを用意する必要はありません。
 
 ## 画面の読み取りを支援する
@@ -20,7 +20,7 @@ Mac上部の「表示 → 画面の読み取りに対応」で読み上げやキ
 
 ## まず街を試す
 
-インストール前に[ブラウザでサンプル会話を試せます](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。Macアプリでは、初回の会話または空の村で「サンプルの村へ →」を選ぶと、街を歩き、村人と話し、地図へ戻る操作を試せます。
+インストール前に[村のデモ動画を見る](https://thinksyncs.github.io/a2acraft/download/#demo)ことも、[ブラウザでサンプル会話を試す](https://thinksyncs.github.io/a2acraft/try/?lang=ja)こともできます。Macアプリでは、初回の会話または空の村で「サンプルの村へ →」を選ぶと、街を歩き、村人と話し、地図へ戻る操作を試せます。
 
 - 地図の地面をクリックすると、パーティがその場所へ歩きます。W・A・S・Dでも移動できます。
 - ドラッグやスクロールで周囲を見回し、「全体へ」で大陸を表示します。

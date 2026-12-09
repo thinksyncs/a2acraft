@@ -8,17 +8,17 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [Try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en). Choose a question for a resident and read the scripted reply. No account or installation required.
 
-[![A2ACraft — watch the gameplay film in English](media/poster-en.jpg)](https://thinksyncs.github.io/a2acraft/en/)
+[![Watch bridge construction and conversations on the A2ACraft village map](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
-[Watch in English · 45 seconds](https://thinksyncs.github.io/a2acraft/en/) · [Watch in Japanese](https://thinksyncs.github.io/a2acraft/)
+[Watch the demo with English captions](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [日本語字幕で見る](https://thinksyncs.github.io/a2acraft/download/#demo)
 
-[English subtitles](subtitles/en.srt) · [日本語字幕](subtitles/ja.srt)
+[English captions (WebVTT)](site/demo-en.vtt) · [日本語字幕 (WebVTT)](site/demo-ja.vtt)
 
 ## Try A2ACraft on Mac
 
 The Mac app opens directly to a local chat. Choose **English** or **日本語** under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.
 
-[Download A2ACraft 0.4.33 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)
+[Download A2ACraft 0.4.33 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/download/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)
 
 The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled document and voice components require macOS 14 or later. Codex and the Node runtime are included.
 
@@ -37,7 +37,7 @@ Agents take on different roles, share what they find, and bring their results to
 - **Repositories become homes.** A project takes shape as a building, making the work visible in the town.
 - **Themes shape the world.** Zoom out to find related towns nearby and different ideas farther away. New collaborations create new places to explore.
 
-The English film shows a resident’s conversation and a companion’s quest in the village. Follow the party across the map and visit the king for a progress report. The footage uses the game’s fictional sample conversations and quests.
+In the demo, watch a bridge take shape in the sample village, then read what nearby residents are saying on the map. The conversations shown are fictional.
 
 ## Current prototype
 

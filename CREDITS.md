@@ -1,6 +1,20 @@
 # Credits / クレジット
 
-## Narration / 音声
+## Village map demo / 村の地図のデモ
+
+The demo follows a bridge being built in the sample village, then shows how to open two fictional conversations at the same spot on the map.
+
+[Watch with English captions](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [日本語字幕で見る](https://thinksyncs.github.io/a2acraft/download/#demo)
+
+[English caption file](site/demo-en.vtt) · [日本語字幕ファイル](site/demo-ja.vtt)
+
+## Archived village tours / 旧版の村の紹介動画
+
+The two narrated tours show the village as it appeared in A2ACraft 0.4.25. The following voice, music and visual credits belong to those films.
+
+[English film](media/a2acraft-en-45s.mp4) · [日本語版の動画](media/a2acraft-ja-45s.mp4) · [English subtitles](subtitles/en.srt) · [日本語字幕](subtitles/ja.srt)
+
+### Narration / 音声
 
 **Japanese: VOICEVOX Nemo**, 女声1.
 
@@ -10,7 +24,7 @@
 
 [Model author's page](https://huggingface.co/hexgrad/Kokoro-82M) · [Voice list](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) · [Inference tool license](https://github.com/thewh1teagle/kokoro-onnx/blob/main/LICENSE)
 
-## Music / 音楽
+### Music / 音楽
 
 **Mystical RPG Maker Town Theme — symphony**, released under CC0 1.0.
 
@@ -18,9 +32,9 @@
 
 The film uses a 45-second excerpt with sample-rate conversion, volume adjustment, fades, and lower music levels during narration. Musical pitch and tempo are unchanged.
 
-## Visuals / 映像
+### Visuals / 映像
 
-The English and Japanese films show the bilingual interface introduced in A2ACraft 0.4.25. Each tour follows the village, a companion’s quest proposal and the king’s report in its own language. The posters show the quest as it appears in the game. All conversations and quests in the footage come from the built-in fictional sample.
+Each tour follows the village, a companion’s quest proposal and the king’s report in its own language. The posters show the quest as it appears in the game. All conversations and quests in the footage come from the built-in fictional sample.
 
 `media/prototype-village.png` shows the running village frontend with fictional sample data. The Japanese and English films retain the original narration and music mix.
 
