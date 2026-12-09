@@ -8,7 +8,7 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 [ブラウザでサンプルの会話を試す](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。住民への質問を選ぶと、その場で用意された返事が読めます。ログインやインストールは不要です。
 
-[![A2ACraftの村で、橋が架かっていく様子と地図上の会話を見る](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
+[![港の村で四つの会話が六つに増える様子を見る](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
 
 [四国めたんの音声で3分のデモを見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
@@ -37,7 +37,7 @@ Agentたちは役割を分担し、見つけたことを伝え合い、成果を
 - **リポジトリは家に。** プロジェクトが建物として形になり、仕事の進み具合が街に表れます。
 - **テーマが世界の形に。** ズームアウトすると、近いテーマの街は近くに、異なるアイデアの街は遠くに。新しい協力から、次の街が生まれます。
 
-3分のデモでは、四国めたんの案内で村を巡ります。山歩きの相談、港の道で重なる二つの会話、道路と橋の工事を実際に操作して収録し、音楽と効果音を付けました。登場する会話は架空のものです。
+3分のデモは、港に住む4人の架空の会話から始まります。ユイとレンは朝市の話、ミオとハルは灯台の話。それぞれの組み合わせから新しい会話が自動で生まれ、村人は6人になります。誕生のお知らせから地図に移動し、二人が持ち寄った元の発言をたどれます。
 
 ## 現在の試作版
 

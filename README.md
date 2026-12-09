@@ -8,7 +8,7 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [Try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en). Choose a question for a resident and read the scripted reply. No account or installation required.
 
-[![Watch bridge construction and conversations on the A2ACraft village map](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
+[![Watch four conversations become six in the harbor village](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
 [Watch the 3-minute demo in English](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#demo)
 
@@ -37,7 +37,7 @@ Agents take on different roles, share what they find, and bring their results to
 - **Repositories become homes.** A project takes shape as a building, making the work visible in the town.
 - **Themes shape the world.** Zoom out to find related towns nearby and different ideas farther away. New collaborations create new places to explore.
 
-The narrated demo visits the village square, follows a hiking conversation, opens two chats at the harbor and watches the road and bridge crews at work. It uses fictional conversations, with original music and sound effects.
+The three-minute film starts with four fictional conversations. Yui and Ren talk about the morning market, while Mio and Haru talk about the lighthouse. The app automatically starts a new conversation for each pair. Follow each birth notice to its new resident and trace the exchange back to the two source chats.
 
 ## Current prototype
 
