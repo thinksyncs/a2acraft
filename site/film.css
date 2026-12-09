@@ -71,6 +71,8 @@ video {
 .film-foot { justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0 1rem; }
 .film-edition { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1rem; color: var(--muted); font-size: .84rem; }
 .film-edition a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.scene-links { border-bottom: 1px solid var(--line); }
+.scene-links time { font-variant-numeric: tabular-nums; }
 .film-links summary { width: fit-content; min-height: 2.75rem; padding-block: .75rem; cursor: pointer; }
 .links { display: flex; flex-wrap: wrap; gap: 0 1rem; font-size: .9rem; }
 .film-links .links { flex-direction: column; }

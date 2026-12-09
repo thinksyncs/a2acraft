@@ -18,16 +18,17 @@ COPY = {
         "title": "A2ACraft | Mac版ダウンロード",
         "headline": "会話を、村で見渡す。",
         "summary": "Codexの会話が村人になり、仕事の進み具合が村に現れます。気になる村人を選ぶと、その場で会話を読めます。",
-        "navigation": "ナビゲーション", "video_label": "A2ACraftの村を操作するデモ動画",
+        "navigation": "ナビゲーション", "video_label": "二つの会話から新しい村人が生まれる様子",
         "language_choice": "表示言語",
         "film_downloads": "動画・字幕を保存", "download": "動画を保存（MP4）",
         "try_sample": "ブラウザでルカと話す", "sample_hint": "ログイン不要",
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
-        "demo_link": "デモ動画", "film_title": "村のプレイ動画",
-        "film_description": "村人に山歩きの相談をしたら、港に集まった二つの会話を読み、道や橋の工事を見に行きます。",
+        "demo_link": "デモ動画", "film_title": "会話から村人が生まれるまで",
+        "film_description": "朝市について話す二人と、灯台について話す二人。それぞれの組から新しい会話が自動で生まれ、4人の村が6人に増えるまでを収録しました。",
         "film_info": "3分 · 日本語音声 · 日英字幕", "voice_credit": "VOICEVOX:四国めたん",
-        "other_audio": "英語音声で見る",
+        "other_audio": "英語音声で見る", "scenes": "誕生の場面から再生",
+        "market_birth": "朝市の会話からフィンが誕生", "light_birth": "灯台の会話からルナが誕生",
         "install_title": "Macにインストール",
         "unzip": "ダウンロードしたZIPファイルをダブルクリックして展開します。",
         "move": "A2ACraft.app を「アプリケーション」フォルダにドラッグします。",
@@ -39,16 +40,17 @@ COPY = {
         "title": "A2ACraft | Download for Mac",
         "headline": "Meet your chats in the village.",
         "summary": "Each Codex conversation becomes a resident. Watch work progress across the village, then pick a resident to read their conversation on the map.",
-        "navigation": "Navigation", "video_label": "A hands-on demo of the A2ACraft village",
+        "navigation": "Navigation", "video_label": "Watch two chats give rise to a new village resident",
         "language_choice": "Display language",
         "film_downloads": "Save video or captions", "download": "Save video (MP4)",
         "try_sample": "Talk to Luca in your browser", "sample_hint": "No sign-in needed",
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
-        "demo_link": "Demo", "film_title": "Watch the village in action",
-        "film_description": "Ask a resident about a hike, read two conversations on the harbor road, then visit the crew building a road and a bridge.",
+        "demo_link": "Demo", "film_title": "How four conversations become six",
+        "film_description": "Four residents share a harbor village. Watch two pairs discover common ground, start new conversations, and bring two more residents onto the map.",
         "film_info": "3 minutes · English audio · Japanese and English captions", "voice_credit": "Kokoro · af_heart",
-        "other_audio": "Watch in Japanese",
+        "other_audio": "Watch in Japanese", "scenes": "Play a birth scene",
+        "market_birth": "Finn’s market conversation", "light_birth": "Luna’s lighthouse conversation",
         "install_title": "Install on your Mac",
         "unzip": "Double-click the downloaded ZIP file to extract the app.",
         "move": "Drag A2ACraft.app into your Applications folder.",
@@ -88,7 +90,8 @@ def build(output, revision=None):
     for name in ("arrival-landscape.png", "resident-portraits.png"):
         shutil.copyfile(ROOT / "public/assets" / name, sample / "assets" / name)
     template = Template((SITE / "film.html").read_text(encoding="utf-8"))
-    shutil.copyfile(SITE / "film.css", output / "film.css")
+    for name in ("film.css", "film.js"):
+        shutil.copyfile(SITE / name, output / name)
     shutil.copyfile(ROOT / "assets/mac/A2ACraft.iconset/icon_128x128.png", media / "icon.png")
     for name in ("a2acraft-demo.mp4", "a2acraft-demo-en.mp4", "poster-demo.jpg"):
         shutil.copyfile(ROOT / "media" / name, media / name)
