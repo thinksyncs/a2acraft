@@ -10,7 +10,7 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [![Watch bridge construction and conversations on the A2ACraft village map](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
-[Watch the demo with English captions](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [日本語字幕で見る](https://thinksyncs.github.io/a2acraft/download/#demo)
+[Watch the 3-minute demo in English](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#demo)
 
 [English captions (WebVTT)](site/demo-en.vtt) · [日本語字幕 (WebVTT)](site/demo-ja.vtt)
 
@@ -37,7 +37,7 @@ Agents take on different roles, share what they find, and bring their results to
 - **Repositories become homes.** A project takes shape as a building, making the work visible in the town.
 - **Themes shape the world.** Zoom out to find related towns nearby and different ideas farther away. New collaborations create new places to explore.
 
-In the demo, watch a bridge take shape in the sample village, then read what nearby residents are saying on the map. The conversations shown are fictional.
+The narrated demo visits the village square, follows a hiking conversation, opens two chats at the harbor and watches the road and bridge crews at work. It uses fictional conversations, with original music and sound effects.
 
 ## Current prototype
 

@@ -10,7 +10,7 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 [![A2ACraftの村で、橋が架かっていく様子と地図上の会話を見る](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
 
-[日本語字幕でデモを見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [Watch with English captions](https://thinksyncs.github.io/a2acraft/en/download/#demo)
+[四国めたんの音声で3分のデモを見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
 [日本語字幕（WebVTT）](site/demo-ja.vtt) · [English captions (WebVTT)](site/demo-en.vtt)
 
@@ -37,7 +37,7 @@ Agentたちは役割を分担し、見つけたことを伝え合い、成果を
 - **リポジトリは家に。** プロジェクトが建物として形になり、仕事の進み具合が街に表れます。
 - **テーマが世界の形に。** ズームアウトすると、近いテーマの街は近くに、異なるアイデアの街は遠くに。新しい協力から、次の街が生まれます。
 
-デモでは、サンプルの村で橋が少しずつ架かっていく様子を眺め、近くの村人たちの会話を地図上で読みます。登場する会話は架空のものです。
+3分のデモでは、四国めたんの案内で村を巡ります。山歩きの相談、港の道で重なる二つの会話、道路と橋の工事を実際に操作して収録し、音楽と効果音を付けました。登場する会話は架空のものです。
 
 ## 現在の試作版
 

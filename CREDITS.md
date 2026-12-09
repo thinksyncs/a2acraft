@@ -2,9 +2,13 @@
 
 ## Village map demo / 村の地図のデモ
 
-The demo follows a bridge being built in the sample village, then shows how to open two fictional conversations at the same spot on the map.
+The three-minute demo uses recorded gameplay with fictional conversations. Both editions share an original instrumental score and sound effects created for this film.
 
-[Watch with English captions](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [日本語字幕で見る](https://thinksyncs.github.io/a2acraft/download/#demo)
+Japanese narration is **VOICEVOX:四国めたん** (ノーマル). [VOICEVOX](https://voicevox.hiroshiba.jp/) · [Voice terms](https://github.com/VOICEVOX/voicevox_vvm/blob/0.17.1/TERMS.txt)
+
+English narration uses **Kokoro-82M v1.0** with the `af_heart` voice. [Model and license](https://huggingface.co/hexgrad/Kokoro-82M) · [Voice list](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md)
+
+[Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#demo)
 
 [English caption file](site/demo-en.vtt) · [日本語字幕ファイル](site/demo-ja.vtt)
 
