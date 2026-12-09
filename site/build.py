@@ -15,16 +15,19 @@ RELEASE_URL = f"{REPO}/releases/tag/v{PUBLISHED_MAC_VERSION}-tauri"
 MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraft-{PUBLISHED_MAC_VERSION}-Tauri-mac-arm64-notarized.zip"
 COPY = {
     "ja": {
-        "title": "A2ACraft",
-        "summary": "Codexの会話や作業の進み具合を、住人が暮らす街で見渡せるMacアプリです。",
-        "language": "日本語", "navigation": "ナビゲーション", "video_label": "A2ACraftの紹介動画（日本語、45秒）",
+        "title": "A2ACraft | Mac版ダウンロード",
+        "headline": "会話を、村で見渡す。",
+        "summary": "Codexの会話が村人になり、仕事の進み具合が村に現れます。気になる村人を選ぶと、その場で会話を読めます。",
+        "navigation": "ナビゲーション", "video_label": "A2ACraftの村を操作するデモ動画",
         "language_choice": "表示言語",
-        "film_downloads": "動画・字幕を保存", "download": "動画を保存（MP4）", "captions": "字幕を保存（VTT）",
-        "try_sample": "ルカに山歩きの荷造りを聞く", "sample_hint": "ブラウザで試せるサンプル会話です。ログイン・インストール不要。",
-        "download_mac": "Mac版をダウンロード", "release_notes": "リリース詳細",
+        "film_downloads": "動画・字幕を保存", "download": "動画を保存（MP4）",
+        "try_sample": "ブラウザでルカと話す", "sample_hint": "ログイン不要",
+        "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
-        "film_title": "街の様子を見る", "film_duration": "45秒",
-        "install_title": "インストール方法",
+        "demo_link": "デモ動画", "film_title": "村のプレイ動画",
+        "film_description": "村の広場へ向かい、川に橋が架かる様子を眺め、同じ場所に集まった二つの会話を順に開きます。",
+        "film_info": "42秒 · 日本語・英語字幕",
+        "install_title": "Macにインストール",
         "unzip": "ダウンロードしたZIPファイルをダブルクリックして展開します。",
         "move": "A2ACraft.app を「アプリケーション」フォルダにドラッグします。",
         "launch": "「アプリケーション」から A2ACraft を開きます。",
@@ -32,16 +35,19 @@ COPY = {
         "verified": "Apple公証済み。macOS 15・26で初回起動を確認しています。",
     },
     "en": {
-        "title": "A2ACraft",
-        "summary": "See your Codex conversations and work progress in a town where each resident brings a conversation to life.",
-        "language": "English", "navigation": "Navigation", "video_label": "A2ACraft introduction in English (45 seconds)",
+        "title": "A2ACraft | Download for Mac",
+        "headline": "Meet your chats in the village.",
+        "summary": "Each Codex conversation becomes a resident. Watch work progress across the village, then pick a resident to read their conversation on the map.",
+        "navigation": "Navigation", "video_label": "A hands-on demo of the A2ACraft village",
         "language_choice": "Display language",
-        "film_downloads": "Save film or captions", "download": "Save film (MP4)", "captions": "Save captions (VTT)",
-        "try_sample": "Ask Luca how to pack for a hike", "sample_hint": "Try a sample conversation in your browser. No sign-in or installation needed.",
-        "download_mac": "Download for Mac", "release_notes": "Release details",
+        "film_downloads": "Save video or captions", "download": "Save video (MP4)",
+        "try_sample": "Talk to Luca in your browser", "sample_hint": "No sign-in needed",
+        "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
-        "film_title": "Explore the town", "film_duration": "45 seconds",
-        "install_title": "How to install",
+        "demo_link": "Demo", "film_title": "Watch the village in action",
+        "film_description": "Visit the village square, watch a bridge take shape over the river, then open two conversations at the same spot.",
+        "film_info": "42 seconds · Japanese and English captions",
+        "install_title": "Install on your Mac",
         "unzip": "Double-click the downloaded ZIP file to extract the app.",
         "move": "Drag A2ACraft.app into your Applications folder.",
         "launch": "Open A2ACraft from Applications.",
@@ -82,15 +88,30 @@ def build(output, revision=None):
     template = Template((SITE / "film.html").read_text(encoding="utf-8"))
     shutil.copyfile(SITE / "film.css", output / "film.css")
     shutil.copyfile(ROOT / "assets/mac/A2ACraft.iconset/icon_128x128.png", media / "icon.png")
+    for name in ("a2acraft-demo.mp4", "poster-demo.jpg"):
+        shutil.copyfile(ROOT / "media" / name, media / name)
     for lang, strings in COPY.items():
-        page = output if lang == "ja" else output / lang
-        page.mkdir(exist_ok=True)
-        html = template.substitute(lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL,
-                                   mac_download=MAC_DOWNLOAD, prefix="./" if lang == "ja" else "../",
-                                   en_current=' aria-current="page"' if lang == "en" else "",
-                                   ja_current=' aria-current="page"' if lang == "ja" else "",
-                                   **{key: escape(value) for key, value in strings.items()})
-        write_page(page / "index.html", html)
+        shutil.copyfile(SITE / f"demo-{lang}.vtt", media / f"demo-{lang}.vtt")
+        # Both the original landing URL and the shareable download URL work under a Pages project path.
+        language_dir = "en/" if lang == "en" else ""
+        for route in ("", "download/"):
+            page = output / language_dir / route
+            page.mkdir(parents=True, exist_ok=True)
+            depth = len(page.relative_to(output).parts)
+            prefix = "../" * depth or "./"
+            language_links = []
+            for code, name, path in (("ja", "日本語", ""), ("en", "English", "en/")):
+                if code == lang:
+                    language_links.append(f'<span lang="{code}" aria-current="page">{name}</span>')
+                else:
+                    language_links.append(f'<a href="{prefix}{path}{route}" lang="{code}" hreflang="{code}">{name}</a>')
+            html = template.substitute(
+                lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
+                prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
+                en_default=" default" if lang == "en" else "", ja_default=" default" if lang == "ja" else "",
+                **{key: escape(value) for key, value in strings.items()},
+            )
+            write_page(page / "index.html", html)
         for name in (f"a2acraft-{lang}-45s.mp4", f"poster-{lang}.jpg"):
             shutil.copyfile(ROOT / "media" / name, media / name)
         srt = (ROOT / "subtitles" / f"{lang}.srt").read_text(encoding="utf-8-sig")

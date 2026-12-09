@@ -8,17 +8,17 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 [ブラウザでサンプルの会話を試す](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。住民への質問を選ぶと、その場で用意された返事が読めます。ログインやインストールは不要です。
 
-[![A2ACraft — 日本語のプレイ映像を見る](media/poster-ja.jpg)](https://thinksyncs.github.io/a2acraft/)
+[![A2ACraftの村で、橋が架かっていく様子と地図上の会話を見る](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
 
-[日本語で見る · 45秒](https://thinksyncs.github.io/a2acraft/) · [英語で見る](https://thinksyncs.github.io/a2acraft/en/)
+[日本語字幕でデモを見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [Watch with English captions](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
-[日本語字幕](subtitles/ja.srt) · [English subtitles](subtitles/en.srt)
+[日本語字幕（WebVTT）](site/demo-ja.vtt) · [English captions (WebVTT)](site/demo-en.vtt)
 
 ## Macで試す
 
 Mac版は初回からローカルの会話画面が開きます。**設定 → 言語** で **English / 日本語** を切り替えられます。[英語の初回起動ガイド](docs/mac-first-start.en.md)にも、Codexへの接続と専用フォルダへのファイル作成の手順を載せています。
 
-[Apple Silicon用のA2ACraft 0.4.33をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)
+[Apple Silicon用のA2ACraft 0.4.33をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/download/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)
 
 アプリ本体はmacOS 13.5以降のApple Silicon Mac（Mシリーズ）向けです。同梱の文書読み取り・音声用の一部部品はmacOS 14以降を必要とします。CodexとNodeはアプリに含まれます。
 
@@ -37,7 +37,7 @@ Agentたちは役割を分担し、見つけたことを伝え合い、成果を
 - **リポジトリは家に。** プロジェクトが建物として形になり、仕事の進み具合が街に表れます。
 - **テーマが世界の形に。** ズームアウトすると、近いテーマの街は近くに、異なるアイデアの街は遠くに。新しい協力から、次の街が生まれます。
 
-動画では、村人の話を聞き、仲間が持ちかけた依頼を地図上で読みます。集落を見渡したら王城へ向かい、王様から各隊の進み具合を聞きます。ゲーム内の架空の会話と依頼を使って撮影しました。
+デモでは、サンプルの村で橋が少しずつ架かっていく様子を眺め、近くの村人たちの会話を地図上で読みます。登場する会話は架空のものです。
 
 ## 現在の試作版
 

@@ -2,7 +2,7 @@
 
 [日本語](mac-first-start.md)
 
-Download the notarized Tauri 0.4.33 ZIP for Apple Silicon from the [Mac download page](https://thinksyncs.github.io/a2acraft/en/). The ZIP’s SHA-256 is listed under **Assets** in the [0.4.33 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri). See the [README](../README.md#try-a2acraft-on-mac) for supported macOS versions. In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it from there.
+Download the notarized Tauri 0.4.33 ZIP for Apple Silicon from the [Mac download page](https://thinksyncs.github.io/a2acraft/en/download/). The ZIP’s SHA-256 is listed under **Assets** in the [0.4.33 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri). See the [README](../README.md#try-a2acraft-on-mac) for supported macOS versions. In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it from there.
 
 ## Choose your language
 
@@ -16,7 +16,7 @@ The app opens to a local chat in your preferred supported language. Choose **Eng
 4. Send “Create `hello.txt` in this chat’s dedicated folder. Write just one line, `Hello from A2ACraft`, and tell me its absolute path.”
 5. In Finder press **⇧⌘G** and paste the folder path from the reply. Open `hello.txt` and check its contents.
 
-You can also [try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en), or select **Visit the sample village →** in your first Mac chat or empty village. Live Codex replies and file creation require a connection. If the connection check reports a managed policy error, its diagnostic identifies the failed check. A dedicated workspace can be selected in Settings.
+To see the village before installing, [watch the demo](https://thinksyncs.github.io/a2acraft/en/download/#demo). You can also [try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en), or select **Visit the sample village →** in your first Mac chat or empty village. Live Codex replies and file creation require a connection. If the connection check reports a managed policy error, its diagnostic identifies the failed check. A dedicated workspace can be selected in Settings.
 
 ## Record a sample walk
 
