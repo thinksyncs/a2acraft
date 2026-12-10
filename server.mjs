@@ -119,6 +119,7 @@ function groupsFor(rows){
  }
  return {version:1,revision,items};
 }
+function defaultGroupTitle(locale,index){return locale==='en'?`Chat ${index}`:`チャット ${index}`;}
 function groupMetadata(group,revision){return {id:group.id,title:group.title,revision};}
 let migratedGroups=false;
 const migrated=[],seenGroups=new Map();
@@ -132,7 +133,7 @@ for(const conversation of conversations){
  if(group?.conversationIds.length>=4)group=null;
  if(!group){
   group=migrated.findLast(item=>item.conversationIds.length<4);
-  if(!group){group={id:randomUUID(),title:`チャット ${migrated.length+1}`,conversationIds:[]};seenGroups.set(group.id,group);migrated.push(group);}
+  if(!group){group={id:randomUUID(),title:defaultGroupTitle(conversation.locale,migrated.length+1),conversationIds:[]};seenGroups.set(group.id,group);migrated.push(group);}
  }
  group.conversationIds.push(conversation.id);
  if(metadata?.id!==group.id||metadata.title!==group.title||!Number.isInteger(metadata.revision)||metadata.revision<1){conversation.chatGroup=groupMetadata(group,1);migratedGroups=true;}
@@ -149,7 +150,7 @@ function createConversations({title,groupTitle,newGroup=false,single=false,initi
   if(projectContextId!==undefined&&!project)throw Error('プロジェクトが見つかりません。');
   const memberById=new Map(conversations.map(chat=>[chat.id,chat]));
   let group=newGroup?null:current.items.findLast(item=>item.conversationIds.length<4&&item.conversationIds.every(id=>memberById.get(id)?.projectContextId===projectContextId));
-  if(!group)group={id:randomUUID(),title:groupTitle||project?.name||(locale==='en'?`Chat ${current.items.length+1}`:`チャット ${current.items.length+1}`),conversationIds:[]};
+  if(!group)group={id:randomUUID(),title:groupTitle||project?.name||defaultGroupTitle(locale,current.items.length+1),conversationIds:[]};
   const created=Array.from({length:newGroup&&!single?4:1},(_,index)=>({...newConversation((!newGroup&&title)||(locale==='en'?`Chat ${conversations.length+index+1}`:null),conversations.length+index),locale,chatGroup:groupMetadata(group,revision),...(project?{projectContextId:project.id}:{})}));
   assignCharacterNames([...conversations,...created],{locale});
   // Publish only after a durable save; failure creates neither chats nor an empty tab.
@@ -165,7 +166,8 @@ function persistResidentDialogue(pair,dialogue,isCurrent,locale){
  writing=writing.catch(()=>{}).then(async()=>{
   // Both privacy changes and queued history imports may complete during inference.
   if(!isCurrent())return null;
-  const now=Date.now(),sources=pair.sources.map(({id,name,messageId})=>({id,name,messageId}));
+  const now=Date.now(),sources=pair.sources.map(({id,name,messageId,evidenceDigest,focus})=>
+   ({id,name,messageId,...(evidenceDigest?{evidenceDigest,focus}:{})}));
   const byId=new Map(sources.map(source=>[source.id,source.name]));
   const lines=dialogue.lines.map(({sourceId,text})=>({id:randomUUID(),role:'assistant',text,createdAt:now,
    origin:'resident-twin',residentSpeaker:{id:sourceId,name:byId.get(sourceId)}}));
@@ -173,7 +175,8 @@ function persistResidentDialogue(pair,dialogue,isCurrent,locale){
   const chat=newConversation(dialogue.title,conversations.length);
   const groups=groupsFor(conversations),group={id:randomUUID(),title:chat.title};
   Object.assign(chat,{createdAt:now,updatedAt:now,chatGroup:groupMetadata(group,groups.revision+1),messages:lines,
-   residentTwin:{key:pair.key,topic:pair.topic,sourceIds:[...pair.sourceIds],sources,method:dialogue.method,question:dialogue.question,createdAt:now},
+   residentTwin:{key:pair.key,topic:pair.topic,sourceIds:[...pair.sourceIds],sources,method:dialogue.method,question:dialogue.question,createdAt:now,
+    ...(pair.growth?{growth:pair.growth}:{})},
    migration:{source:'resident-twin',method:'resident-twin',sourceDigest:historyDigest(lines),contextSent:false,shareApproved:false}});
   assignCharacterNames([...conversations.map(({characterName})=>({characterName})),chat],{locale});
   await writeConversations([...conversations,chat]);
@@ -710,7 +713,7 @@ world=await new WorldState(data,{getProjects:()=>projects.value.items,getChats:(
 startupStage('world-layout');
 await world.observe({migration:true});
 startupStage('activity-sync');
-residentTwin=await new ResidentTwinService({directory:data,getChats:()=>conversations,canRun:()=>!closing&&!activeLocalTurns.size,
+residentTwin=await new ResidentTwinService({directory:data,getChats:()=>conversations,getVillageOverrides:()=>village.value.overrides,canRun:()=>!closing&&!activeLocalTurns.size,
  persist:persistResidentDialogue,onChange:()=>{if(activityReady&&!closing)emit();}}).load();
 activityReady=true;await queueActivitySync();
 const activityTimer=setInterval(()=>{residentTwin.tick();queueActivitySync();queueScheduledExecution();queueBoardExecution();projects?.kick();},1000);activityTimer.unref();
