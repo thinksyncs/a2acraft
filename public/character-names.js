@@ -7,11 +7,12 @@ const englishFamilies=['Rune','Noll','Aster','Leaf','Bell','Luce','Mist','Ceres'
 
 /** Add names only where missing. Existing titles, names and other fields stay intact. */
 export function assignCharacterNames(rows,{random=Math.random, locale=getLocale()}={}){
- const english=locale==='en', givenNames=english?englishGiven:japaneseGiven, familyNames=english?englishFamilies:japaneseFamilies;
  const used=new Set(rows.map(row=>row.characterName).filter(name=>typeof name==='string'&&name.trim()));
  let changed=false;
  for(const row of rows){
   if(typeof row.characterName==='string'&&row.characterName.trim())continue;
+  const language=row.locale==='en'||row.locale==='ja'?row.locale:locale;
+  const english=language==='en', givenNames=english?englishGiven:japaneseGiven, familyNames=english?englishFamilies:japaneseFamilies;
   const available=givenNames.filter(name=>!used.has(name));
   let choices=available;
   if(!choices.length)choices=givenNames.flatMap(first=>familyNames.map(last=>first+(english?' ':'・')+last)).filter(name=>!used.has(name));

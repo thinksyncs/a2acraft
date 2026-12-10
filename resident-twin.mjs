@@ -29,13 +29,13 @@ function clean(value) {
     .replace(/\s+/gu, ' ').trim();
 }
 
-function resident(chat) {
+function resident(chat, requireMessageIds = false) {
   if (typeof chat?.id !== 'string' || !chat.id || chat.residentTwin || chat.migration?.source === 'resident-twin' ||
       chat.migration?.method === 'resident-twin' || !Array.isArray(chat.messages)) return null;
   const notes = [];
   for (const m of chat.messages.slice(-24).reverse()) {
     if (notes.length >= 8) break;
-    if (typeof m?.text !== 'string' || (m.channel && !['final','commentary'].includes(m.channel)) ||
+    if (typeof m?.text !== 'string' || (requireMessageIds && (typeof m.id !== 'string' || !m.id)) || (m.channel && !['final','commentary'].includes(m.channel)) ||
         (m.recipient && !['all','user'].includes(m.recipient))) continue;
     const visible = visibleHistoryText(m.role, m.text.slice(0, 2400));
     if (!visible) continue;
@@ -55,6 +55,34 @@ function resident(chat) {
     messages:notes.map(({role,text}) => ({role,text}))};
 }
 
+// Re-resolve the original sentence, not a fresh best match among the two
+// messages. A message may contain several unrelated subjects.
+export function resolveTwinAnchor(chat, reference, seed) {
+  if (!chat || !reference?.messageId) return null;
+  const message = chat.messages?.find(row => row?.id === reference.messageId);
+  if (!message) return null;
+  const doc = resident({...chat, messages:[message]});
+  if (!doc) return null;
+  let word;
+  if (reference.evidenceDigest) {
+    word = doc.notes.find(note => digest(note.text) === reference.evidenceDigest);
+  } else {
+    // Older releases saved the attributed dialogue line rather than an
+    // evidence digest. Only reuse an exact quotation on the original topic.
+    const topic = seed.residentTwin.topic;
+    if (typeof topic !== 'string' || !topic) return null;
+    const concept = concepts.find(([,expression]) => expression.test(topic))?.[1];
+    const speaker = seed.messages?.find(row => row?.origin === 'resident-twin' &&
+      !row.residentQuestion && row.residentSpeaker?.id === reference.id);
+    if (typeof speaker?.text !== 'string') return null;
+    word = doc.notes.find(note => (normalize(note.text).includes(normalize(topic)) || concept?.test(note.text)) &&
+      speaker.text.includes(note.text));
+  }
+  if (!word) return null;
+  const focus = typeof reference.focus === 'string' && normalize(word.text).includes(normalize(reference.focus)) ? reference.focus : '';
+  return {id:doc.id, name:doc.name, messageId:word.messageId, excerpt:word.text, evidenceDigest:digest(word.text), focus};
+}
+
 function keywords(doc, affinity) {
   const terms = new Map();
   for (const {term, weight} of affinity.terms(doc.id, 48)) {
@@ -71,8 +99,8 @@ function keywords(doc, affinity) {
 
 // The caller passes only participating conversations. Scoring uses the same
 // lexical representation as village roads, restricted to recent visible text.
-export function findTwinPair(chats, {excludedKeys = []} = {}) {
-  const docs = [...new Map((Array.isArray(chats) ? chats : []).map(resident).filter(Boolean).map(doc => [doc.id,doc])).values()].sort((a,b) => compare(a.id,b.id));
+export function findTwinPair(chats, {excludedKeys = [], requireMessageIds = false, represented = null} = {}) {
+  const docs = [...new Map((Array.isArray(chats) ? chats : []).map(chat => resident(chat, requireMessageIds)).filter(Boolean).map(doc => [doc.id,doc])).values()].sort((a,b) => compare(a.id,b.id));
   if (docs.length < 2) return null;
   const excluded = new Set(excludedKeys), affinity = buildConversationAffinity(docs);
   const index = new Map();
@@ -85,7 +113,7 @@ export function findTwinPair(chats, {excludedKeys = []} = {}) {
       group.push(doc);
     }
   }
-  let best = null, bestScore = -1;
+  let best = null, bestScore = -1, bestCoverage = -1;
   for (const left of docs) {
     const candidates = new Set();
     for (const [term,info] of left.terms) {
@@ -107,20 +135,21 @@ export function findTwinPair(chats, {excludedKeys = []} = {}) {
       }
       if (!top || (topValue < 0.24 && strength < 0.36)) continue;
       const score = strength + affinity.similarity(left.id,right.id);
-      if (score < bestScore) continue;
+      const coverage = represented ? Number(!represented.has(left.id)) + Number(!represented.has(right.id)) : 0;
+      if (coverage < bestCoverage || (coverage === bestCoverage && score < bestScore)) continue;
       const sourceIds = [left.id,right.id], key = digest([sourceIds,top]);
-      if (excluded.has(key) || (best && score === bestScore && compare(key,best.key) >= 0)) continue;
+      if (excluded.has(key) || (best && coverage === bestCoverage && score === bestScore && compare(key,best.key) >= 0)) continue;
       const sources = [left,right].map(doc => {
         const {word} = doc.terms.get(top);
         const other = doc === left ? right : left;
         const focusWeight = term => /[うくぐすつぬぶむるい]$/u.test(term) ? 0 : 1;
         const specific = [...doc.terms].filter(([t,info]) => !t.startsWith('=') && !other.terms.has(t) && info.word === word)
           .sort(([a,x],[b,y]) => y.weight-x.weight || focusWeight(b)-focusWeight(a) || b.length-a.length || compare(a,b));
-        return {id:doc.id,name:doc.name,messageId:word.messageId,excerpt:word.text,focus:specific[0]?.[0] || ''};
+        return {id:doc.id,name:doc.name,messageId:word.messageId,excerpt:word.text,evidenceDigest:digest(word.text),focus:specific[0]?.[0] || ''};
       });
       const topic = left.terms.get(top).label;
       best = {key,signature:digest(sources),sourceIds,topic,sources};
-      bestScore = score;
+      bestScore = score; bestCoverage = coverage;
     }
   }
   return best;

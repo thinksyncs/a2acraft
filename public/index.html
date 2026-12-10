@@ -405,6 +405,15 @@
       <button id="resident-twin-pause" data-i18n="shell.twin.pause" type="button" hidden>自動対話を停止</button>
       <button id="resident-twin-resume" data-i18n="shell.twin.resume" type="button" hidden>自動対話を再開</button>
     </div>
+    <div id="resident-twin-growth" hidden>
+      <p id="resident-twin-growth-help" class="history-help" data-i18n="shell.twin.growthHelp">生まれた住民も次の問いを作り、最大100人まで増えます。新しい住民が生まれなくなったら、話題の重なる会話を参加させてみてください。</p>
+      <p id="resident-twin-growth-count"></p>
+      <progress id="resident-twin-growth-progress" max="100" value="0" aria-labelledby="resident-twin-growth-count" hidden></progress>
+      <div class="twin-actions">
+        <button id="resident-twin-grow" type="button" aria-describedby="resident-twin-growth-help" hidden></button>
+        <button id="resident-twin-standard" type="button" data-i18n="shell.twin.standard" hidden>通常の自動対話に戻す</button>
+      </div>
+    </div>
     <p data-i18n="shell.twin.encounters" class="history-help">出会いからオンラインで仕事を始める機能は別設定です。村の「この辺りの会話」→「住民の出会い」で切り替えます。</p>
   </div>
   <section aria-labelledby="resident-twin-recent">

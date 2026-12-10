@@ -1,6 +1,6 @@
 {
   "name": "personal-chat-ui",
-  "version": "0.4.33",
+  "version": "0.4.34",
   "private": true,
   "description": "A2ACraft by Toppy — conversations become worlds.",
   "author": "ToppyMicroServices",
@@ -100,6 +100,8 @@
           "encounter-runner.mjs",
           "resident-twin.mjs",
           "resident-twin-service.mjs",
+          "resident-growth.mjs",
+          "resident-growth-dialogue.mjs",
           "projects.mjs",
           "project-workspaces.mjs",
           "project-repair.mjs",

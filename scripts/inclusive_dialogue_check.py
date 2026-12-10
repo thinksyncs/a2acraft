@@ -6,9 +6,13 @@ from playwright.sync_api import expect
 
 
 def dialogue_fixture(folder):
-    chats = [{"id": name, "title": name, "messages": []} for name in ("Paint", "Atlas")]
+    chats = [
+        {"id": name, "title": name, "locale": "en", "messages": [{"id": name + "-note", "role": "user", "text": note}]}
+        for name, note in [("Paint", "Mix ultramarine with ochre."), ("Atlas", "Trace the western border.")]
+    ]
     chats.append({
-        "id": "prior-child", "title": "A saved conversation", "messages": [],
+        "id": "prior-child", "title": "A saved conversation", "locale": "en",
+        "messages": [{"id": "prior-note", "role": "assistant", "text": "Which colors distinguish the two sides?"}],
         "residentTwin": {
             "key": "prior-child", "topic": "maps", "method": "local-excerpts", "createdAt": 1,
             "sourceIds": ["Paint", "Atlas"], "sources": [{"id": name, "name": name} for name in ("Paint", "Atlas")],
@@ -38,6 +42,9 @@ def check_dialogue_settings(page, origin, output):
     expect(pause).to_be_focused()
     page.screenshot(path=screen / "settings.png")
     initial = page.request.get(origin + "/api/state").json()
+    assert initial["chatGroups"]["items"][0]["title"] == "Chat 1"
+    assert initial["residentTwin"]["population"] == 3
+    assert all(chat["characterName"].isascii() for chat in initial["conversations"])
     for enabled, next_button in [(False, resume), (True, pause)]:
         page.keyboard.press("Enter")
         expect(next_button).to_be_focused()
@@ -47,6 +54,17 @@ def check_dialogue_settings(page, origin, output):
         assert state["encounters"]["enabled"] == initial["encounters"]["enabled"]
         assert any(chat["id"] == "prior-child" for chat in state["conversations"])
 
+    grow = dialog.get_by_role("button", name="Grow to 100 residents")
+    grow.focus()
+    page.keyboard.press("Enter")
+    expect(pause).to_be_focused()
+    progress = dialog.get_by_role("progressbar", name="Village population · 3 of 100")
+    expect(progress).to_have_js_property("value", 3)
+    dialog.get_by_role("button", name="Return to regular conversations").focus()
+    page.keyboard.press("Enter")
+    expect(grow).to_be_focused()
+    expect(progress).to_be_hidden()
+
     # The ordinary project sample has no birth record. Its example button opens
     # the example chat directly even though the initial view was a project map.
     page.goto(origin + "/?demo=1&projects=sample")
@@ -54,6 +72,7 @@ def check_dialogue_settings(page, origin, output):
     page.locator("#workspace-menu-resident-twin").click()
     expect(dialog.locator("#resident-twin-sample-note")).to_be_in_viewport(ratio=1)
     expect(dialog.locator("#resident-twin-settings")).to_be_hidden()
+    expect(dialog.locator("#resident-twin-growth")).to_be_hidden()
     expect(dialog.locator("#resident-twin-sources input")).to_have_count(0)
     dialog.locator("#resident-twin-example").click()
     expect(page.locator('.messages[data-chat="village-demo-born-walk"]')).to_be_visible()

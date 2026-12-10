@@ -35,8 +35,12 @@ test('switching languages preserves the sample world, encounter IDs and actual t
     assert.equal(reply.record.questId,'test');
     const hikingChat=chats.find(chat=>chat.title.startsWith(english?'Packing for a hike':'山歩きの準備'));
     assert.match(residentDemoReply(hikingChat, english?'Where do I pack water?':'水はどこに入れよう？'),english?/side pocket/:/横ポケット/);
-    const unnamed={id:'fresh'};assignCharacterNames([real,unnamed],{random:()=>0});
-    assert.equal(unnamed.characterName,english?'Rion':'リオン'); assert.equal(real.characterName,'リナ');
+    const unnamed={id:'fresh'},savedEn={locale:'en'},savedJa={locale:'ja'};
+    assignCharacterNames([real,unnamed,savedEn,savedJa],{random:()=>0});
+    assert.match(savedEn.characterName,/^[A-Za-z ]+$/);
+    assert.match(savedJa.characterName,/\p{Script=Katakana}/u);
+    assert.equal(real.characterName,'リナ');
+    assert.equal(unnamed.characterName,english?'Rion':'リオン');
   }
 });
 
