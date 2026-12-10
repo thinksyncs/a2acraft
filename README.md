@@ -8,17 +8,17 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [Try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en). Choose a question for a resident and read the scripted reply. No account or installation required.
 
-[![Watch four conversations become six in the harbor village](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
+[![Watch four conversations grow into a village of 100](media/poster-demo-en.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
 [Watch the 3-minute demo in English](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#demo)
 
-[English captions (WebVTT)](site/demo-en.vtt) · [日本語字幕 (WebVTT)](site/demo-ja.vtt)
+[English captions (WebVTT)](site/demo-en.vtt) · [Japanese captions (WebVTT)](site/demo-en-ja.vtt)
 
 ## Try A2ACraft on Mac
 
 The Mac app opens directly to a local chat. Choose **English** or **日本語** under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.
 
-[Download A2ACraft 0.4.33 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/download/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)
+[Download A2ACraft 0.4.34 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/download/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.34-tauri)
 
 The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled document and voice components require macOS 14 or later. Codex and the Node runtime are included.
 
@@ -27,7 +27,7 @@ The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled 
 3. Type your first message in the chat. To use online Codex, select **Sign in with ChatGPT** in that chat, finish in your browser and return to A2ACraft.
 4. To try file creation, start a new chat, open **＋**, and choose **Work scope → Work (dedicated folder)**. Ask Codex to create `hello.txt` containing `Hello from A2ACraft` and give you its path. Open that file in Finder and check the text.
 
-To verify the ZIP, compare its SHA-256 with the digest listed for `A2ACraft-0.4.33-Tauri-mac-arm64-notarized.zip` under **Assets** in the [0.4.33 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri).
+To verify the ZIP, compare its SHA-256 with the digest listed for `A2ACraft-0.4.34-Tauri-mac-arm64-notarized.zip` under **Assets** in the [0.4.34 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.34-tauri).
 
 ## The idea
 
@@ -37,7 +37,7 @@ Agents take on different roles, share what they find, and bring their results to
 - **Repositories become homes.** A project takes shape as a building, making the work visible in the town.
 - **Themes shape the world.** Zoom out to find related towns nearby and different ideas farther away. New collaborations create new places to explore.
 
-The three-minute film starts with four fictional conversations. Yui and Ren talk about the morning market, while Mio and Haru talk about the lighthouse. The app automatically starts a new conversation for each pair. Follow each birth notice to its new resident and trace the exchange back to the two source chats.
+The English film follows four fictional harbor conversations in the English interface. Watch the village grow to 100 in time-lapse. Each new resident has a conversation you can open and trace back to the two chats that sparked it.
 
 ## Current prototype
 

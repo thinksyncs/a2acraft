@@ -10,7 +10,7 @@ from string import Template
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 REPO = "https://github.com/thinksyncs/a2acraft"
-PUBLISHED_MAC_VERSION = "0.4.33"
+PUBLISHED_MAC_VERSION = "0.4.34"
 RELEASE_URL = f"{REPO}/releases/tag/v{PUBLISHED_MAC_VERSION}-tauri"
 MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraft-{PUBLISHED_MAC_VERSION}-Tauri-mac-arm64-notarized.zip"
 COPY = {
@@ -18,17 +18,17 @@ COPY = {
         "title": "A2ACraft | Mac版ダウンロード",
         "headline": "会話を、村で見渡す。",
         "summary": "Codexの会話が村人になり、仕事の進み具合が村に現れます。気になる村人を選ぶと、その場で会話を読めます。",
-        "navigation": "ナビゲーション", "video_label": "二つの会話から新しい村人が生まれる様子",
+        "navigation": "ナビゲーション", "video_label": "四つの会話から100人の村が育つ様子",
         "language_choice": "表示言語",
         "film_downloads": "動画・字幕を保存", "download": "動画を保存（MP4）",
         "try_sample": "ブラウザでルカと話す", "sample_hint": "ログイン不要",
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
-        "demo_link": "デモ動画", "film_title": "会話から村人が生まれるまで",
-        "film_description": "朝市について話す二人と、灯台について話す二人。それぞれの組から新しい会話が自動で生まれ、4人の村が6人に増えるまでを収録しました。",
-        "film_info": "3分 · 日本語音声 · 日英字幕", "voice_credit": "VOICEVOX:四国めたん",
-        "other_audio": "英語音声で見る", "scenes": "誕生の場面から再生",
-        "market_birth": "朝市の会話からフィンが誕生", "light_birth": "灯台の会話からルナが誕生",
+        "demo_link": "デモ動画", "film_title": "四つの会話から100人の村へ",
+        "film_description": "港の村で朝市と灯台の話から新しい問いが生まれます。4人から100人までを早送りで見届けたあと、新しい村人を訪ね、その問いの元になった会話をたどります。",
+        "film_info": "3分 · 日本語の画面と音声 · 日英字幕", "voice_credit": "VOICEVOX:四国めたん",
+        "other_audio": "英語版を見る", "scenes": "場面を選んで再生",
+        "birth_scene": "最初の会話が生まれる", "halfway_scene": "村人が50人に", "village_scene": "100人の村を訪ねる",
         "install_title": "Macにインストール",
         "unzip": "ダウンロードしたZIPファイルをダブルクリックして展開します。",
         "move": "A2ACraft.app を「アプリケーション」フォルダにドラッグします。",
@@ -40,17 +40,17 @@ COPY = {
         "title": "A2ACraft | Download for Mac",
         "headline": "Meet your chats in the village.",
         "summary": "Each Codex conversation becomes a resident. Watch work progress across the village, then pick a resident to read their conversation on the map.",
-        "navigation": "Navigation", "video_label": "Watch two chats give rise to a new village resident",
+        "navigation": "Navigation", "video_label": "Watch a village grow from four conversations to 100 residents",
         "language_choice": "Display language",
         "film_downloads": "Save video or captions", "download": "Save video (MP4)",
         "try_sample": "Talk to Luca in your browser", "sample_hint": "No sign-in needed",
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
-        "demo_link": "Demo", "film_title": "How four conversations become six",
-        "film_description": "Four residents share a harbor village. Watch two pairs discover common ground, start new conversations, and bring two more residents onto the map.",
-        "film_info": "3 minutes · English audio · Japanese and English captions", "voice_credit": "Kokoro · af_heart",
-        "other_audio": "Watch in Japanese", "scenes": "Play a birth scene",
-        "market_birth": "Finn’s market conversation", "light_birth": "Luna’s lighthouse conversation",
+        "demo_link": "Demo", "film_title": "From four conversations to 100 residents",
+        "film_description": "At the harbor, talk of a morning market and a lighthouse sparks new questions. Watch the village grow from four residents to 100 in time-lapse, then visit a newcomer and follow their question back to its sources.",
+        "film_info": "3 minutes · English interface and narration · English and Japanese captions", "voice_credit": "Kokoro · af_heart",
+        "other_audio": "Watch in Japanese", "scenes": "Jump to a scene",
+        "birth_scene": "The first new conversation", "halfway_scene": "50 residents", "village_scene": "Visit the village of 100",
         "install_title": "Install on your Mac",
         "unzip": "Double-click the downloaded ZIP file to extract the app.",
         "move": "Drag A2ACraft.app into your Applications folder.",
@@ -93,10 +93,13 @@ def build(output, revision=None):
     for name in ("film.css", "film.js"):
         shutil.copyfile(SITE / name, output / name)
     shutil.copyfile(ROOT / "assets/mac/A2ACraft.iconset/icon_128x128.png", media / "icon.png")
-    for name in ("a2acraft-demo.mp4", "a2acraft-demo-en.mp4", "poster-demo.jpg"):
+    for name in ("a2acraft-demo.mp4", "a2acraft-demo-en.mp4", "poster-demo.jpg", "poster-demo-en.jpg"):
         shutil.copyfile(ROOT / "media" / name, media / name)
     for lang, strings in COPY.items():
-        shutil.copyfile(SITE / f"demo-{lang}.vtt", media / f"demo-{lang}.vtt")
+        other = "ja" if lang == "en" else "en"
+        captions = {lang: f"demo-{lang}.vtt", other: f"demo-{lang}-{other}.vtt"}
+        for name in captions.values():
+            shutil.copyfile(SITE / name, media / name)
         # Both the original landing URL and the shareable download URL work under a Pages project path.
         language_dir = "en/" if lang == "en" else ""
         for route in ("", "download/"):
@@ -114,6 +117,10 @@ def build(output, revision=None):
                 lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
                 prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
                 film_file="a2acraft-demo-en.mp4" if lang == "en" else "a2acraft-demo.mp4",
+                poster_file="poster-demo-en.jpg" if lang == "en" else "poster-demo.jpg",
+                ja_captions=captions["ja"], en_captions=captions["en"],
+                ja_track_name="Japanese" if lang == "en" else "日本語",
+                ja_caption_label="Japanese captions (VTT)" if lang == "en" else "日本語字幕（VTT）",
                 other_film=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#demo",
                 en_default=" default" if lang == "en" else "", ja_default=" default" if lang == "ja" else "",
                 **{key: escape(value) for key, value in strings.items()},
