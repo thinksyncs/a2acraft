@@ -8,17 +8,17 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 [ブラウザでサンプルの会話を試す](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。住民への質問を選ぶと、その場で用意された返事が読めます。ログインやインストールは不要です。
 
-[![港の村で四つの会話が六つに増える様子を見る](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
+[![四つの会話から100人の村が育つ様子を見る](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
 
 [四国めたんの音声で3分のデモを見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
-[日本語字幕（WebVTT）](site/demo-ja.vtt) · [English captions (WebVTT)](site/demo-en.vtt)
+[日本語字幕（WebVTT）](site/demo-ja.vtt) · [English captions (WebVTT)](site/demo-ja-en.vtt)
 
 ## Macで試す
 
 Mac版は初回からローカルの会話画面が開きます。**設定 → 言語** で **English / 日本語** を切り替えられます。[英語の初回起動ガイド](docs/mac-first-start.en.md)にも、Codexへの接続と専用フォルダへのファイル作成の手順を載せています。
 
-[Apple Silicon用のA2ACraft 0.4.33をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/download/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)
+[Apple Silicon用のA2ACraft 0.4.34をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/download/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.34-tauri)
 
 アプリ本体はmacOS 13.5以降のApple Silicon Mac（Mシリーズ）向けです。同梱の文書読み取り・音声用の一部部品はmacOS 14以降を必要とします。CodexとNodeはアプリに含まれます。
 
@@ -27,7 +27,7 @@ Mac版は初回からローカルの会話画面が開きます。**設定 → �
 3. 入力欄に最初のメッセージを書けます。オンラインのCodexを使うときは、その会話の **ChatGPTでログイン** を選び、ブラウザで認証してA2ACraftに戻ります。
 4. ファイル作成を試すには、新しい会話で入力欄の **＋** を開き、実行範囲を **作業（専用フォルダ内）** にします。「`hello.txt` に `Hello from A2ACraft` と書いて、保存場所を教えて」と送ります。Finderでそのファイルを開き、本文を確認します。
 
-ZIPのSHA-256は、[0.4.33のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)の **Assets** で `A2ACraft-0.4.33-Tauri-mac-arm64-notarized.zip` に表示される値と照合できます。
+ZIPのSHA-256は、[0.4.34のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.34-tauri)の **Assets** で `A2ACraft-0.4.34-Tauri-mac-arm64-notarized.zip` に表示される値と照合できます。
 
 ## 目指す体験
 
@@ -37,7 +37,7 @@ Agentたちは役割を分担し、見つけたことを伝え合い、成果を
 - **リポジトリは家に。** プロジェクトが建物として形になり、仕事の進み具合が街に表れます。
 - **テーマが世界の形に。** ズームアウトすると、近いテーマの街は近くに、異なるアイデアの街は遠くに。新しい協力から、次の街が生まれます。
 
-3分のデモは、港に住む4人の架空の会話から始まります。ユイとレンは朝市の話、ミオとハルは灯台の話。それぞれの組み合わせから新しい会話が自動で生まれ、村人は6人になります。誕生のお知らせから地図に移動し、二人が持ち寄った元の発言をたどれます。
+3分のデモでは、港の朝市と灯台について話す4人の架空の会話から、100人の村が育つ過程を早送りで見られます。生まれた住民を訪ねると、どの二つの会話がその問いのきっかけになったかをたどれます。
 
 ## 現在の試作版
 

@@ -2,7 +2,7 @@
 
 ## Village map demo / 村の地図のデモ
 
-The three-minute demo follows two automatic conversation births in the running app. The four starting chats are fictional. Both editions share an original instrumental score and sound effects created for this film.
+The three-minute demo shows four fictional harbor chats giving rise to a village of 100. We recorded separate time-lapses in the running English and Japanese interfaces, beginning with chats written in each language. Both editions share an original instrumental score and sound effects created for this film.
 
 Japanese narration is **VOICEVOX:四国めたん** (ノーマル). [VOICEVOX](https://voicevox.hiroshiba.jp/) · [Voice terms](https://github.com/VOICEVOX/voicevox_vvm/blob/0.17.1/TERMS.txt)
 
