@@ -425,6 +425,9 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 .twin-question{color:#f1dbac}
 #resident-twin-more-sources,#resident-twin-more-results{margin-block:6px}
 #resident-twin-status{min-height:1.5em;color:#d3e0d5}
+#resident-twin-growth{border-inline-start:2px solid #a99055;margin-block:14px;padding-inline-start:12px}
+#resident-twin-growth-count{font-variant-numeric:tabular-nums;font-weight:650}
+#resident-twin-growth-progress{display:block;width:min(100%,26rem);height:.65rem;margin:4px 0 12px;accent-color:#e6cb8e}
 @media(max-width:580px){.village-header-actions{position:relative}.history-village #village-resident-twin{position:absolute;top:48px;right:0;white-space:nowrap}.twin-source{gap:4px}}
 @media(max-width:360px){.history-village #village-resident-twin{position:static}}
 

@@ -16,6 +16,8 @@ const english = {
   "shell.twin.pause": "Pause automatic chats",
   "shell.twin.resume": "Resume automatic chats",
   "shell.twin.run": "Start a conversation now",
+  "shell.twin.growthHelp": "New residents can ask follow-up questions as the village grows to a maximum of 100. If growth stalls, include more chats with shared topics.",
+  "shell.twin.standard": "Return to regular conversations",
   "shell.description": "A2ACraft by Toppy puts your AI conversations, work and results on a town map. Research preview.",
   "shell.window.controls": "Window controls",
   "shell.window.minimize": "Minimize",

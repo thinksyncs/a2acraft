@@ -115,14 +115,60 @@ test('the map panel only saves explicitly chosen source chats and supports pausi
   assert.deepEqual(f.config().sourceIds,['a']);assert.equal(f.config().enabled,false);
 });
 
+test('the growth goal is explicit and keeps its population and participation when paused or resumed', async t => {
+  const auto = {enabled:true, sourceMode:'automatic', sourceIds:['a','b'], automaticSourceIds:['a','b']};
+  const f = await fixture(t, {...auto, population:4, growthTarget:0});
+  f.ui.open();
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.input('grow').textContent, 'Grow to 100 residents');
+  assert.equal(f.input('growth-progress').hidden, true);
+  f.input('grow').focus(); click(f.input('grow')); await setImmediate();
+  assert.deepEqual(f.calls[0], ['resident-twin/configure', {
+    enabled:true, sourceMode:'automatic', sourceIds:[], growthTarget:100, locale:'en', revision:0,
+  }]);
+  assert.equal(document.activeElement, f.input('pause'));
+  assert.equal(f.input('growth-progress').hidden, false);
+  assert.equal(f.input('growth-progress').value, 4);
+  f.config().population = 5; f.ui.render();
+  assert.match(f.input('growth-count').textContent, /5 of 100/);
+  click(f.input('pause')); await setImmediate();
+  assert.equal(f.config().growthTarget, 100);
+  assert.match(f.input('status').textContent, /growth is paused/i);
+  click(f.input('resume')); await setImmediate();
+  assert.equal(f.config().growthTarget, 100);
+  f.config().population = 101; f.ui.render();
+  assert.equal(f.input('growth-progress').value, 100);
+  assert.match(f.input('growth-count').textContent, /101/);
+  assert.match(f.input('status').textContent, /reached/);
+  assert.equal(f.input('run').hidden, true);
+  f.input('standard').focus(); click(f.input('standard')); await setImmediate();
+  assert.equal(document.activeElement, f.input('grow'));
+  assert.equal(f.config().growthTarget, 0);
+  assert.equal(f.config().population, 101);
+});
+
+test('starting growth with a manual selection uses only the two chosen source chats', async t => {
+  const f = await fixture(t, {growthTarget:0,population:3});
+  f.ui.open();
+  assert.equal(f.input('grow').disabled, true);
+  select(f, 0); select(f, 1);
+  assert.equal(f.input('grow').textContent, 'Grow to 100 with these chats');
+  click(f.input('grow')); await setImmediate();
+  assert.deepEqual(f.calls, [['resident-twin/configure', {
+    enabled:true, sourceIds:['a','b'], growthTarget:100, locale:'en', revision:0,
+  }]]);
+});
+
 test('sample dialogs offer an example and saved results while keeping setup out of the flow',async t=>{
   let exampleOpens=0;
   const visits=[];
-  const f=await fixture(t,{}, {demo:true,onOpenExample:()=>exampleOpens++,onVisitBirth:id=>visits.push(id)});
+  const f=await fixture(t,{growthTarget:100,population:30}, {demo:true,onOpenExample:()=>exampleOpens++,onVisitBirth:id=>visits.push(id)});
   f.ui.open();
   assert.equal(f.input('sample-note').hidden,false);
   assert.equal(f.input('settings').hidden,true);
   assert.equal(f.input('controls').hidden,true);
+  assert.equal(f.input('growth').hidden,true);
+  assert.equal(f.input('grow').disabled,true);
   assert.equal(f.input('sources').children.length,0);
   click(f.input('example'));assert.equal(exampleOpens,1);
   f.chats.push(child);f.ui.render();assert.equal(f.input('example').hidden,true);

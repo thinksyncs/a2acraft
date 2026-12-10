@@ -261,6 +261,14 @@ export function villageResidentIdentity(chat, override) {
   return villageChatIdentity(chat);
 }
 
+export function villagePopulation(chats, overrides=[]) {
+  const residents = new Set(), settings = validOverrides(overrides);
+  for (const chat of Array.isArray(chats) ? chats : []) {
+    if (chat && villageResidentIdentity(chat, settings.get(chat.id))) residents.add(chat.id);
+  }
+  return residents.size;
+}
+
 /** Pure projection: no network requests, storage writes, or conversation edits. */
 export function projectVillage(chats,overrides=[]){
   const residents=[],projects=[],seen=new Set(),settings=validOverrides(overrides);

@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 
 def dialogue_fixture(folder):
-    chats = [{"id": name, "title": name, "messages": []} for name in ("Paint", "Atlas")]
+    chats = [{"id": name, "title": name, "locale": "en", "messages": []} for name in ("Paint", "Atlas")]
     chats.append({
         "id": "prior-child", "title": "A saved conversation", "messages": [],
         "residentTwin": {
@@ -38,6 +38,7 @@ def check_dialogue_settings(page, origin, output):
     expect(pause).to_be_focused()
     page.screenshot(path=screen / "settings.png")
     initial = page.request.get(origin + "/api/state").json()
+    assert initial["chatGroups"]["items"][0]["title"] == "Chat 1"
     for enabled, next_button in [(False, resume), (True, pause)]:
         page.keyboard.press("Enter")
         expect(next_button).to_be_focused()
