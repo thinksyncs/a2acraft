@@ -1,7 +1,7 @@
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdir,realpath,writeFile} from 'node:fs/promises';
-import {accessSync,constants,statSync} from 'node:fs';
+import {accessSync,constants,realpathSync,statSync} from 'node:fs';
 import path from 'node:path';
 import {ensureAgentWorkspace} from './codex-workspace-policy.mjs';
 
@@ -15,16 +15,45 @@ export function githubHelpMessage(error){return githubHelp.get(error?.code);}
 function executable(file){
  try {accessSync(file,constants.X_OK);return statSync(file).isFile();}catch{return false;}
 }
-export function projectGithubExecutable(configured,platform=process.platform,searchPath=process.env.PATH||'',canExecute=executable){
- if(configured&&configured!=='gh')return configured;
- if(platform!=='darwin')return 'gh';
- const paths=[...searchPath.split(':').filter(dir=>path.isAbsolute(dir)), '/opt/homebrew/bin','/usr/local/bin'];
- // Finder starts apps with a short PATH. Resolve only absolute directories and never the checkout.
- return [...new Set(paths)].map(dir=>path.join(dir,'gh')).find(canExecute)||'/opt/homebrew/bin/gh';
+const pathApi=platform=>platform==='win32'?path.win32:path;
+const environmentPath=base=>Object.entries(base).find(([key,value])=>/^path$/i.test(key)&&typeof value==='string')?.[1]||'';
+function within(root,file,platform){
+ const paths=pathApi(platform),relative=paths.relative(root,file);
+ return relative===''||relative!=='..'&&!relative.startsWith('..'+paths.sep)&&!paths.isAbsolute(relative);
 }
-export function projectCommandEnvironment(base=process.env){
+function trustedExecutable(file,platform,canExecute=executable,canonicalize=realpathSync,managedRoots=[]){
+ const paths=pathApi(platform);
+ if(typeof file!=='string'||!paths.isAbsolute(file))return null;
+ let physical;try{physical=canonicalize(file);}catch{return null;}
+ if(!paths.isAbsolute(physical)||!canExecute(physical)||managedRoots.some(root=>within(root,physical,platform)))return null;
+ return physical;
+}
+function projectExecutable(name,configured,platform,searchPath,canExecute,canonicalize,managedRoots,defaults=[]){
+ if(configured&&configured!==name)return trustedExecutable(configured,platform,canExecute,canonicalize,managedRoots);
+ const paths=pathApi(platform),filename=name+(platform==='win32'?'.exe':'');
+ const directories=searchPath.split(platform==='win32'?';':':').filter(dir=>paths.isAbsolute(dir)).concat(defaults);
+ for(const directory of new Set(directories)){
+  const resolved=trustedExecutable(paths.join(directory,filename),platform,canExecute,canonicalize,managedRoots);
+  if(resolved)return resolved;
+ }
+ return null;
+}
+export function projectGitExecutable(configured,platform=process.platform,searchPath=environmentPath(process.env),canExecute=executable,canonicalize=realpathSync,managedRoots=[]){
+ const defaults=platform==='darwin'?['/usr/bin','/opt/homebrew/bin','/usr/local/bin']:platform==='win32'?[]:['/usr/bin','/usr/local/bin'];
+ return projectExecutable('git',configured,platform,searchPath,canExecute,canonicalize,managedRoots,defaults);
+}
+export function projectGithubExecutable(configured,platform=process.platform,searchPath=environmentPath(process.env),canExecute=executable,canonicalize=realpathSync,managedRoots=[]){
+ const defaults=platform==='darwin'?['/opt/homebrew/bin','/usr/local/bin']:[];
+ return projectExecutable('gh',configured,platform,searchPath,canExecute,canonicalize,managedRoots,defaults);
+}
+export function projectCommandEnvironment(base=process.env,platform=process.platform,managedRoots=[]){
  const env={};
- for(const [key,value] of Object.entries(base))if(typeof value==='string'&&!/^(?:GIT_|SSH_|GCM_|DYLD_|LD_)/i.test(key)&&!/^(?:BASH_ENV|ENV|ZDOTDIR|NODE_OPTIONS|NODE_PATH)$/i.test(key))env[key]=value;
+ const paths=pathApi(platform),delimiter=platform==='win32'?';':':';
+ for(const [key,value] of Object.entries(base))if(typeof value==='string'&&!/^path$/i.test(key)&&!/^(?:GIT_|SSH_|GCM_|DYLD_|LD_)/i.test(key)&&!/^(?:BASH_ENV|ENV|ZDOTDIR|NODE_OPTIONS|NODE_PATH)$/i.test(key))env[key]=value;
+ env.PATH=[...new Set(environmentPath(base).split(delimiter).filter(dir=>{
+  if(!paths.isAbsolute(dir)||managedRoots.some(root=>within(root,dir,platform)))return false;
+  try{return !managedRoots.some(root=>within(root,realpathSync(dir),platform));}catch{return true;}
+ }))].join(delimiter);
  return {...env,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_SYSTEM:'/dev/null',GIT_CONFIG_GLOBAL:'/dev/null',GIT_ATTR_NOSYSTEM:'1',GIT_SSH:'/usr/bin/false',GIT_SSH_COMMAND:'/usr/bin/false',GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never'};
 }
 export function normalizedRepositoryRemote(value){
@@ -54,19 +83,33 @@ export function guardProjectPaths(files){
 }
 
 export class ProjectWorkspaces{
- constructor(directory,{gh=process.env.CHAT_UI_GH_BIN}={}){this.root=path.join(directory,'project-workspaces');this.configuredGh=gh;}
- get gh(){return projectGithubExecutable(this.configuredGh);}
+ constructor(directory,{git=process.env.CHAT_UI_GIT_BIN,gh=process.env.CHAT_UI_GH_BIN,platform=process.platform,searchPath=environmentPath(process.env),canExecute=executable,canonicalize=realpathSync}={}){
+  this.root=path.join(directory,'project-workspaces');this.platform=platform;this.canExecute=canExecute;this.canonicalize=canonicalize;
+  let physicalDirectory;try{physicalDirectory=canonicalize(path.resolve(directory));}catch{physicalDirectory=path.resolve(directory);}
+  let physicalRoot;try{physicalRoot=canonicalize(path.resolve(this.root));}catch{physicalRoot=pathApi(platform).join(physicalDirectory,'project-workspaces');}
+  this.managedRoots=[physicalRoot];
+  this.gitExecutable=projectGitExecutable(git,platform,searchPath,canExecute,canonicalize,this.managedRoots);
+  this.githubExecutable=projectGithubExecutable(gh,platform,searchPath,canExecute,canonicalize,this.managedRoots);
+ }
+ get gh(){if(!this.githubExecutable)throw Object.assign(Error(githubHelp.get('github-cli-missing')),{code:'github-cli-missing'});return this.githubExecutable;}
  directory(projectId){if(!idPattern.test(projectId))throw Error('Invalid project ID');return path.join(this.root,projectId);}
- async command(file,args,cwd,{timeout=120000,signal,raw=false,credentialCli,indexFile}={}){
-  const env=projectCommandEnvironment();
+ async command(file,args,cwd,{timeout=120000,signal,raw=false,credentialCli,githubCredentials=false,indexFile}={}){
+  const commandExecutable=trustedExecutable(file,this.platform,this.canExecute,this.canonicalize,this.managedRoots);
+  if(!commandExecutable){
+   if(file===this.githubExecutable)throw Object.assign(Error(githubHelp.get('github-cli-missing')),{code:'github-cli-missing'});
+   throw Object.assign(Error('Project command executable must be an absolute trusted file outside managed workspaces.'),{code:'unsafe-executable'});
+  }
+  const env=projectCommandEnvironment(process.env,this.platform,this.managedRoots);
   if(indexFile)env.GIT_INDEX_FILE=indexFile;
   if(credentialCli)env.A2ACRAFT_GITHUB_CLI=credentialCli;
-  try{const result=await execute(file,args,{cwd,timeout,signal,maxBuffer:2*1024*1024,env});return raw?result.stdout:result.stdout.trim();}
+  try{const result=await execute(commandExecutable,args,{cwd,timeout,signal,maxBuffer:2*1024*1024,env});return raw?result.stdout:result.stdout.trim();}
   catch(error){
    if(signal?.aborted)throw Object.assign(Error('作業を停止しました。'),{code:'stopped'});
    const message=String(error.stderr||error.message||'コマンドが失敗しました。');
-   const usingCli=file!== 'git'&&file===this.gh;
-   const missing=usingCli&&error.code==='ENOENT'||credentialCli&&/auth git-credential[^\n]*: (?:not found|No such file)|: (?:gh|[^\n:]+\/gh): (?:not found|No such file)/i.test(message);
+   const usingCli=commandExecutable===this.githubExecutable;
+   const missing=(usingCli&&error.code==='ENOENT')||
+    (githubCredentials&&!credentialCli&&/could not read Username for ['"]https:\/\/github\.com|Authentication failed for ['"]https:\/\/github\.com\//i.test(message))||
+    (credentialCli&&/auth git-credential[^\n]*: (?:not found|No such file)|: (?:gh|[^\n:]+\/gh): (?:not found|No such file)/i.test(message));
    const login=(usingCli&&/gh auth login|bad credentials|requires authentication|not logged in|HTTP 401\b/i.test(message))||
     (credentialCli&&/could not read Username for ['"]https:\/\/github\.com|Authentication failed for ['"]https:\/\/github\.com\//i.test(message));
    const code=missing?'github-cli-missing':login?'github-login-required':null;
@@ -79,8 +122,10 @@ export class ProjectWorkspaces{
   return JSON.parse(output);
  }
  git(cwd,args,options){
+  if(!this.gitExecutable)throw Object.assign(Error('Gitの実行ファイルが見つかりません。Gitをインストールして、もう一度試してください。'),{code:'git-missing'});
   // Git runs ! helpers through a shell. Keep the command literal; pass the chosen executable as one quoted argument.
-  return this.command('git',['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','core.sshCommand=/usr/bin/false','-c','protocol.ssh.allow=never','-c','protocol.ext.allow=never','-c','credential.helper=','-c','credential.https://github.com.helper=!"$A2ACRAFT_GITHUB_CLI" auth git-credential','-c','user.name=Village Agent','-c','user.email=village-agent@users.noreply.github.com',...args],cwd,{...options,credentialCli:this.gh});
+  const credentialCli=this.githubExecutable,credentialHelper=credentialCli?['-c','credential.https://github.com.helper=!"$A2ACRAFT_GITHUB_CLI" auth git-credential']:[];
+  return this.command(this.gitExecutable,['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','core.sshCommand=/usr/bin/false','-c','protocol.ssh.allow=never','-c','protocol.ext.allow=never','-c','credential.helper=',...credentialHelper,'-c','user.name=Village Agent','-c','user.email=village-agent@users.noreply.github.com',...args],cwd,{...options,credentialCli,githubCredentials:true});
  }
  async prepare(project,signal){
   const directory=this.directory(project.id);await mkdir(directory,{recursive:true,mode:0o700});
