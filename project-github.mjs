@@ -161,36 +161,3 @@ export async function observePull(service, {id,repoId,number,includeDelivery = t
     return next;
   });
 }
-
-export async function mergeStoredPull(service, input) {
-  const {id,repoId,number,headSha} = input;
-  const project = service.find(id), target = storedPullTarget(project,repoId,number);
-  const previous = target.pr.github;
-  if (typeof headSha !== 'string' || !oid.test(headSha) || previous?.headSha !== headSha) {
-    throw Error('表示したPRのコミットが一致しません。最新の差分を確認してください。');
-  }
-  const observe = () => observePull(service,{id,repoId,number,includeDelivery:false});
-  const current = await observe();
-  if (current.stale) throw Error(current.error);
-  if (current.headSha !== headSha) throw Error('PRのコミットが更新されました。新しい差分とCIを確認してください。');
-  if (current.state === 'merged') return;
-  if (!previous.canMerge || previous.stale || !current.canMerge) throw Error('このPRをマージできる状態か、CI・対象ブランチ・GitHubの権限を再確認してください。');
-  await service.mutate(value => {
-    const {pr} = storedPullTarget(service.find(id,value),repoId,number);
-    pr.mergeAttempt = {headSha,requestedAt:Date.now(),status:'requested'};
-  });
-  // The provider checks this SHA atomically. After an interrupted request, read
-  // the actual PR before reporting success or accepting an explicit retry.
-  let mergeError;
-  try {
-    await service.workspaces.githubApi(id,['--method','PUT',`repos/${target.repository}/pulls/${number}/merge`,'-f','sha=' + headSha,'-f','merge_method=merge'],service.githubAbort.signal);
-  } catch (error) { mergeError = error; }
-  const verified = await observe();
-  if (!verified.stale && verified.state === 'merged' && verified.headSha === headSha) return;
-  const reason = verified.stale ? verified.error : mergeError ? providerError(mergeError) : 'GitHubでマージ完了を確認できません。最新の状態を取得してください。';
-  await service.mutate(value => {
-    const {pr} = storedPullTarget(service.find(id,value),repoId,number);
-    if (pr.mergeAttempt?.headSha === headSha) pr.mergeAttempt.status = verified.stale ? 'unknown' : 'unconfirmed';
-  });
-  throw Error(reason);
-}

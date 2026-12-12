@@ -14,7 +14,7 @@ const catalogue = {
   "この地区の会話": "District conversations",
   "検査の記録": "Check results",
   "GitHubの状態を確認": "Refresh GitHub status",
-  "PR #{number} を {base} にマージ": "Merge PR #{number} into {base}",
+  "対象ブランチを確認し、GitHubのPR画面でマージしてください。": "Confirm the target branch and merge from the pull request page on GitHub.",
   "この端末でCIを修正してPRを更新": "Fix CI on this device and update the PR",
   "CI修正を休止": "Pause CI repair",
   "CI修正を再開": "Resume CI repair",
