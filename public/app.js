@@ -52,6 +52,8 @@ const birthSample=villageSample&&new URLSearchParams(location.search).get('birth
 const projectSample=demo&&new URLSearchParams(location.search).get('projects')==='sample';
 const subagentSample=demo&&new URLSearchParams(location.search).get('subagents')==='sample';
 const desktop = window.desktop?.isElectron || window.desktop?.isTauri ? window.desktop : null;
+const terminalAvailable = Boolean(desktop);
+if (!terminalAvailable) $$('button[data-view="terminal"]').forEach(button => { button.hidden = true; });
 const nativeLocalStart = Boolean(desktop && !desktop.practice && !demo);
 if (nativeLocalStart) document.getElementById('connect-screen').setAttribute('data-booting', '');
 // The map and draft snapshots are independent native reads. Restore their values
@@ -922,6 +924,7 @@ addEventListener('pagehide', () => {
 let pendingView = null, pendingViewFocus, viewTransitionTimer;
 const viewTransition = $('#view-transition');
 function applyView(next) {
+  if(next==='terminal'&&!terminalAvailable)next='chat';
   residentConversation.undock();
   if(next!=='chat')endResidentConversation();
   if(next==='backlog'&&!pluginView.enabled())next='settings';
