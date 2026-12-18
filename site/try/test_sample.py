@@ -22,6 +22,38 @@ from playwright.sync_api import expect, sync_playwright
 
 
 class StaticFiles(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        # Match Pages' byte-range support when Chromium seeks in an MP4.
+        match = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        path = Path(self.translate_path(self.path))
+        if not match or path.suffix != ".mp4" or not path.is_file():
+            return super().do_GET()
+        size = path.stat().st_size
+        start = int(match[1])
+        end = min(int(match[2] or size - 1), size - 1)
+        if start > end:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.end_headers()
+            return
+        self.send_response(206)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        with path.open("rb") as stream:
+            stream.seek(start)
+            try:
+                while stream.tell() <= end:
+                    block = stream.read(min(65536, end - stream.tell() + 1))
+                    if not block:
+                        break
+                    self.wfile.write(block)
+            except (BrokenPipeError, ConnectionResetError):
+                # The player may cancel a buffered range when the next scene is selected.
+                pass
+
     def log_message(self, format, *args):
         pass
 
@@ -247,6 +279,11 @@ def exercise(browser, origin, lang, width, measure_only):
                 const v = document.querySelector('#trailer-player');
                 return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 5 && Math.abs(v.duration - 40.8) < .1;
             }""", timeout=15000)
+            scenes.last.click()
+            page.wait_for_function("""() => {
+                const v = document.querySelector('#trailer-player');
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 31.2 && v.currentTime < 34;
+            }""", timeout=15000)
         page.locator('.film-switch a[href="#walkthrough"]').click()
         expect(tour).to_be_visible()
         expect(trailer).to_be_hidden()
@@ -257,8 +294,9 @@ def exercise(browser, origin, lang, width, measure_only):
             page.locator('#walkthrough a[data-start="50"]').click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#demo-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 50 && Math.abs(v.duration - 180) < .2;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 50 && v.currentTime < 53 && Math.abs(v.duration - 180) < .2;
             }""", timeout=20000)
+            print(f"Verified chapter playback in both videos for {lang} at {width}px")
         page.reload()
         expect(tour).to_be_visible()
         page.locator('.film-switch a[href="#demo"]').click()

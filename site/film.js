@@ -25,7 +25,18 @@ for (const link of document.querySelectorAll('.scene-links a[data-start]')) {
         event.shiftKey || event.altKey) return;
     event.preventDefault();
     const film = link.closest('[data-film]').querySelector('video');
-    film.currentTime = Number(link.dataset.start);
+    const start = Number(link.dataset.start);
+    // With preload="none", the timeline may not exist on the first click.
+    // Keep play() inside the user gesture and apply only the latest requested seek.
+    if (film.readyState === HTMLMediaElement.HAVE_NOTHING) {
+      film.onloadedmetadata = () => {
+        film.onloadedmetadata = null;
+        film.currentTime = start;
+      };
+    } else {
+      film.onloadedmetadata = null;
+      film.currentTime = start;
+    }
     film.focus();
     film.play().catch(() => {
       // If the browser needs another gesture, leave the controls at the selected scene.
