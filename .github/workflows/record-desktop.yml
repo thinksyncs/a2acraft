@@ -45,6 +45,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node node_modules/electron/install.js
           npm install --prefix "$RUNNER_TEMP/capture" --ignore-scripts --no-audit --no-fund playwright-core@1.62.0
+          /usr/bin/python3 scripts/prepare-local-model.py "$PWD/runtime/local-ai"
       - name: Record the A2ACraft window
         env:
           NODE_PATH: ${{ runner.temp }}/capture/node_modules
