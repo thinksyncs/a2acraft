@@ -8,11 +8,13 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [Try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en). Choose a question for a resident and read the scripted reply. No account or installation required.
 
-[![Watch the 41-second trailer for A2ACraft](media/poster-en-village.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
+[![Watch Codex prepare a sales brief in A2ACraft](media/poster-en-sales.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
-[Watch the narrated 41-second trailer](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [3-minute narrated tour](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough)
+We asked Codex to turn sales figures from four fictional stores into a one-page brief. The opening sequence replays the task on the village map, from the request to the finished report.
 
-[Trailer captions](site/story-en.vtt) · [Tour captions](https://thinksyncs.github.io/a2acraft/media/harbor-en.vtt) · English narration by Kokoro (af_heart).
+[Watch the narrated one-minute trailer](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [3 min 24 sec narrated tour](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough)
+
+[Trailer captions](site/work-en.vtt) · [Tour captions](https://thinksyncs.github.io/a2acraft/media/harbor-en.vtt?v=sales-1) · English narration by Kokoro (af_heart).
 
 ## Start a conversation
 

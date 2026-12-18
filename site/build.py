@@ -18,23 +18,24 @@ COPY = {
         "title": "A2ACraft | Mac版ダウンロード",
         "headline": "会話を、村で見渡す。",
         "summary": "Codexの会話が村人になり、仕事の進み具合が村に現れます。気になる村人を選ぶと、その場で会話を読めます。",
-        "navigation": "ナビゲーション", "video_label": "二つの会話から新しい村人が生まれる様子",
+        "navigation": "ナビゲーション", "video_label": "Codexに売上集計を依頼し、村で進捗を確認する様子",
         "language_choice": "表示言語",
         "film_downloads": "動画・字幕を保存", "download": "動画を保存（MP4）",
         "try_sample": "ブラウザでルカと話す", "sample_hint": "ログイン不要",
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
-        "film_choice": "紹介動画を選択", "short_label": "41秒の紹介", "full_label": "3分の解説",
-        "trailer_title": "昨日の会話が、村人になる。",
-        "trailer_description": "船が着く時刻を知るレンと、野菜の届け先を知るユイ。二人の会話がつながると、朝市の仕事はどう進む？",
+        "film_choice": "紹介動画を選択", "short_label": "1分の紹介", "full_label": "3分24秒の解説",
+        "trailer_title": "Codexの仕事を、村で見渡す。",
+        "trailer_description": "4店舗の売上を集計して、会議資料を1枚に。架空のCSVを使って実際にCodexに依頼し、作業中から返信が届くまでを村の画面で再現しました。",
         "caption_language": "日本語", "ja_track_label": "日本語", "caption_label": "日本語字幕",
         "japanese_captions": "日本語字幕", "english_captions": "英語字幕",
         "trailer_info": "日本語ナレーション・字幕", "trailer_scenes": "見たい場面から再生",
+        "request_scene": "Codexに依頼", "status_scene": "村で進捗を確認", "report_scene": "会議資料",
         "market_scene": "朝市の二人", "local_scene": "端末内AI", "castle_scene": "王様の許可",
-        "demo_link": "デモ動画", "film_title": "会話から村人が生まれるまで",
-        "film_description": "朝市について話す二人と、灯台について話す二人。それぞれの組から新しい会話が自動で生まれ、4人の村が6人に増えるまでを収録しました。",
-        "film_info": "3分 · 日本語音声 · 日英字幕", "voice_credit": "VOICEVOX:四国めたん",
-        "other_audio": "英語音声で見る", "scenes": "誕生の場面から再生",
+        "demo_link": "デモ動画", "film_title": "売上会議の準備から、村でつながる会話まで",
+        "film_description": "架空の売上データを使ったCodexへの依頼を再現。村で進捗を確認し、返信と会議資料を開きます。続いて、朝市と灯台の会話からフィンとルナが生まれる様子を紹介します。",
+        "film_info": "3分24秒 · 日本語音声 · 日英字幕", "voice_credit": "VOICEVOX:四国めたん",
+        "other_audio": "英語音声で見る", "scenes": "見たい場面から再生",
         "market_birth": "朝市の会話からフィンが誕生", "light_birth": "灯台の会話からルナが誕生",
         "install_title": "Macにインストール",
         "unzip": "ダウンロードしたZIPファイルをダブルクリックして展開します。",
@@ -47,23 +48,24 @@ COPY = {
         "title": "A2ACraft | Download for Mac",
         "headline": "Meet your chats in the village.",
         "summary": "Each Codex conversation becomes a resident. Watch work progress across the village, then pick a resident to read their conversation on the map.",
-        "navigation": "Navigation", "video_label": "Watch two chats give rise to a new village resident",
+        "navigation": "Navigation", "video_label": "Watch a Codex sales task progress in the village",
         "language_choice": "Display language",
         "film_downloads": "Save video or captions", "download": "Save video (MP4)",
         "try_sample": "Talk to Luca in your browser", "sample_hint": "No sign-in needed",
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
-        "film_choice": "Choose a video", "short_label": "41s trailer", "full_label": "3 min tour",
-        "trailer_title": "Meet yesterday’s chats in the village.",
-        "trailer_description": "Ren knows when the boat arrives. Yui knows where to deliver the vegetables. See what happens when their two chats meet at the morning market.",
+        "film_choice": "Choose a video", "short_label": "1 min trailer", "full_label": "3:24 tour",
+        "trailer_title": "Track Codex work in the village.",
+        "trailer_description": "Which stores missed their targets? We asked Codex to turn sample sales data from four stores into a one-page brief. Watch a replay of the task in the village, then open the report.",
         "caption_language": "English", "ja_track_label": "Japanese", "caption_label": "English captions",
         "japanese_captions": "Japanese captions", "english_captions": "English captions",
         "trailer_info": "English narration and captions", "trailer_scenes": "Jump to a scene",
+        "request_scene": "Ask Codex", "status_scene": "Track progress", "report_scene": "Sales brief",
         "market_scene": "The market", "local_scene": "On-device AI", "castle_scene": "The king’s permission",
-        "demo_link": "Demo", "film_title": "How four conversations become six",
-        "film_description": "Follow four residents from the morning market to the lighthouse. This English walkthrough uses sample chats to show how Finn and Luna join the village.",
-        "film_info": "3 minutes · English audio · Japanese and English captions", "voice_credit": "Kokoro · af_heart",
-        "other_audio": "Watch in Japanese", "scenes": "Play a birth scene",
+        "demo_link": "Demo", "film_title": "From a sales brief to a growing village",
+        "film_description": "Watch a replay of a real Codex task using sample sales data. Follow Luca’s progress and open the brief. Then see how chats about the market and lighthouse bring Finn and Luna to the village.",
+        "film_info": "3:24 · English audio · Japanese and English captions", "voice_credit": "Kokoro · af_heart",
+        "other_audio": "Watch in Japanese", "scenes": "Jump to a scene",
         "market_birth": "Finn’s market conversation", "light_birth": "Luna’s lighthouse conversation",
         "install_title": "Install on your Mac",
         "unzip": "Double-click the downloaded ZIP file to extract the app.",
@@ -107,19 +109,19 @@ def build(output, revision=None):
     for name in ("film.css", "film.js"):
         shutil.copyfile(SITE / name, output / name)
     shutil.copyfile(ROOT / "assets/mac/A2ACraft.iconset/icon_128x128.png", media / "icon.png")
-    for name in ("a2acraft-demo.mp4", "poster-demo.jpg", "poster-en-harbor.jpg"):
+    for name in ("poster-demo.jpg", "poster-en-harbor.jpg", "poster-ja-village.jpg", "poster-en-village.jpg"):
         shutil.copyfile(ROOT / "media" / name, media / name)
-    # Preserve direct download URLs shared before the narration update.
-    shutil.copyfile(ROOT / "media/a2acraft-en-harbor.mp4", media / "a2acraft-demo-en.mp4")
     for lang, strings in COPY.items():
-        poster = f"poster-{lang}-village.jpg"
+        # Keep shared video and caption URLs working across editions.
+        tour_file = "a2acraft-demo-en.mp4" if lang == "en" else "a2acraft-demo.mp4"
+        poster = f"poster-{lang}-sales.jpg"
         shutil.copyfile(ROOT / "media" / poster, media / poster)
-        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-story.mp4", media / f"a2acraft-{lang}-village.mp4")
-        for edition in ("story", "demo"):
-            name = f"{edition}-{lang}.vtt"
-            shutil.copyfile(SITE / name, media / name)
-        # The English tour has new framing. Keep both caption languages below its controls.
-        captions = (SITE / f"demo-{lang}.vtt").read_text(encoding="utf-8")
+        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-sales.mp4", media / f"a2acraft-{lang}-village.mp4")
+        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-sales-tour.mp4", media / tour_file)
+        shutil.copyfile(SITE / f"work-{lang}.vtt", media / f"story-{lang}.vtt")
+        shutil.copyfile(SITE / f"tour-{lang}.vtt", media / f"demo-{lang}.vtt")
+        # Use the default caption position for the English tour's framing.
+        captions = (SITE / f"tour-{lang}.vtt").read_text(encoding="utf-8")
         (media / f"harbor-{lang}.vtt").write_text(re.sub(r" line:\d+%$", "", captions, flags=re.M), encoding="utf-8")
         # Both the original landing URL and the shareable download URL work under a Pages project path.
         language_dir = "en/" if lang == "en" else ""
@@ -137,8 +139,7 @@ def build(output, revision=None):
             html = template.substitute(
                 lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
                 prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
-                film_file="a2acraft-demo-en.mp4?v=harbor-1" if lang == "en" else "a2acraft-demo.mp4?v=chat-births",
-                tour_poster="poster-en-harbor.jpg" if lang == "en" else "poster-demo.jpg?v=chat-births",
+                film_file=f"{tour_file}?v=sales-1", tour_poster=poster,
                 caption_set="harbor" if lang == "en" else "demo",
                 other_trailer=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#demo",
                 other_film=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#walkthrough",

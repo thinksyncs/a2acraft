@@ -259,42 +259,45 @@ def exercise(browser, origin, lang, width, measure_only):
         trailer, tour = page.locator("#trailer-player"), page.locator("#demo-player")
         expect(trailer).to_be_visible()
         expect(tour).to_be_hidden()
-        assert trailer.locator("source").get_attribute("src").endswith(f"/a2acraft-{lang}-village.mp4?v=narration-1")
+        assert trailer.locator("source").get_attribute("src").endswith(f"/a2acraft-{lang}-village.mp4?v=sales-1")
         expect(trailer.locator("track")).to_have_attribute("srclang", lang)
-        assert trailer.locator("track").get_attribute("src").endswith(f"/story-{lang}.vtt")
+        assert trailer.locator("track").get_attribute("src").endswith(f"/story-{lang}.vtt?v=sales-1")
         if lang == "en":
-            assert tour.get_attribute("poster").endswith("/poster-en-harbor.jpg")
-            assert tour.locator("source").get_attribute("src").endswith("/a2acraft-demo-en.mp4?v=harbor-1")
-            assert tour.locator("track[default]").get_attribute("src").endswith("/harbor-en.vtt")
+            assert tour.locator("source").get_attribute("src").endswith("/a2acraft-demo-en.mp4?v=sales-1")
+            assert tour.locator("track[default]").get_attribute("src").endswith("/harbor-en.vtt?v=sales-1")
         else:
-            assert tour.locator("track[default]").get_attribute("src").endswith("/demo-ja.vtt")
-        assert trailer.get_attribute("poster").endswith(f"/poster-{lang}-village.jpg")
+            assert tour.locator("track[default]").get_attribute("src").endswith("/demo-ja.vtt?v=sales-1")
+            assert tour.locator("source").get_attribute("src").endswith("/a2acraft-demo.mp4?v=sales-1")
+        for player in (trailer, tour):
+            assert player.get_attribute("poster").endswith(f"/poster-{lang}-sales.jpg")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         scenes = page.locator('[data-film="demo"] a[data-start]')
-        assert scenes.evaluate_all("links => links.map(a => +a.dataset.start)") == [5, 22, 26.4, 31.2]
+        assert scenes.evaluate_all("links => links.map(a => +a.dataset.start)") == [3, 7.2, 18.68, 24, 40.8, 50.4]
         if trailer.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
             trailer.evaluate("v => v.muted = true")
-            scenes.first.click()
+            scenes.nth(1).click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#trailer-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 5 && Math.abs(v.duration - 40.8) < .1;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 7.2 && v.currentTime < 10.2 && Math.abs(v.duration - 60) < .1;
             }""", timeout=15000)
             scenes.last.click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#trailer-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 31.2 && v.currentTime < 34;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 50.4 && v.currentTime < 53.4;
             }""", timeout=15000)
         page.locator('.film-switch a[href="#walkthrough"]').click()
         expect(tour).to_be_visible()
         expect(trailer).to_be_hidden()
         assert trailer.evaluate("v => v.paused")
         expect(tour.locator("track[default]")).to_have_attribute("srclang", lang)
+        chapters = page.locator('#walkthrough a[data-start]')
+        assert chapters.evaluate_all("links => links.map(a => +a.dataset.start)") == [3, 7.2, 18.68, 74, 141]
         if tour.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
             tour.evaluate("v => v.muted = true")
-            page.locator('#walkthrough a[data-start="50"]').click()
+            chapters.nth(2).click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#demo-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 50 && v.currentTime < 53 && Math.abs(v.duration - 180) < .2;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 18.68 && v.currentTime < 21.68 && Math.abs(v.duration - 204) < .2;
             }""", timeout=20000)
             print(f"Verified chapter playback in both videos for {lang} at {width}px")
         page.reload()

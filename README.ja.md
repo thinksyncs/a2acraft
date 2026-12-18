@@ -8,11 +8,13 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 [ブラウザでサンプルの会話を試す](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。住民への質問を選ぶと、その場で用意された返事が読めます。ログインやインストールは不要です。
 
-[![昨日の会話が、村人になる。41秒の紹介動画を見る](media/poster-ja-village.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
+[![Codexの仕事を、村で見渡す。1分の紹介動画を見る](media/poster-ja-sales.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
 
-[ナレーション付きの41秒紹介を見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [四国めたんの音声で3分の解説を見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough)
+架空の4店舗の売上を集計し、会議資料を1枚にまとめる仕事をCodexに依頼しました。冒頭では、村で進捗を確認し、返信と資料を開くまでを実行記録から再現しています。
 
-[紹介の日本語字幕](site/story-ja.vtt) · [解説の日本語字幕](site/demo-ja.vtt) · ナレーション　VOICEVOX:四国めたん
+[ナレーション付きの1分紹介を見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [四国めたんの音声で3分24秒の解説を見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough)
+
+[紹介の日本語字幕](site/work-ja.vtt) · [解説の日本語字幕](site/tour-ja.vtt) · ナレーション　VOICEVOX:四国めたん
 
 ## 会話を始める
 
