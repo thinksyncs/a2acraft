@@ -86,10 +86,10 @@ await preview();
   }finally{await app.close()}
 }
 const story={
- ja:{a:['ユイ','帰り道','青葉駅に着くのは23時半、図書館はもう閉まっている。'],b:['レン','駅のロッカー','青葉駅に夜も使える空きロッカーがある。'],
+ ja:{a:['ユイ','帰り道','仕事帰り、青葉駅に着くのは23時半。もう図書館は閉まっている。'],b:['レン','駅のロッカー','青葉駅に夜も使える空きロッカーがある。'],
  prompt:'「月夜文庫」というWebアプリを作って。図書館で本を予約し、夜の青葉駅のロッカーで受け取れる試作にして。',
  result:'「月夜文庫」の試作アプリが完成しました。本を選んで予約すると、青葉駅のロッカーが開き、物語の最初のページを読めます。'},
- en:{a:['Yui','After work','At Aoba Station the library closes before my shift ends at 11:30 p.m.'],b:['Ren','Station lockers','At Aoba Station the lockers sit empty all night.'],
+ en:{a:['Yui','After work','I reach Aoba Station at 11:30 p.m. after work. The library is closed.'],b:['Ren','Station lockers','The lockers at Aoba Station sit empty all night.'],
  prompt:'Build a web app called Moonlit Library. Let me reserve a library book and pick it up from a locker at Aoba Station after hours.',
  result:'The Moonlit Library app is complete. Reserve a book, open the locker at Aoba Station and read the first page of the story.'}};
 function fixture(data,lang,control){
@@ -114,7 +114,7 @@ async function storyRun({lang,control,p,wait,snap,click,loc,data}){
  const first='[data-chat-group="group-book"]',second='[data-chat-group="group-station"]';
  await click(first);await wait(400);await snapshot('yui',second);await click(second);await wait(420);await snapshot('ren',map);
  await jump();await city('two');await snap('village',{ms:3500,point:people});
- await click(people);await wait(440);await snapshot('settings','#resident-twin-resume');
+ await click(people);await wait(440);await snapshot('pair','#resident-twin-sources');await snapshot('settings','#resident-twin-resume');
  await click('#resident-twin-resume');await snap('go',{point:'#resident-twin-close'});
  await click('#resident-twin-close');await q(flag).waitFor({timeout:20000});await wait(450);
  let child=JSON.parse(read(path.join(data,'conversations.json'))).find(x=>x.residentTwin);
@@ -143,16 +143,16 @@ async function storyRun({lang,control,p,wait,snap,click,loc,data}){
  if(await q('#cloud-choice-accept').isVisible()){await snapshot('share','#cloud-choice-accept');await click('#cloud-choice-accept')}
  await wait(550);await snapshot('wait',map);await jump();
  const record=p.locator('#village-work-board .work-record').filter({hasText:child.characterName}).first();
- await city('progress');await snap('working',{ms:4000,point:record,focus:record});
+ await snap('working',{ms:3400,point:record,focus:record});await city('progress');
+ await click(people);await wait(320);
+ const visit=p.locator('#resident-twin-results .twin-result button').first();
+ await visit.scrollIntoViewIfNeeded();await snapshot('find',visit);await click(visit);
+ await wait(2900);await snap('plan',{ms:3800});await city('plans');
  const v=JSON.parse(read(control));v.holdTurnCompletions=false;write(control,v);
- await wait(1100);await city('complete');await snap('done',{ms:2200,point:record,focus:record});
+ await snap('build',{ms:4600});await wait(250);await city('complete');await snap('done',{ms:2400,point:record,focus:record});
  const building='[data-village-project="'+child.id+'"]';
  if(await q(building).count()){
    console.log('BUILDING',lang,await q(building).getAttribute('data-stage'),await q(building).isVisible());
-   await click(people);await wait(280);
-   const goto=p.locator('#resident-twin-results .twin-result button').first();
-   await goto.scrollIntoViewIfNeeded();await snapshot('find',goto);
-   await snap('return',{ms:3950,animate:async()=>{await wait(220);await click(goto)}});
    await city('onsite');await snap('house',{ms:3200});
    if(await q('#village-zoom-in').isVisible()){
     await click('#village-zoom-in');await click('#village-zoom-in');await wait(360);await snap('closeup',{ms:2300})
