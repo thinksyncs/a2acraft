@@ -1,6 +1,7 @@
 // Desktop capture driver. Use the product's isolated validation profile and its bundled UI, without DOM modifications.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const { _electron: electron } = require('playwright-core');
+const read=f=>fs.readFileSync(f,"utf8");
 const root = process.cwd(), tmp = process.env.RUNNER_TEMP;
 const dir = path.join(root,'frames');
 fs.mkdirSync(dir,{recursive:true});
@@ -17,7 +18,7 @@ async function run(lang, fixture, script) {
   await fixture(data,lang,control);
   const env=Object.fromEntries(['HOME','PATH','TMPDIR','LANG','RUNNER_TEMP','USER','LOGNAME'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
   const replay=path.join(profile,'replay.mjs');
-  fs.writeFileSync(replay,read(path.join(root,'test/fake-codex.mjs')).replace('#!/usr/bin/env node','#!'+process.execPath).replace("displayName:'Fixture'","displayName:'Codex · Replay'"),{mode:0o700});
+  fs.writeFileSync(replay,read(path.join(root,'test/fake-codex.mjs')).replace('#!/usr/bin/env node','#!'+process.execPath).replace("displayName:'Fixture'",lang==='ja'?"displayName:'Codex · 再現'":"displayName:'Codex · Replay'"),{mode:0o700});
   Object.assign(env,{CODEX_BIN:replay,A2ACRAFT_FIXTURE_CONTROL:control});
   const app=await electron.launch({args:[root,'--validation-data-dir='+profile], executablePath:require('electron'), env, timeout:45000});
   try {
@@ -47,6 +48,7 @@ const target=async selector=>{
 const sheet={},record={};
 async function snap(name, opts={}){
  const {point,focus,ms=0,animate,preview=true}=opts;
+ if(name==='error')console.log('ISSUE',JSON.stringify((await p.locator('body').innerText()).slice(-410)));
  await safe(name);
  let meta={};
  if(point)meta.point=await target(point);
@@ -78,170 +80,88 @@ const preview=async()=>{
  }
 };
 const click=async sel=>{await loc(sel).click();await wait(280)};
-await script({lang,control,p,app,wait,snap,click,loc,preview,target});await preview();
+try{await script({lang,control,p,app,wait,snap,click,loc,preview,target,data})}
+catch(e){console.log('FAIL',lang,String(e.stack||e).slice(0,860));await snap('error');console.log('BODY', (await p.locator('body').innerText()).slice(-530))}
+await preview();
   }finally{await app.close()}
 }
-const sales={ja:{
-  "id": "sales-brief",
-  "title": "店舗別の売上報告",
-  "characterName": "ルカ",
-  "status": "completed",
-  "updatedAt": 1797591604457,
-  "messages": [
-    {
-      "role": "user",
-      "id": "request",
-      "text": "sales.csvを集計し、目標未達の店舗と不足額を会議用に1枚にまとめて。",
-      "createdAt": 1797591487901
-    },
-    {
-      "role": "assistant",
-      "id": "reply",
-      "text": "港店は12万円、駅前店は6万円の未達です。2店舗の不足額は合計18万円です。",
-      "createdAt": 1797591604457
-    }
-  ]
-},en:{
-  "id": "sales-brief",
-  "title": "Store sales brief",
-  "characterName": "Luca",
-  "status": "completed",
-  "updatedAt": 1797591604457,
-  "messages": [
-    {
-      "role": "user",
-      "id": "request",
-      "text": "Turn sales.csv into a one-page brief. Which stores missed target, and by how much?",
-      "createdAt": 1797591487901
-    },
-    {
-      "role": "assistant",
-      "id": "reply",
-      "text": "Harbor missed target by ¥120,000 and Station by ¥60,000, a combined shortfall of ¥180,000.",
-      "createdAt": 1797591604457
-    }
-  ]
-}};
-const four={
- ja:[['ユイ','朝市の配達','朝市の野菜をどこへ届ける？','朝市の野菜は東の桟橋で受け取り、広場の南口に届けます。'],['レン','朝の船','朝市の野菜を積んだ船は何時に着く？','朝市の野菜を積んだ船は、朝8時に東の桟橋へ着きます。'],['ミオ','灯台の点検','日没までに何をする？','灯台のレンズを日没前に磨いておきます。'],['ハル','沖の霧','沖の見通しは？','夕方は沖の霧が濃くなります。灯台を早めにともそう。']],
- en:[['Yui','Market delivery','Where do the market vegetables go?','Collect the market vegetables at the east pier and take them to the south gate of the square.'],['Ren','Morning ferry','When will the market vegetables arrive?','The ferry carrying market vegetables docks at the east pier at eight in the morning.'],['Mio','Lighthouse lens','What needs doing before sunset?','Polish the lighthouse lens before sunset so the beam stays bright.'],['Haru','Fog offshore','How is visibility out at sea?','Fog will thicken this evening. Turn on the lighthouse early.']]};
-function fixture(n) {
- return async (data,lang,control)=>{
-  const ja=lang==='ja',time=Date.now()-80000;
-  const make=(id,characterName,title,texts,index)=>({id,characterName,title,locale:lang,status:'idle',threadId:null,turnId:null,model:null,error:null,chatGroup:{id:'group-'+id,title,revision:1},createdAt:time+index*8000,updatedAt:time+index*8000+5000,
-    messages:texts.map((text,i)=>({id:id+'-'+i,role:i?'assistant':'user',text,createdAt:time+index*8000+i*4000}))});
-  let chats=four[lang].map((row,i)=>make(['yui','ren','mio','haru'][i],row[0],row[1],row.slice(2),i));
-  const q=sales[lang];
-  if(n==='work'){
-   const csv=ja?'sales.csv\n各店の目標は100万円です。\n港店 88万円、駅前店 94万円、中央店 105万円、丘の上店 107万円。':'sales.csv\nTarget per store is ¥1,000,000.\nHarbor ¥880,000 · Station ¥940,000 · Central ¥1,050,000 · Hilltop ¥1,070,000.';
-   chats=[make(q.id,q.characterName,q.title,[csv],4),...chats];
-   write(control,{autoComplete:true,holdTurnCompletions:true,encounterReplies:{},encounterTask:{title:'sales.csv',result:q.messages[1].text}});
-  }
-  if(n==='new')chats=[make(q.id,q.characterName,q.title,[],0)];
-  if(typeof n==='number')for(let i=4;i<n;i++){
-   const light=i===5,src=light?[2,3]:[1,0],name=(ja?['フィン','ルナ']:['Finn','Luna'])[i-4];
-   const topic=(ja?['朝市','灯台']:['Morning market','Lighthouse'])[i-4];
-   const question=(ja?['朝8時に桟橋に着く野菜を、どうやって広場の南口まで届けよう？','霧が濃くなる前に灯台をともすには、何時までにレンズを磨こう？']:['The ferry arrives at eight. How do we get the vegetables to the south gate on time?','When should we finish polishing the lens so we can light the beacon before the fog rolls in?'])[i-4];
-   const c=make(light?'luna':'finn',name,topic+(ja?'の次の問い':' · Next question'),[],i);
-   const sources=src.map(key=>({id:chats[key].id,name:chats[key].characterName,messageId:chats[key].messages[1].id}));
-   c.residentTwin={key:c.id,topic,sourceIds:sources.map(s=>s.id),sources,method:'local-excerpts',question,createdAt:c.createdAt};
-   c.messages=sources.map(({id,name},j)=>({id:'quote-'+c.id+j,role:'assistant',origin:'resident-twin',residentSpeaker:{id,name},text:chats[src[j]].messages[1].text,createdAt:c.createdAt}));
-   c.messages.push({...c.messages[1],id:'question-'+c.id,text:question,residentQuestion:true});
-   chats.push(c);
-  }
-  write(path.join(data,'conversations.json'),chats);
-  write(path.join(data,'resident-twin.json'),{version:1,revision:1,enabled:n>=5,sourceMode:'selected',sourceIds:chats.filter(c=>!c.residentTwin).map(c=>c.id),locale:lang,growthTarget:0});
- }
+const story={
+ ja:{a:['ユイ','帰り道','青葉駅に着くのは23時半、図書館はもう閉まっている。'],b:['レン','駅のロッカー','青葉駅に夜も使える空きロッカーがある。'],
+ prompt:'「月夜文庫」というWebアプリを作って。図書館で本を予約し、夜の青葉駅のロッカーで受け取れる試作にして。',
+ result:'「月夜文庫」の試作アプリが完成しました。本を選んで予約すると、青葉駅のロッカーが開き、物語の最初のページを読めます。'},
+ en:{a:['Yui','After work','At Aoba Station the library closes before my shift ends at 11:30 p.m.'],b:['Ren','Station lockers','At Aoba Station the lockers sit empty all night.'],
+ prompt:'Build a web app called Moonlit Library. Let me reserve a library book and pick it up from a locker at Aoba Station after hours.',
+ result:'The Moonlit Library app is complete. Reserve a book, open the locker at Aoba Station and read the first page of the story.'}};
+function fixture(data,lang,control){
+ const {a,b,result}=story[lang];const time=Date.now()-3*86400000;
+ const chats=[a,b].map(([characterName,title,text],i)=>{
+  const id=i?'station':'book',createdAt=time+86400000*i;
+  return {id,characterName,title,locale:lang,status:'idle',threadId:null,turnId:null,model:null,error:null,chatGroup:{id:'group-'+id,title,revision:1},createdAt,updatedAt:createdAt,messages:[{id:'msg'+i,role:'user',text,createdAt}]};
+ });
+ write(control,{autoComplete:true,localWork:true,holdTurnCompletions:true,encounterReplies:{},encounterTask:{title:lang==='ja'?'月夜文庫':'Moonlit Library',result}});
+ write(path.join(data,'conversations.json'),chats);
+ write(path.join(data,'resident-twin.json'),{version:1,revision:1,enabled:false,sourceMode:'selected',sourceIds:chats.map(c=>c.id),locale:lang,growthTarget:0});
 }
-async function performanceScene({p,wait,click,snap,preview,loc,app,lang,control},n) {
- const ja=lang==='ja';
- const map=async()=>{await click('#workspace-map-tab');await p.locator('#village-population').waitFor();await wait(750)};
- const online=async(show=false)=>{
-  await click('#chat-chatgpt-login');
-  if(show)await snap('consent',{point:'#inline-cloud-choice-accept',focus:'#inline-cloud-choice'});
-  await click('#inline-cloud-choice-accept');await p.locator('#chat-switch-local').waitFor();await wait(750)
- };
- const group=id=>'[data-chat-group="group-'+id+'"]';
- const tab=async id=>{await click(group(id));await wait(300)};
- if(n==='new'){
-  await snap('local',{point:'#chat-chatgpt-login',focus:'#chat-chatgpt-login'});
-  await online(true);await snap('online',{point:'#chat-scope'});
-  await click('#chat-scope');
-  await snap('king',{point:'#royal-confirm',focus:'#royal-permissions'});
-  await click('#royal-confirm');await wait(700);
-  if(!await p.isVisible('#royal-permissions'))await click('#chat-scope');
-  await snap('granted',{point:'#royal-confirm',focus:'#royal-permissions'});
-  return;
+async function storyRun({lang,control,p,wait,snap,click,loc,data}){
+ const ja=lang==='ja',subject=story[lang],village='#history-village',pop='#village-population',map='#workspace-map-tab',people='#village-resident-twin',flag='#birth-notice';
+ const summary='.chat-panel.selected [data-twin-origin]:visible summary';
+ const selected='.chat-panel.selected';
+ const q=sel=>p.locator(sel).first();
+ const jump=async()=>{await click(map);await q(pop).waitFor();await wait(680)};
+ const city=async tag=>{const r=await p.evaluate(()=>({m:document.querySelector('#history-village').dataset.population,s:[...document.querySelectorAll('[data-village-project]')].map(n=>n.dataset.stage),w:document.querySelector('#village-roadworks')?.title}));console.log('CITY',lang,tag,JSON.stringify(r))};
+ const back='#town-nav-chat';
+ const snapshot=async(label,button)=>snap(label,{point:button});
+ const first='[data-chat-group="group-book"]',second='[data-chat-group="group-station"]';
+ await click(first);await wait(400);await snapshot('yui',second);await click(second);await wait(420);await snapshot('ren',map);
+ await jump();await city('two');await snap('village',{ms:3500,point:people});
+ await click(people);await wait(440);await snapshot('settings','#resident-twin-resume');
+ await click('#resident-twin-resume');await snap('go',{point:'#resident-twin-close'});
+ await click('#resident-twin-close');await q(flag).waitFor({timeout:115000});await wait(450);
+ let child=JSON.parse(read(path.join(data,'conversations.json'))).find(x=>x.residentTwin);
+ assert(child&&child.residentTwin.sources.length===2);
+ console.log('NEW',lang,child.characterName,JSON.stringify(child.messages.map(m=>m.text)).slice(0,550));
+ write(path.join(dir,lang+'-name.json'),{name:child.characterName,method:child.residentTwin.method});
+ await city('three');await snap('birth',{ms:2900,point:flag,focus:pop});
+ await snap('flight',{ms:4300,animate:async()=>{await wait(180);await click(flag)}});
+ await snap('arrival',{ms:2300,point:back,focus:'#village-visit-marker'});
+ await click(back);await wait(640);
+ const childTab='[data-chat-group="'+child.chatGroup.id+'"]';await snapshot('three',childTab);await click(childTab);await wait(650);
+ await snap('child');
+ const notice=loc('.chat-panel.selected [data-twin-origin]:visible');
+ if(await notice.isVisible()){
+    if(!await notice.evaluate(d=>d.open))await click(summary);
+    await snap('parents',{point:notice.locator('button').last()});
+    await click(notice.locator('button').last());await wait(450);await snapshot('origin',childTab);
+    await click(childTab);await wait(550)
  }
- if(n==='work'){
-  await online();
-  const ask=sales[lang].messages[0].text;
-  await p.fill('#prompt',ask);
-  await snap('request',{focus:'#prompt',point:'#send-btn'});
-  await click('#send-btn');await wait(420);
-  await snap('sent',{point:'#workspace-map-tab'});
-  await map();
-  const record=p.locator('#village-work-board .work-record').filter({hasText:sales[lang].characterName}).first();
-  await snap('working',{ms:4300,focus:record});
-  const v=JSON.parse(read(control));v.holdTurnCompletions=false;write(control,v);
-  await wait(800);
-  await snap('done',{ms:2000,focus:record,point:record});
-  await click(record);await wait(260);
-  const link='.village-work-dialog footer button';
-  await snap('detail',{point:link,focus:'.village-work-dialog'});
-  await click(link);await wait(450);
-  await snap('answer',{focus:p.locator('.chat-panel.selected .msg.assistant').last()});
-  // Capture the actual self-contained report returned for this sample as a document, separately from the app.
-  const file=path.join(root,'recording','brief-'+lang+'.html');
-  const jpg=await app.evaluate(async({BrowserWindow},f)=>{
-    const w=new BrowserWindow({width:1060,height:530,useContentSize:true,show:false,frame:false,webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true,javascript:false}});
-    try{await w.loadFile(f);await new Promise(r=>setTimeout(r,400));return (await w.webContents.capturePage()).resize({width:1060}).toJPEG(96).toString('base64')}finally{w.destroy()}
-  },file);
-  fs.writeFileSync(path.join(dir,lang+'-brief-0.jpg'),Buffer.from(jpg,'base64'));
-  write(path.join(dir,lang+'-brief.json'),{times:[0]});
-  return;
+ await snapshot('idea','#chat-chatgpt-login');await click('#chat-chatgpt-login');await snapshot('consent','#inline-cloud-choice-accept');
+ await click('#inline-cloud-choice-accept');await q('#chat-switch-local').waitFor({timeout:12000});await wait(600);
+ if(await q(childTab).isVisible())await click(childTab);
+ await snapshot('codex','#chat-scope');await click('#chat-scope');await snapshot('king','#royal-confirm');await click('#royal-confirm');await wait(650);
+ if(await q('#royal-permissions').isVisible()){await snapshot('allowed','#royal-back');await click('#royal-back')}
+ await p.fill('#prompt',subject.prompt);await wait(400);await snapshot('ask','#send-btn');await click('#send-btn');await wait(350);
+ if(await q('#inline-cloud-choice-accept').isVisible()){await snapshot('share','#inline-cloud-choice-accept');await click('#inline-cloud-choice-accept')}
+ await wait(550);await snapshot('wait',map);await jump();
+ const record=p.locator('#village-work-board .work-record').filter({hasText:child.characterName}).first();
+ await city('progress');await snap('working',{ms:4000,point:record,focus:record});
+ const v=JSON.parse(read(control));v.holdTurnCompletions=false;write(control,v);
+ await wait(1100);await city('complete');await snap('done',{ms:2200,point:record,focus:record});
+ const building='[data-village-project="'+child.id+'"]';
+ if(await q(building).count()){
+   console.log('BUILDING',lang,await q(building).getAttribute('data-stage'),await q(building).isVisible());
+   await click(people);await wait(280);
+   const goto=p.locator('#resident-twin-results .twin-result button').first();
+   await goto.scrollIntoViewIfNeeded();await snapshot('find',goto);
+   await snap('return',{ms:3950,animate:async()=>{await wait(220);await click(goto)}});
+   await city('onsite');await snap('house',{ms:3200});
+   if(await q('#village-zoom-in').isVisible()){
+    await click('#village-zoom-in');await click('#village-zoom-in');await wait(360);await snap('closeup',{ms:2300})
+   }
  }
- if(n===4){
-   await snap('yui',{point:group('ren')});
-   await tab('ren');await snap('ren',{point:'#workspace-map-tab'});
-   await map();
-   await snap('island',{ms:4900,point:'#village-resident-twin',focus:'#village-population'});
-   await click('#village-leader-toggle');await wait(1400);
-   await snap('leader',{ms:3150});
-   await click('#village-resident-twin');await wait(400);
-   await snap('growth',{ms:500,point:'#resident-twin-resume',focus:'#resident-twin-growth'});
-   await click('#resident-twin-resume');await wait(450);
-   await snap('resume',{point:'#resident-twin-close'});
-   return;
- }
- const child=n===5?'finn':'luna';
- if(n===5){
-   await tab('mio');await snap('mio',{point:group('haru')});
-   await tab('haru');await snap('haru',{point:'#workspace-map-tab'});
- }
- await map();
- await snap('notice'+n,{ms:3500,point:'#birth-notice',focus:'#birth-notice'});
- await snap('flight'+n,{ms:5450,animate:async()=>{await wait(190);await p.locator('#birth-notice').click()}});
- await snap('visit'+n,{ms:2900,focus:'#village-visit-marker',point:'#birth-visit-return'});
- await click('#birth-visit-return');await wait(2600);
- await snap('all'+n,{ms:3600,point:'#town-nav-chat',focus:'#village-population'});
- await click('#town-nav-chat');await wait(430);await snap('tabs'+n,{point:group(child)});
- await tab(child);
- const origin='[data-twin-origin]:visible';
- const details=p.locator(origin).first();
- await snap('chat'+n,{point:origin+' summary'});
- if(!await details.evaluate(e=>e.open))await click(origin+' summary');
- const src=details.locator('button').last();
- await snap('source'+n,{focus:origin,point:src});
- await click(src);await wait(500);
- await snap('sourceChat'+n,{point:'#workspace-map-tab'});
+ await click(record);await wait(480);await snap('details');
+ const link='.village-work-dialog footer button';if(await q(link).isVisible())await click(link);else{await p.keyboard.press('Escape');await click(back);await click(childTab)}
+ await wait(580);await snap('receipt');console.log('OK',lang,(await p.locator('body').innerText()).includes(subject.result.slice(0,11)));
 }
-(async()=>{
-for(const lang of ['ja','en'])for(const n of ['work','new',4,5,6]){
- console.log('CHECK',lang,n);
- try{await run(lang,fixture(n),async ctx=>{
-  try{await performanceScene(ctx,n)}
-  catch(e){console.log('FAIL',lang,n,e.message.slice(0,420));await ctx.snap('issue'+n)}
- })}catch(e){console.log('ERROR',lang,n,e.message.slice(0,360))}
-}
-})().catch(e=>{console.error('ERROR',e.message.slice(0,350));process.exitCode=1})
+(async()=>{for(const lang of ['ja','en']){
+ try{await run(lang,fixture,storyRun)}catch(e){console.error('ERROR',lang,String(e.stack||e).slice(0,530))}
+}})().catch(e=>{console.error('ERROR',e.message.slice(0,280));process.exitCode=1})
