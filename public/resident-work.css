@@ -17,7 +17,7 @@
 #resident-work li+li { border-top:1px solid #ffffff17 }
 #resident-work .rw-kind { padding:9px 3px; width:52px; border-radius:7px; background:#d8b7741c; color:#f0ce93; font:bold 12px monospace; text-align:center }
 #resident-work small { display:block; margin-top:4px; color:#bad0c8; font-size:13px }
-#resident-work footer { border-top:1px solid #d2b77f44; justify-content:space-between; color:#c4d8cd; font-size:13px }
+#resident-work footer { height:auto; min-height:0; letter-spacing:normal; background:#142d2d; font-family:inherit; border-top:1px solid #d2b77f44; justify-content:space-between; color:#c4d8cd; font-size:13px }
 #resident-work footer p { margin:0; line-height:1.5 }
 #resident-work button { flex-shrink:0; min-height:38px; white-space:nowrap; padding:7px 14px; border-radius:9px; cursor:pointer }
 #resident-work button.primary { background:#efd194; color:#142b2b; border:1px solid #f4daaa }
