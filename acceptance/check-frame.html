@@ -1,0 +1,17 @@
+<script>
+addEventListener('load',async()=>{
+  const get=id=>document.getElementById(id);
+  const bridge=!!window.desktop;
+  let protectedParent=false;
+  try { void parent.document.body } catch { protectedParent=true }
+  get('book').selectedIndex=1;
+  const book=get('book').value;
+  get('reserve').click();
+  const locker=get('pickup').innerText.includes('5156')&&get('locker').offsetWidth>0;
+  get('locker').click();
+  const read=get('receipt').innerText.includes(book)&&get('receipt').innerText.includes('線路が現れた')&&get('reset').offsetWidth>0;
+  get('reset').click();
+  const returned=get('receipt').hidden&&get('reserve').offsetWidth>0;
+  parent.postMessage({test:'readbook',book,locker,returned,bridge,ok:returned&&read&&locker&&protectedParent&&!bridge},'*');
+});
+</script>

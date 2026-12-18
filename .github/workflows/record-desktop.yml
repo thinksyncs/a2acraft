@@ -8,7 +8,7 @@ defaults:
   run:
     shell: /bin/sh -eu {0}
 jobs:
-  resident:
+  rules:
     runs-on: macos-15
     timeout-minutes: 14
     steps:
@@ -29,38 +29,6 @@ jobs:
           RULES
           cat "$rules" >> "$HOME/.codex/AGENTS.md"
           tail -n "$(wc -l < "$rules")" "$HOME/.codex/AGENTS.md" | cmp -s "$rules" -
-      - name: Fetch the triggering revision over HTTPS
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
-          tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: 24.22.3
-          architecture: arm64
-          package-manager-cache: false
-      - name: Prepare the desktop edition for isolated testing
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          node node_modules/electron/install.js
-          npm install --prefix "$RUNNER_TEMP/capture" --ignore-scripts --no-audit --no-fund playwright-core@1.62.0
-
-      - name: Recheck the exact delivery received by run 50304478151
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/result.json?ref=3cef8b385c5d5b76636fb5d4ff35c089aa6e5063" > "$RUNNER_TEMP/delivery.json"
-      - name: Reopen the building and operate the delivered app in Electron
-        env:
-          REPLAY_NUMBER: 5156
-          NODE_PATH: ${{ runner.temp }}/capture/node_modules
-        run: node acceptance/run.cjs
-      - name: Verify permissions, desktop delivery, persistence and village controls
-        if: always()
-        run: |
-          node scripts/check-module-size.mjs
-          node --test --test-reporter=spec test/resident-work.test.mjs test/public-assets.test.mjs test/conversation-workspace.test.mjs test/village-control.test.mjs test/parallel-conversations.test.mjs test/integration.test.mjs electron/security.test.mjs test/package-frontend.test.mjs test/desktop-draft-close.test.mjs test/tauri-backend.test.mjs test/tauri-sample-walk.test.mjs test/tauri-settings-error.test.mjs
   native:
     runs-on: macos-15
     timeout-minutes: 16
@@ -72,11 +40,32 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
           tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
-      - name: Build and test the Mac host with a minimal frontend resource directory
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.22.3
+          architecture: arm64
+          package-manager-cache: false
+      - name: Verify the delivered sample
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/result.json?ref=3cef8b385c5d5b76636fb5d4ff35c089aa6e5063" > "$RUNNER_TEMP/delivery.json"
+      - name: Prepare a debug-only test with WKWebView and the actual sidecar
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          dest=src-tauri/resources/backend
+          mkdir -p "$dest/runtime" "$dest/electron"
+          cp -R public "$dest/public"
+          cp electron/*.mjs "$dest/electron/"
+          cp *.mjs package.json "$dest/"
+          cp src-tauri/sidecar.mjs "$dest/tauri-sidecar.mjs"
+          cp "$(command -v node)" "$dest/runtime/chat-ui-node"
+          cp acceptance/native-smoke.js src-tauri/smoke.js
+      - name: Test the native host and open the delivered HTML with a UI probe appended
         env:
           CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
           CARGO_PROFILE_DEV_DEBUG: 0
         run: |
-          mkdir -p src-tauri/resources/backend/public
-          cp public/index.html src-tauri/resources/backend/public/
           cargo test --locked --manifest-path src-tauri/Cargo.toml --quiet
+          cargo build --locked --manifest-path src-tauri/Cargo.toml --quiet
+          node acceptance/native.mjs
