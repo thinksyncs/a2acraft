@@ -8,13 +8,13 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 [ブラウザでサンプルの会話を試す](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。住民への質問を選ぶと、その場で用意された返事が読めます。ログインやインストールは不要です。
 
-[![Codexの仕事を、村で見渡す。1分の紹介動画を見る](media/poster-ja-sales.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
+[![夜の駅に、図書館を。1分の紹介動画を見る](media/poster-ja-moon.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
 
-架空の4店舗の売上を集計し、会議資料を1枚にまとめる仕事をCodexに依頼しました。冒頭では、村で進捗を確認し、返信と資料を開くまでを実行記録から再現しています。
+閉館に間に合わないユイと、夜の駅に空きロッカーを見つけたレン。二人の会話がつながったとき、どんな仕事が生まれるでしょうか。[動画に登場する「月夜文庫」を試す](https://thinksyncs.github.io/a2acraft/night/?lang=ja)
 
-[ナレーション付きの1分紹介を見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [四国めたんの音声で3分24秒の解説を見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough)
+[ナレーション付きの1分紹介を見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [四国めたんの音声で1分50秒の解説を見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough)
 
-[紹介の日本語字幕](site/work-ja.vtt) · [解説の日本語字幕](site/tour-ja.vtt) · ナレーション　VOICEVOX:四国めたん
+[紹介の日本語字幕](site/moon-ja.vtt) · [解説の日本語字幕](site/moon-tour-ja.vtt) · ナレーション　VOICEVOX:四国めたん
 
 ## 会話を始める
 
@@ -47,7 +47,7 @@ Agentたちは役割を分担し、見つけたことを伝え合い、成果を
 - **リポジトリは家に。** プロジェクトが建物として形になり、仕事の進み具合が街に表れます。
 - **テーマが世界の形に。** ズームアウトすると、近いテーマの街は近くに、異なるアイデアの街は遠くに。新しい協力から、次の街が生まれます。
 
-3分のデモは、港に住む4人の架空の会話から始まります。ユイとレンは朝市の話、ミオとハルは灯台の話。それぞれの組み合わせから新しい会話が自動で生まれ、村人は6人になります。誕生のお知らせから地図に移動し、二人が持ち寄った元の発言をたどれます。
+動画はElectron版のサンプル会話を使って収録しました。住民の対話から三人目が生まれ、その会話で利用者がCodexにアプリを依頼します。Codexの応答部分は再現で、建物は会話から推定した開発状況です。「月夜文庫」は実際にブラウザで動かせる試作品です。
 
 ## 現在の試作版
 

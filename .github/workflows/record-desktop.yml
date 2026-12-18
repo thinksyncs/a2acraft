@@ -1,4 +1,4 @@
-name: Edit Moonlit Library
+name: Check both films and all book choices
 on:
   push:
     branches: [media/record-desktop-0435]
@@ -9,12 +9,8 @@ defaults:
   run:
     shell: /bin/sh -eu {0}
 jobs:
-  edit:
-    strategy:
-      fail-fast: false
-      matrix:
-        film: [short, tour]
-    runs-on: macos-15
+  check:
+    runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
       - &runner_rules
@@ -40,107 +36,31 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
           tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: desktop-capture
-          path: library
-          run-id: 50295155293
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: desktop-capture
-          path: frames
-          run-id: 50296516710
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: moon-sound
-          path: audio
-          run-id: 50295441602
-          github-token: ${{ github.token }}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - name: Prepare audio and video tools
-        run: python -m pip install --disable-pip-version-check numpy scipy pillow imageio-ffmpeg==0.6.0
-      - name: Check shots and script
-        run: |
-          python -m py_compile recording/edit.py recording/voice.py recording/score.py recording/mix.py
-          python -c "from pathlib import Path; print([p.name for p in Path('frames').glob('ja-*.json')])"
-      - name: Fit new takes to the recorded residents
-        run: |
-          python recording/download.py
-          python -m pip install --disable-pip-version-check ./voicevox_core*.whl kokoro-onnx==0.6.1
-          python recording/voice.py ja ${{ matrix.film }}
-          python recording/voice.py en ${{ matrix.film }}
-      - name: Score and mix narration
-        run: |
-          python recording/score.py ${{ matrix.film }}
-          python recording/mix.py ${{ matrix.film }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: audio-${{ matrix.film }}
-          path: mix-*.wav
-          retention-days: 3
-      - name: Edit, encode and decode both versions
-        run: |
-          python recording/edit.py ${{ matrix.film }} ja
-          python recording/edit.py ${{ matrix.film }} en
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          path: deliver
-          name: films-${{ matrix.film }}
-          compression-level: 0
-          retention-days: 3
-  prepare:
-    name: Save only allowlisted media for independent review
-    needs: edit
-    runs-on: ubuntu-latest
-    timeout-minutes: 9
-    permissions:
-      contents: write
-    steps:
-      - *runner_rules
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: films-*
-          merge-multiple: true
-          path: deliver
-      - name: Store immutable blobs without updating any branch
+      - name: Wait for the two rendered cuts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          /usr/bin/python3 - <<'MEDIA'
-          import base64,hashlib,os,re,json,urllib.request,pathlib,time
-          root=pathlib.Path("deliver")
-          expected={f'a2acraft-{lang}-moon{tour}{review}.mp4' for lang in ['ja','en'] for tour in ['','-tour'] for review in ['','-review']}|{f'poster-{lang}-moon.jpg' for lang in ['ja','en']}
-          assert {p.name for p in root.iterdir()}==expected
-          def post(kind,data):
-              assert kind in ['blobs','trees','commits']
-              r=urllib.request.Request('https://api.github.com/repos/thinksyncs/a2acraft/git/'+kind,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json'},data=json.dumps(data).encode())
-              with urllib.request.urlopen(r,timeout=165) as response:
-                  sha=json.load(response)['sha']
-              assert re.fullmatch('[a-f0-9]{40}',sha)
-              return sha
-          items=[]; report={}
-          def save(name,raw):
-              sha=post('blobs',dict(encoding='base64',content=base64.b64encode(raw).decode('ascii')))
-              assert hashlib.sha1(b'blob '+str(len(raw)).encode('ascii')+b'\x00'+raw).hexdigest()==sha
-              items.append(dict(type='blob',mode='100644',path=name,sha=sha))
-              return sha
-          for name in sorted(expected,key=lambda x:('-review' not in x,x)):
-              path=root/name
-              assert path.is_file() and not path.is_symlink() and 0<path.stat().st_size<85*1024*1024
-              raw=path.read_bytes()
-              assert (name.endswith('.mp4') and raw[4:8]==b'ftyp') or (name.endswith('.jpg') and raw.startswith(b'\xff\xd8\xff'))
-              report[name]={'size':len(raw),'checksum':hashlib.sha256(raw).hexdigest()}
-              if '-review' in name:
-                  chunks=[raw[i:i+670000] for i in range(0,len(raw),670000)]
-                  for i,c in enumerate(chunks):save(name+f'.part{i}',c)
-                  report[name]['parts']=len(chunks)
-              else:report[name]['sha']=save(name,raw)
-              print('SAVED',name,json.dumps(report[name]),flush=True)
-          tree=post('trees',dict(tree=items))
-          revision=post('commits',dict(tree=tree,message='Candidate Moonlit Library films for independent review',parents=[]))
-          print("UPLOAD",json.dumps({"revision":revision,"files":report}),flush=True)
-          MEDIA
+          for i in $(seq 1 55)
+          do
+            done_count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/50296954517/jobs" --jq '[.jobs[] | select(.name | startswith("edit (")) | select(.conclusion == "success")] | length')"
+            [ "$done_count" -eq 2 ] && break
+            failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/50296954517/jobs" --jq '[.jobs[] | select(.name | startswith("edit (")) | select(.conclusion == "failure")] | length')"
+            [ "$failed" -eq 0 ] || exit 1
+            sleep 10
+          done
+          [ "$done_count" -eq 2 ]
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50296954517
+          pattern: films-*
+          merge-multiple: true
+          path: media
+      - run: python3 site/build.py _site --revision "$GITHUB_SHA"
+      - name: Check the published conversation sample in Japanese and English
+        env:
+          UX_OUTPUT_DIR: ${{ runner.temp }}/visual-ux/web
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sample-check"
+          "$RUNNER_TEMP/sample-check/bin/pip" install --disable-pip-version-check playwright==1.62.0
+          CHROMIUM_PATH="$(command -v google-chrome)" "$RUNNER_TEMP/sample-check/bin/python" site/try/test_sample.py _site

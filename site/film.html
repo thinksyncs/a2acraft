@@ -6,10 +6,10 @@
   <meta name="description" content="$summary">
   <meta property="og:title" content="$title">
   <meta property="og:description" content="$summary">
-  <meta property="og:image" content="https://thinksyncs.github.io/a2acraft/media/poster-${lang}-sales.jpg">
+  <meta property="og:image" content="https://thinksyncs.github.io/a2acraft/media/poster-${lang}-moon.jpg">
   <title>$title</title>
   <link rel="icon" href="${prefix}media/icon.png">
-  <link rel="stylesheet" href="${prefix}film.css?v=village">
+  <link rel="stylesheet" href="${prefix}film.css?v=moon-1">
   <script src="${prefix}film.js?v=chapters-2" defer></script>
   <link rel="canonical" href="https://thinksyncs.github.io/a2acraft/${language_dir}download/">
   <link rel="alternate" hreflang="ja" href="https://thinksyncs.github.io/a2acraft/download/">
@@ -51,50 +51,56 @@
         <div data-film="demo">
           <h2 id="film">$trailer_title</h2>
           <p class="section-intro">$trailer_description</p>
-          <video id="trailer-player" controls playsinline preload="none" width="1280" height="720"
-                 poster="${prefix}media/poster-${lang}-sales.jpg" aria-label="$trailer_title">
-            <source src="${prefix}media/a2acraft-${lang}-village.mp4?v=sales-1" type="video/mp4">
-            <track kind="captions" src="${prefix}media/story-${lang}.vtt?v=sales-1" srclang="$lang" label="$caption_language">
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=sales-1">$short_label (MP4)</a>
+          <video id="trailer-player" controls playsinline preload="none" width="1440" height="810"
+                 poster="${prefix}media/poster-${lang}-moon.jpg" aria-label="$trailer_title">
+            <source src="${prefix}media/a2acraft-${lang}-village.mp4?v=moon-1" type="video/mp4">
+            <track kind="captions" src="${prefix}media/story-${lang}.vtt?v=moon-1" srclang="$lang" label="$caption_language">
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=moon-1">$short_label (MP4)</a>
           </video>
           <div class="scene-links links" role="group" aria-label="$trailer_scenes">
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=sales-1#t=3" data-start="3"><time datetime="PT3S">0:03</time> $request_scene</a>
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=sales-1#t=7.2" data-start="7.2"><time datetime="PT7.2S">0:07</time> $status_scene</a>
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=sales-1#t=18.68" data-start="18.68"><time datetime="PT18.68S">0:19</time> $report_scene</a>
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=sales-1#t=24" data-start="24"><time datetime="PT24S">0:24</time> $market_scene</a>
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=sales-1#t=40.8" data-start="40.8"><time datetime="PT40.8S">0:41</time> $local_scene</a>
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=sales-1#t=50.4" data-start="50.4"><time datetime="PT50.4S">0:50</time> $castle_scene</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=moon-1#t=11.5" data-start="11.5"><time datetime="PT11.5S">0:11</time> $first_chats</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=moon-1#t=25" data-start="25"><time datetime="PT25S">0:25</time> $third_resident</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=moon-1#t=33" data-start="33"><time datetime="PT33S">0:33</time> $idea_scene</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=moon-1#t=37.5" data-start="37.5"><time datetime="PT37.5S">0:37</time> $request_scene</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=moon-1#t=46" data-start="46"><time datetime="PT46S">0:46</time> $new_building</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=moon-1#t=54" data-start="54"><time datetime="PT54S">0:54</time> $locker_scene</a>
           </div>
           <div class="film-edition"><span>$trailer_info · $voice_credit</span><a href="$other_trailer">$other_audio</a></div>
         </div>
         <div id="walkthrough" data-film="walkthrough">
           <h2 id="tour-title">$film_title</h2>
           <p class="section-intro">$film_description</p>
-          <video id="demo-player" controls playsinline preload="none" width="1280" height="720"
+          <video id="demo-player" controls playsinline preload="none" width="1440" height="810"
                  poster="${prefix}media/$tour_poster" aria-label="$video_label">
             <source src="${prefix}media/$film_file" type="video/mp4">
-            <track kind="captions" src="${prefix}media/${caption_set}-ja.vtt?v=sales-1" srclang="ja" label="$ja_track_label"$ja_default>
-            <track kind="captions" src="${prefix}media/${caption_set}-en.vtt?v=sales-1" srclang="en" label="English"$en_default>
+            <track kind="captions" src="${prefix}media/${caption_set}-ja.vtt?v=moon-1" srclang="ja" label="$ja_track_label">
+            <track kind="captions" src="${prefix}media/${caption_set}-en.vtt?v=moon-1" srclang="en" label="English">
             <a href="${prefix}media/$film_file">$download</a>
           </video>
           <div class="scene-links links" role="group" aria-label="$scenes">
-            <a href="${prefix}media/$film_file#t=3" data-start="3"><time datetime="PT3S">0:03</time> $request_scene</a>
-            <a href="${prefix}media/$film_file#t=7.2" data-start="7.2"><time datetime="PT7.2S">0:07</time> $status_scene</a>
-            <a href="${prefix}media/$film_file#t=18.68" data-start="18.68"><time datetime="PT18.68S">0:19</time> $report_scene</a>
-            <a href="${prefix}media/$film_file#t=74" data-start="74"><time datetime="PT74S">1:14</time> $market_birth</a>
-            <a href="${prefix}media/$film_file#t=141" data-start="141"><time datetime="PT141S">2:21</time> $light_birth</a>
+            <a href="${prefix}media/$film_file#t=18" data-start="18"><time datetime="PT18S">0:18</time> $first_chats</a>
+            <a href="${prefix}media/$film_file#t=37" data-start="37"><time datetime="PT37S">0:37</time> $third_resident</a>
+            <a href="${prefix}media/$film_file#t=62" data-start="62"><time datetime="PT62S">1:02</time> $work_permission</a>
+            <a href="${prefix}media/$film_file#t=67" data-start="67"><time datetime="PT67S">1:07</time> $request_scene</a>
+            <a href="${prefix}media/$film_file#t=85" data-start="85"><time datetime="PT85S">1:25</time> $new_building</a>
+            <a href="${prefix}media/$film_file#t=92" data-start="92"><time datetime="PT92S">1:32</time> $sample_scene</a>
           </div>
           <div class="film-edition"><span>$film_info</span><a href="$other_film">$other_audio</a></div>
           <div class="film-edition">$voice_credit</div>
         </div>
+        <div class="read-next">
+          <a class="download-cta" href="${prefix}night/?lang=$lang">$prototype <span aria-hidden="true">→</span></a>
+          <span>$prototype_note</span>
+        </div>
+        <p class="footage-note">$source_note</p>
         <details class="film-links">
           <summary>$film_downloads</summary>
           <div class="links">
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=sales-1" download>$short_label (MP4)</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=moon-1" download>$short_label (MP4)</a>
             <a href="${prefix}media/$film_file" download>$full_label (MP4)</a>
-            <a href="${prefix}media/story-${lang}.vtt?v=sales-1" download>$short_label · $caption_label (VTT)</a>
-            <a href="${prefix}media/${caption_set}-ja.vtt?v=sales-1" download>$full_label · $japanese_captions (VTT)</a>
-            <a href="${prefix}media/${caption_set}-en.vtt?v=sales-1" download>$full_label · $english_captions (VTT)</a>
+            <a href="${prefix}media/story-${lang}.vtt?v=moon-1" download>$short_label · $caption_label (VTT)</a>
+            <a href="${prefix}media/${caption_set}-ja.vtt?v=moon-1" download>$full_label · $japanese_captions (VTT)</a>
+            <a href="${prefix}media/${caption_set}-en.vtt?v=moon-1" download>$full_label · $english_captions (VTT)</a>
           </div>
         </details>
       </section>

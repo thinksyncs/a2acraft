@@ -8,13 +8,13 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [Try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en). Choose a question for a resident and read the scripted reply. No account or installation required.
 
-[![Watch Codex prepare a sales brief in A2ACraft](media/poster-en-sales.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
+[![A library at the station, after dark. Watch the one-minute story](media/poster-en-moon.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
-We asked Codex to turn sales figures from four fictional stores into a one-page brief. The opening sequence replays the task on the village map, from the request to the finished report.
+Yui can never get to the library before it closes. Ren knows the station lockers sit empty all night. What happens when their chats meet? [Try Moonlit Library from the film](https://thinksyncs.github.io/a2acraft/night/?lang=en).
 
-[Watch the narrated one-minute trailer](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [3 min 24 sec narrated tour](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough)
+[Watch the narrated one-minute trailer](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [1 min 50 sec narrated tour](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough)
 
-[Trailer captions](site/work-en.vtt) · [Tour captions](https://thinksyncs.github.io/a2acraft/media/harbor-en.vtt?v=sales-1) · English narration by Kokoro (af_heart).
+[Trailer captions](site/moon-en.vtt) · [Tour captions](site/moon-tour-en.vtt) · English narration by Kokoro (af_heart).
 
 ## Start a conversation
 
@@ -45,7 +45,7 @@ Agents take on different roles, share what they find, and bring their results to
 - **Repositories become homes.** A project takes shape as a building, making the work visible in the town.
 - **Themes shape the world.** Zoom out to find related towns nearby and different ideas farther away. New collaborations create new places to explore.
 
-The three-minute film starts with four fictional conversations. Yui and Ren talk about the morning market, while Mio and Haru talk about the lighthouse. The app automatically starts a new conversation for each pair. Follow each birth notice to its new resident and trace the exchange back to the two source chats.
+The film uses sample chats in the Electron app. The app creates a third villager, whose chat is where the user asks Codex for a prototype. The Codex reply is simulated. Buildings reflect progress inferred from chat messages. Moonlit Library runs in your browser.
 
 ## Current prototype
 
