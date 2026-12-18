@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/quint.yml'
       - 'formal/**'
+      - 'README*.md'
+      - 'docs/mac-first-start*.md'
+      - 'site/build.py'
       - 'docs/village-encounter-tasks.md'
       - 'docs/resident-twin.md'
       - 'agent-board-tools.mjs'
@@ -20,6 +23,7 @@ on:
       - 'project-codex.mjs'
       - 'resident-*.mjs'
       - 'schedules.mjs'
+      - 'send-delivery.mjs'
       - 'server.mjs'
       - 'todos.mjs'
       - 'work-quests.mjs'
@@ -29,6 +33,7 @@ on:
       - 'public/character-appearance.js'
       - 'public/conversation-affinity.js'
       - 'public/discovery-*.js'
+      - 'public/draft-persistence.js'
       - 'public/send-delivery.js'
       - 'public/world-dialogue.js'
       - 'public/village*.js'
@@ -36,6 +41,8 @@ on:
       - 'public/handoff-document-url.js'
       - 'test/*encounter*.mjs'
       - 'test/discovery-*.mjs'
+      - 'test/draft-persistence.test.mjs'
+      - 'test/send-delivery.test.mjs'
       - 'test/resident-*.mjs'
       - 'test/village-team-send.test.mjs'
       - 'test/village-party-control.test.mjs'
@@ -80,15 +87,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+            --jq '[.[] | {tag_name, draft, prerelease, assets: [.assets[] | {name, state, size, digest}]}]' \
+            > "$RUNNER_TEMP/published-mac-releases.json"
           tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.3
           package-manager-cache: false
+      - name: Compare the Mac download links with published ZIP metadata
+        run: node formal/release-check.mjs "$RUNNER_TEMP/published-mac-releases.json"
       - name: Install the locked model checker
         working-directory: formal
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Check reachable states and compare five models with the application
+      - name: Check reachable states and compare model traces with the application
         working-directory: formal
         run: npm test --script-shell=/bin/sh
       - name: Run focused regression tests
@@ -99,3 +111,4 @@ jobs:
           test/discovery-code.test.mjs test/discovery-store.test.mjs
           test/resident-growth-provenance.test.mjs
           test/policy.test.mjs test/project-codex-permissions.test.mjs
+          test/draft-persistence.test.mjs test/send-delivery.test.mjs

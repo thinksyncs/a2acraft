@@ -2,14 +2,14 @@
 
 [English](mac-first-start.en.md)
 
-Mac 用 ZIP は **Tauri 版 0.4.33** です。地図と会話の操作は Electron 版と共通です。保存先は版ごとに異なり、過去の会話や下書きを引き継ぐため、保存フォルダの名前には旧名の `chatui` や `chat-ui` が残っています。
+Mac 用 ZIP は **Tauri 版 0.4.34** です。地図と会話の操作は Electron 版と共通です。保存先は版ごとに異なり、過去の会話や下書きを引き継ぐため、保存フォルダの名前には旧名の `chatui` や `chat-ui` が残っています。
 
 初回起動ではローカルの会話画面が開きます。「設定 → 言語」で **English** と **日本語** を選べます。選択は次回の起動にも引き継がれます。会話や下書き、取り込んだ履歴は元の言語で表示します。
 
 ## アプリを入れる
 
 1. Appleメニューの「このMacについて」で、お使いのMacを確認します。今回の確認版はApple Mシリーズの `arm64` が対象です。Intel Macは文書取り込み用部品が未対応のため、配布対象に含めません。
-2. [Mac 版の配布ページ](https://thinksyncs.github.io/a2acraft/download/)から公証済みの Tauri 版 0.4.33（ZIP）をダウンロードします。ZIPのSHA-256は[0.4.33のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)の **Assets** に、対応するmacOSのバージョンは[READMEの「Macで試す」](../README.ja.md#macで試す)に記載しています。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
+2. [Mac 版の配布ページ](https://thinksyncs.github.io/a2acraft/download/)から公証済みの Tauri 版 0.4.34（ZIP）をダウンロードします。ZIPのSHA-256は[0.4.34のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.34-tauri)の **Assets** に、対応するmacOSのバージョンは[READMEの「Macで試す」](../README.ja.md#macで試す)に記載しています。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
 3. コピーしたアプリを開きます。利用する側でNode.jsやHomebrewを用意する必要はありません。
 
 ## 画面の読み取りを支援する
@@ -108,7 +108,7 @@ A2ACraftのソースを使う仕事は、村の「開発の全体マップ」→
 
 アプリ本体の置き換えと、保存済みデータの削除は別です。更新時にApplication Support内のデータを削除しないでください。クラウド同期や端末間の自動移行は行いません。
 
-「接続せずに開く」で使っていた場合、再読み込みや再起動のあとにConnect画面へ戻ります。もう一度「接続せずに開く」を選ぶと、保存した下書きと会話表示を開けます。Connect画面が出ること自体は、下書きの消失を意味しません。
+再起動するとローカルの会話画面が開きます。保存した下書きは、送信先と操作中の役を選んで確認できます。オンラインで作業を続けるときは、接続状態と利用枠を確認してください。
 
 ## 起動や接続がうまくいかないとき
 
