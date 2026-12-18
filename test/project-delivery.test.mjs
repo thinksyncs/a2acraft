@@ -71,6 +71,16 @@ test('Pages evidence accepts the earlier reviewed workflow and rejects an unknow
   }
 });
 
+test('Pages evidence requires both reviewed first-reply scripts, even after a successful deployment', async () => {
+  for (const path of ['site/try/test_sample.py', 'site/try/test_published.py']) {
+    const f = fixture();
+    f.table.get(`git/trees/${mergeSha}?recursive=1`).tree.find(entry => entry.path === path).sha = headSha;
+    const data = await f.read();
+    assert.equal(byKind(data, 'deployment')[0].status, 'success');
+    assert.equal(byKind(data, 'web-test').length, 0, path);
+  }
+});
+
 test('records the reviewed production checks only for the exact repo, revision, public asset, digest and attempt', async () => {
   const data = await fixture().read();
   for (const kind of ['deployment','release','asset','web-test','candidate-signature','candidate-notarization','download','signature','notarization','installation']) {

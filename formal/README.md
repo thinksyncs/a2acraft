@@ -33,7 +33,8 @@ node --test test/encounter-runner.test.mjs test/encounter-todo.test.mjs test/vil
   test/village-team-send.test.mjs test/village-party-control.test.mjs \
   test/discovery-code.test.mjs test/discovery-store.test.mjs test/resident-growth-provenance.test.mjs \
   test/policy.test.mjs test/project-codex-permissions.test.mjs \
-  test/draft-persistence.test.mjs test/send-delivery.test.mjs test/chat-reply.test.mjs
+  test/draft-persistence.test.mjs test/send-delivery.test.mjs test/chat-reply.test.mjs \
+  test/project-delivery.test.mjs
 node formal/release-check.mjs
 ```
 
@@ -61,6 +62,9 @@ The download check compares both READMEs and Mac guides to the release
 selected by Pages. CI also reads public release metadata to check that the
 linked ZIP is uploaded with a size and SHA-256 digest. A new tag can appear
 while a build is still running. This check does not download, sign or open the ZIP.
+When a Pages or Mac verifier changes, review its checks before adding its exact
+file or directory ID to the [delivery evidence rules](../project-delivery.mjs).
+The regression tests also check that unknown scripts cannot attest to a successful launch or reply.
 
 ## Inspect a failure
 

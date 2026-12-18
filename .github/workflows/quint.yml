@@ -9,6 +9,15 @@ on:
       - 'README*.md'
       - 'docs/mac-first-start*.md'
       - 'site/build.py'
+      - 'site/try/test_sample.py'
+      - 'site/try/test_published.py'
+      - '.github/workflows/film-pages.yml'
+      - '.github/workflows/notarized-macos.yml'
+      - 'scripts/package-macos-ci.py'
+      - 'scripts/verify-macos-first-launch.sh'
+      - 'scripts/macos-first-launch/**'
+      - 'project-delivery.mjs'
+      - 'test/project-delivery.test.mjs'
       - 'docs/village-encounter-tasks.md'
       - 'docs/resident-twin.md'
       - 'docs/chat-experience.ja.md'
@@ -118,3 +127,4 @@ jobs:
           test/resident-growth-provenance.test.mjs
           test/policy.test.mjs test/project-codex-permissions.test.mjs
           test/draft-persistence.test.mjs test/send-delivery.test.mjs test/chat-reply.test.mjs
+          test/project-delivery.test.mjs
