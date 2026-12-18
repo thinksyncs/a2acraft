@@ -1,4 +1,4 @@
-name: Check both films and all book choices
+name: Record pickup narration
 on:
   push:
     branches: [media/record-desktop-0435]
@@ -9,8 +9,12 @@ defaults:
   run:
     shell: /bin/sh -eu {0}
 jobs:
-  check:
-    runs-on: ubuntu-latest
+  record:
+    strategy:
+      fail-fast: false
+      matrix:
+        film: [short, tour]
+    runs-on: macos-15
     timeout-minutes: 14
     steps:
       - &runner_rules
@@ -36,31 +40,29 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
           tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
-      - name: Wait for the two rendered cuts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for i in $(seq 1 55)
-          do
-            done_count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/50296954517/jobs" --jq '[.jobs[] | select(.name | startswith("edit (")) | select(.conclusion == "success")] | length')"
-            [ "$done_count" -eq 2 ] && break
-            failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/50296954517/jobs" --jq '[.jobs[] | select(.name | startswith("edit (")) | select(.conclusion == "failure")] | length')"
-            [ "$failed" -eq 0 ] || exit 1
-            sleep 10
-          done
-          [ "$done_count" -eq 2 ]
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
+          name: desktop-capture
+          path: frames
+          run-id: 50296516710
           github-token: ${{ github.token }}
-          run-id: 50296954517
-          pattern: films-*
-          merge-multiple: true
-          path: media
-      - run: python3 site/build.py _site --revision "$GITHUB_SHA"
-      - name: Check the published conversation sample in Japanese and English
-        env:
-          UX_OUTPUT_DIR: ${{ runner.temp }}/visual-ux/web
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Prepare audio and video tools
+        run: python -m pip install --disable-pip-version-check numpy scipy pillow imageio-ffmpeg==0.6.0
+      - name: Check shots and script
         run: |
-          python3 -m venv "$RUNNER_TEMP/sample-check"
-          "$RUNNER_TEMP/sample-check/bin/pip" install --disable-pip-version-check playwright==1.62.0
-          CHROMIUM_PATH="$(command -v google-chrome)" "$RUNNER_TEMP/sample-check/bin/python" site/try/test_sample.py _site
+          python -m py_compile recording/edit.py recording/voice.py recording/score.py recording/mix.py
+          python -c "from pathlib import Path; print([p.name for p in Path('frames').glob('ja-*.json')])"
+      - name: Fit new takes to the recorded residents
+        run: |
+          python recording/download.py
+          python -m pip install --disable-pip-version-check ./voicevox_core*.whl kokoro-onnx==0.6.1
+          python recording/voice.py ja ${{ matrix.film }}
+          python recording/voice.py en ${{ matrix.film }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: audio
+          name: narrated-${{ matrix.film }}
+          retention-days: 3

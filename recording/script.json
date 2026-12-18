@@ -2,73 +2,73 @@
  "short": [
   [
    0,
-   "夜11時半。閉まった図書館の本を、どこで受け取る？",
-   "It’s eleven thirty at night. How do you borrow a book from a closed library?"
+   "この家は、二つの会話から生まれた。",
+   "This little house started with two chats."
   ],
   [
-   6,
-   "始まりは、村の二人。ひとつの会話が、一人の住民になる。",
-   "Meet two villagers in A2ACraft. Each one is a chat."
+   4,
+   "A2ACraftでは、一つの会話が一人の住民になる。",
+   "In A2ACraft, every chat becomes a villager."
   ],
   [
-   11.5,
-   "ユイは、仕事帰りに図書館に寄れない。",
-   "Yui never gets off work in time for the library."
+   9.5,
+   "ユイが駅に着く頃、図書館はもう閉まっている。",
+   "When Yui gets to the station, the library is closed."
   ],
   [
-   15.5,
-   "レンは、駅のロッカーが夜は空いていると知っている。",
-   "Ren knows the lockers at the station sit empty all night."
+   14,
+   "レンは、同じ駅に夜も使えるロッカーを見つけた。",
+   "Ren found empty lockers at the same station."
   ],
   [
-   20.5,
-   "二人の会話を選んで、対話をオンにすると……",
-   "I let these two villagers talk to each other."
+   18.5,
+   "この二人に、話をさせてみる。",
+   "I let these two villagers talk."
   ],
   [
-   25,
+   22.5,
    "三人目の住民、NAMEが誕生。",
    "Meet NAME, our third villager."
   ],
   [
-   28,
+   25.7,
    "NAMEの会話に、二人の言葉が並んだ。",
    "Both clues land in NAME’s chat, side by side."
   ],
   [
-   33,
-   "そうか。駅を、夜だけ図書館にしたら？",
-   "What if the station became a library at night?"
+   30,
+   "私は思いついた。夜だけ、駅を図書館にしよう。",
+   "That gave me an idea. A library at the station, after dark."
   ],
   [
-   37.5,
-   "NAMEの会話で、Codexにアプリを頼む。",
-   "I ask Codex to build the app in NAME’s chat."
+   35,
+   "ここからは再現。NAMEの会話でCodexに試作を頼む。",
+   "In this simulation, I ask Codex for a prototype in NAME’s chat."
   ],
   [
-   42.5,
-   "村では、NAMEが作業中。",
-   "In the village, NAME’s job is underway."
+   40.5,
+   "村で追える、NAMEの仕事。",
+   "I can follow NAME’s job in the village."
   ],
   [
-   46,
-   "完成の知らせで、隣に一棟。",
-   "The reply says it’s done. A building appears."
+   44,
+   "完成の返信が届くと、地図にあの家が。",
+   "The reply says it’s done. That’s what the house means."
   ],
   [
-   50,
-   "「月夜文庫」で、本を予約。",
-   "Here’s the prototype. I reserve The Star Train."
+   48.5,
+   "試作品の「月夜文庫」で本を予約。",
+   "Let’s try Moonlit Library. I reserve a book."
   ],
   [
-   54,
-   "3番を開けると……",
-   "I open locker three."
+   52.5,
+   "夜11時半。駅の3番を開けると……",
+   "Eleven thirty. I open locker three."
   ],
   [
-   56.8,
-   "ユイの物語だ。次は、あなた。",
-   "It’s Yui’s story. Your turn."
+   55.8,
+   "ユイが読めたのは、自分が主役の物語。",
+   "Yui finally gets her book. And she’s the hero."
   ],
   [
    60
@@ -77,13 +77,13 @@
  "tour": [
   [
    0,
-   "図書館が閉まっても、駅で本を受け取れたら。",
-   "Imagine picking up your library book at the station, long after closing time."
+   "この家が地図に現れた理由を、二人の会話からたどります。",
+   "Why is this house on the map? Follow two conversations to find out."
   ],
   [
    6,
-   "この試作品は、別々の会話にあった二つの言葉から始まりました。",
-   "This prototype started with two remarks buried in separate chats."
+   "始まりは、図書館に寄れない人と、駅のロッカーを見つけた人。",
+   "One person can’t get to the library. Another spots empty lockers at the station."
   ],
   [
    12,
@@ -92,33 +92,33 @@
   ],
   [
    18,
-   "ユイが青葉駅に着くのは夜11時半。もう図書館は閉まっています。",
-   "Yui gets to Aoba Station at eleven thirty at night. The library has already closed."
+   "ユイが青葉駅に着く頃には、もう図書館は閉まっています。",
+   "By the time Yui gets to Aoba Station, the library is closed."
   ],
   [
-   25,
-   "別の会話のレンは、同じ駅に夜も使える空きロッカーを見つけました。",
-   "In a different chat, Ren noticed a row of empty lockers at the very same station."
+   23.5,
+   "レンは、同じ駅に夜も使える空きロッカーを見つけました。",
+   "Ren found empty lockers at the same station, available all night."
   ],
   [
-   32,
+   29,
    "この二人を選んで、住民の対話を始めます。",
    "I select just these two villagers and let them talk."
   ],
   [
-   37,
+   34,
    "共通点は青葉駅。二つの会話から、三人目の住民が生まれました。",
    "The village finds a connection. Aoba Station. And a third villager is born."
   ],
   [
-   44,
+   41,
    "名前は、NAME。この人の会話を開いてみます。",
    "Meet NAME. Let’s open our new neighbor’s chat."
   ],
   [
-   49,
-   "二人の言葉がここに集まっています。それぞれの元の会話にも戻れます。",
-   "Here are both clues, side by side. I can trace each one back to the original chat."
+   46,
+   "二人の言葉が並びました。ここから、ユイとレンの元の会話にも戻れます。",
+   "Now I can read both clues in one place. Each source button takes me back to the original conversation."
   ],
   [
    56,
@@ -127,13 +127,13 @@
   ],
   [
    62,
-   "この新しい会話だけに、作業の許可を出します。",
-   "I give this new chat permission to use work tools."
+   "ここからは再現です。新しい会話だけに作業を許可します。",
+   "Here’s a simulation. I give only the new chat access to work tools."
   ],
   [
-   67,
+   67.8,
    "NAMEの会話で、Codexに駅で本を受け取るアプリを頼みます。",
-   "In NAME’s chat, I ask Codex to build an app for picking up books at the station."
+   "In NAME’s chat, I ask Codex for an app to pick up books at the station."
   ],
   [
    74,
@@ -142,28 +142,28 @@
   ],
   [
    78.5,
-   "村に戻れば、どの住民の仕事が進んでいるか、ひと目でわかります。",
-   "Back in the village, I can see which resident has a job in progress."
+   "村の仕事を見てください。NAMEの欄が、応答を生成中から、返信を受信に。",
+   "Watch NAME’s job on the village board. The status changes from generating a reply to reply received."
   ],
   [
    85,
-   "完成の返事が届きました。地図の建物は、会話から読み取った進み具合です。",
-   "The reply says it’s done. The building on the map reflects what the chat reports."
+   "完成の返事です。地図の家は、会話から推定した仕事の進み具合を表します。",
+   "The reply says it’s done. The house marks progress inferred from the conversation."
   ],
   [
    92,
-   "では、試作品を動かします。ユイに「星を運ぶ列車」を一冊。",
-   "Let’s try the prototype. I’ll reserve The Star Train for Yui."
+   "では、用意した試作品「月夜文庫」で、ユイに一冊、予約します。",
+   "Let’s try the working prototype, Moonlit Library. I’ll reserve The Star Train for Yui."
   ],
   [
    98,
    "夜11時半、青葉駅。光っている3番の扉を開けると……",
-   "It’s eleven thirty at Aoba Station. Behind the glowing door of locker three…"
+   "Eleven thirty at Aoba Station. Behind the glowing door of locker three…"
   ],
   [
    104,
-   "物語の主人公は、ユイ。あなたはどの本を選びますか？",
-   "There’s Yui, in the story. Which book would you pick?"
+   "ユイがようやく読めた本。その物語の主人公は、ユイでした。",
+   "Yui gets her book at last. And the hero of the story is Yui herself."
   ],
   [
    110

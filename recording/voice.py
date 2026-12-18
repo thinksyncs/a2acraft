@@ -15,7 +15,13 @@ else:
  from kokoro_onnx import Kokoro
  k=Kokoro("kokoro-v1.0.onnx","voices-v1.0.bin")
  def make(t,path):
-  a,r=k.create(t,voice="af_heart",speed=1.0,lang="en-us")
+  import re
+  pronunciation={"A2ACraft":"ˈeɪ tˈuː ˈeɪ kɹˈæft","Aoba":"ɑːˈoʊbɑː"}
+  if any(w in t for w in pronunciation):
+   ph=" ".join(pronunciation[w] if w in pronunciation else k.tokenizer.phonemize(w.strip()) for w in re.split("(A2ACraft|Aoba)",t) if w.strip())
+   print("SPOKEN",ph,flush=True)
+   a,r=k.create(ph,voice="af_heart",speed=1.01,lang="en-us",is_phonemes=True)
+  else:a,r=k.create(t,voice="af_heart",speed=1.015,lang="en-us")
   with wave.open(str(path),"wb") as w:
    w.setnchannels(1);w.setsampwidth(2);w.setframerate(r)
    w.writeframes((np.clip(a,-1,1)*32766).astype('<i2').tobytes())
@@ -24,11 +30,10 @@ Path("audio").mkdir(exist_ok=True)
 title=sys.argv[2]
 for title,cues in [(title,json.loads(Path("recording/script.json").read_text())[title])]:
  for j,(start,ja,en) in enumerate(cues[:-1]):
-  if j not in ({'short':[5,6,8,9,10,11,13],'tour':[3,7,9,11]}[title]):continue
   end=cues[j+1][0]
   words=ja if lang=="ja" else en
   words=words.replace("NAME",json.loads(Path(f'frames/{lang}-name.json').read_text())['name'])
-  words=words.replace("A2ACraft","エーツーエークラフト" if lang=="ja" else "A two A Craft")
+  if lang=="ja":words=words.replace("A2ACraft","エーツーエークラフト")
   if lang=="ja":words=words.replace('Codex','コーデックス').replace('11時半','じゅういちじはん').replace('3番','さんばん').replace('青葉駅','あおばえき').replace('月夜文庫','つきよぶんこ').replace('一棟','いっとう')
   else:words=words.replace("Yui","Yoo-ee")
   path=Path('audio')/f"{title}-{lang}-{j}.wav"
