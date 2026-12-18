@@ -16,33 +16,69 @@ async function run(lang, fixture, script) {
   assert(fs.readFileSync(path.join(profile,'AGENTS.md'),'utf8').includes('Never access'));
   await fixture(data,lang,control);
   const env=Object.fromEntries(['HOME','PATH','TMPDIR','LANG','RUNNER_TEMP','USER','LOGNAME'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
-  Object.assign(env,{CODEX_BIN:path.join(root,'test/fake-codex.mjs'),A2ACRAFT_FIXTURE_CONTROL:control});
+  const replay=path.join(profile,'replay.mjs');
+  fs.writeFileSync(replay,read(path.join(root,'test/fake-codex.mjs')).replace('#!/usr/bin/env node','#!'+process.execPath).replace("displayName:'Fixture'","displayName:'Codex · Replay'"),{mode:0o700});
+  Object.assign(env,{CODEX_BIN:replay,A2ACRAFT_FIXTURE_CONTROL:control});
   const app=await electron.launch({args:[root,'--validation-data-dir='+profile], executablePath:require('electron'), env, timeout:45000});
   try {
     const p=await app.firstWindow({timeout:40000});
     await p.waitForURL(url=>url.hostname==='127.0.0.1' && url.searchParams.get('desktop')==='1',{timeout:35000});
     const url=p.url();
-    p.setDefaultTimeout(12500);
+    p.setDefaultTimeout(6000);
     const window=await app.browserWindow(p);
     await window.evaluate(w=>{w.setContentSize(1088,716);w.center()});
     const wait=t=>p.waitForTimeout(t);
     await p.locator('#prompt').waitFor();
     await p.evaluate(()=>document.fonts.ready);
-    await wait(950);
-    async function snap(name,preview=false){
-      assert.equal(p.url(),url);
-      assert.equal(await p.locator('html').getAttribute('lang'),lang);
-      const filename=lang+'-'+name+'.jpg';
-      const image=await p.screenshot({type:'jpeg',quality:91,scale:'css',path:path.join(dir,filename)});
-      console.log('SHOT',filename,image.length);
-      if(preview){
-        const thumb=await app.evaluate(({nativeImage},b)=>nativeImage.createFromBuffer(Buffer.from(b,'base64')).resize({width:640}).toJPEG(72).toString('base64'),image.toString('base64'));
-        console.log('PREVIEW',filename,thumb);
-      }
-    }
-    const click=sel=>p.locator(sel).first().click();
-    const inspect=async()=>console.log('VIEW',JSON.stringify(await p.evaluate(()=>({w:innerWidth,h:innerHeight,view:document.body.dataset.view,labels:document.body.innerText.slice(0,350),buttons:Array.from(document.querySelectorAll('button')).filter(e=>e.offsetWidth&&e.offsetHeight).slice(0,28).map(b=>b.id||b.innerText.slice(0,25))}))));
-    await script({lang,control,p,app,wait,snap,click,inspect});
+    await wait(1050);
+    const safe=async name=>{
+ assert.equal(p.url(),url);
+ assert.equal(await p.locator('html').getAttribute('lang'),lang);
+ let state=await p.evaluate(()=>({w:innerWidth,h:innerHeight,text:document.body.innerText}));
+ if(lang==='en'&&/[\u3041-\u30fe\u3400-\u9fff]/.test(state.text)) console.log('CHECK LANGUAGE',lang,name,state.text.split('\n').filter(x=>/[\u3041-\u30fe\u3400-\u9fff]/.test(x)).slice(0,4).join(' / ').slice(0,140));
+ if(/Fixture result|エラーが発生|読み込めません|Could not load|準備できません/i.test(state.text))console.log('CHECK WARNING',name);
+};
+const loc=selector=>typeof selector==='string'?p.locator(selector).first():selector;
+const target=async selector=>{
+  const el=loc(selector);await el.waitFor();await el.scrollIntoViewIfNeeded();
+  let r=await el.boundingBox();assert(r&&r.width>0&&r.height>0);
+  return Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Math.round(v)]));
+};
+const sheet={},record={};
+async function snap(name, opts={}){
+ const {point,focus,ms=0,animate,preview=true}=opts;
+ await safe(name);
+ let meta={};
+ if(point)meta.point=await target(point);
+ if(focus)meta.focus=await target(focus);
+ const start=Date.now();
+ const times=[];
+ const loop=async()=>{
+  do{
+   const i=times.length;
+   const at=Date.now()-start;
+   const image=await p.screenshot({type:'jpeg',quality:96,scale:'css'});
+   fs.writeFileSync(path.join(dir,lang+'-'+name+'-'+i+'.jpg'),image);
+   times.push(at);
+   if(ms>0)await wait(Math.max(1,Math.min(100,100-(Date.now()-start-at))));
+  }while(Date.now()-start<ms)
+ };
+ await Promise.all([loop(),animate?animate():Promise.resolve()]);
+ meta.times=times;record[name]=meta;
+ write(path.join(dir,lang+'-'+name+'.json'),meta);
+ console.log('SHOT',lang,name,times.length,times.at(-1),JSON.stringify(meta.point||{}));
+ if(preview)sheet[name]=Math.floor(times.length*.52);
+}
+const preview=async()=>{
+ for (const [name,i] of Object.entries(sheet)){
+  const filename=lang+'-'+name+'-'+i+'.jpg';
+  const image=fs.readFileSync(path.join(dir,filename));
+  const thumb=await app.evaluate(({nativeImage},b)=>nativeImage.createFromBuffer(Buffer.from(b,'base64')).resize({width:480}).toJPEG(68).toString('base64'),image.toString('base64'));
+  console.log('PREVIEW',lang+'-'+name+'.jpg',thumb)
+ }
+};
+const click=async sel=>{await loc(sel).click();await wait(280)};
+await script({lang,control,p,app,wait,snap,click,loc,preview,target});await preview();
   }finally{await app.close()}
 }
 const sales={ja:{
@@ -117,29 +153,95 @@ function fixture(n) {
   write(path.join(data,'resident-twin.json'),{version:1,revision:1,enabled:n>=5,sourceMode:'selected',sourceIds:chats.filter(c=>!c.residentTwin).map(c=>c.id),locale:lang,growthTarget:0});
  }
 }
-async function rehearse({p,wait,click,snap,inspect,control,lang},n){
- const take=async (name,ms=650)=>{await wait(ms);await inspect();await snap(name,true)};
- const map=async()=>{await click('#workspace-map-tab');await p.locator('#village-population').waitFor();await wait(850)};
- const online=async()=>{await click('#chat-chatgpt-login');await click('#inline-cloud-choice-accept');await p.locator('#chat-switch-local').waitFor();await wait(400)};
- try{
- if(n==='work'){
-   await online();await p.fill('#prompt',sales[lang].messages[0].text);
-   await take('request');await click('#send-btn');await wait(900);await map();await take('progress');
-   const v=JSON.parse(read(control));v.holdTurnCompletions=false;write(control,v);await take('done',1300);
-   await click('#village-work-board .work-record');await take('details');
-   if(await p.isVisible('.village-work-dialog'))await click('.village-work-dialog footer button');
-   await take('answer')
- }else if(n==='new'){
-   await take('local');await online();await take('online');await click('#chat-scope');await take('king');
-   await click('#royal-confirm');await take('grant');
- }else{
-   await map();await take('island'+n);
-   if(n===4){await click('#village-resident-twin');await take('growth')}
-   if(n===5){
-     await click('#birth-notice');await take('arrive',3500);
-     await click('[data-chat-group="group-finn"]');await take('question')
-   }
+async function performanceScene({p,wait,click,snap,preview,loc,app,lang,control},n) {
+ const ja=lang==='ja';
+ const map=async()=>{await click('#workspace-map-tab');await p.locator('#village-population').waitFor();await wait(750)};
+ const online=async(show=false)=>{
+  await click('#chat-chatgpt-login');
+  if(show)await snap('consent',{point:'#inline-cloud-choice-accept',focus:'#inline-cloud-choice'});
+  await click('#inline-cloud-choice-accept');await p.locator('#chat-switch-local').waitFor();await wait(750)
+ };
+ const group=id=>'[data-chat-group="group-'+id+'"]';
+ const tab=async id=>{await click(group(id));await wait(300)};
+ if(n==='new'){
+  await snap('local',{point:'#chat-chatgpt-login',focus:'#chat-chatgpt-login'});
+  await online(true);await snap('online',{point:'#chat-scope'});
+  await click('#chat-scope');
+  await snap('king',{point:'#royal-confirm',focus:'#royal-permissions'});
+  await click('#royal-confirm');await wait(700);
+  if(!await p.isVisible('#royal-permissions'))await click('#chat-scope');
+  await snap('granted',{point:'#royal-confirm',focus:'#royal-permissions'});
+  return;
  }
- }catch(e){console.log('FAIL',n,lang,e.message.slice(0,260));await take('problem'+n)}
+ if(n==='work'){
+  await online();
+  const ask=sales[lang].messages[0].text;
+  await p.fill('#prompt',ask);
+  await snap('request',{focus:'#prompt',point:'#send-btn'});
+  await click('#send-btn');await wait(420);
+  await snap('sent',{point:'#workspace-map-tab'});
+  await map();
+  const record=p.locator('#village-work-board .work-record').filter({hasText:sales[lang].characterName}).first();
+  await snap('working',{ms:4300,focus:record});
+  const v=JSON.parse(read(control));v.holdTurnCompletions=false;write(control,v);
+  await wait(800);
+  await snap('done',{ms:2000,focus:record,point:record});
+  await click(record);await wait(260);
+  const link='.village-work-dialog footer button';
+  await snap('detail',{point:link,focus:'.village-work-dialog'});
+  await click(link);await wait(450);
+  await snap('answer',{focus:p.locator('.chat-panel.selected .msg.assistant').last()});
+  // Capture the actual self-contained report returned for this sample as a document, separately from the app.
+  const file=path.join(root,'recording','brief-'+lang+'.html');
+  const jpg=await app.evaluate(async({BrowserWindow},f)=>{
+    const w=new BrowserWindow({width:1060,height:530,useContentSize:true,show:false,frame:false,webPreferences:{sandbox:true,nodeIntegration:false,contextIsolation:true,javascript:false}});
+    try{await w.loadFile(f);await new Promise(r=>setTimeout(r,400));return (await w.webContents.capturePage()).resize({width:1060}).toJPEG(96).toString('base64')}finally{w.destroy()}
+  },file);
+  fs.writeFileSync(path.join(dir,lang+'-brief-0.jpg'),Buffer.from(jpg,'base64'));
+  write(path.join(dir,lang+'-brief.json'),{times:[0]});
+  return;
+ }
+ if(n===4){
+   await snap('yui',{point:group('ren')});
+   await tab('ren');await snap('ren',{point:'#workspace-map-tab'});
+   await map();
+   await snap('island',{ms:4900,point:'#village-resident-twin',focus:'#village-population'});
+   await click('#village-leader-toggle');await wait(1400);
+   await snap('leader',{ms:3150});
+   await click('#village-resident-twin');await wait(400);
+   await snap('growth',{ms:500,point:'#resident-twin-resume',focus:'#resident-twin-growth'});
+   await click('#resident-twin-resume');await wait(450);
+   await snap('resume',{point:'#resident-twin-close'});
+   return;
+ }
+ const child=n===5?'finn':'luna';
+ if(n===5){
+   await tab('mio');await snap('mio',{point:group('haru')});
+   await tab('haru');await snap('haru',{point:'#workspace-map-tab'});
+ }
+ await map();
+ await snap('notice'+n,{ms:3500,point:'#birth-notice',focus:'#birth-notice'});
+ await snap('flight'+n,{ms:5450,animate:async()=>{await wait(190);await p.locator('#birth-notice').click()}});
+ await snap('visit'+n,{ms:2900,focus:'#village-visit-marker',point:'#birth-visit-return'});
+ await click('#birth-visit-return');await wait(2600);
+ await snap('all'+n,{ms:3600,point:'#town-nav-chat',focus:'#village-population'});
+ await click('#town-nav-chat');await wait(430);await snap('tabs'+n,{point:group(child)});
+ await tab(child);
+ const origin='[data-twin-origin]:visible';
+ const details=p.locator(origin).first();
+ await snap('chat'+n,{point:origin+' summary'});
+ if(!await details.evaluate(e=>e.open))await click(origin+' summary');
+ const src=details.locator('button').last();
+ await snap('source'+n,{focus:origin,point:src});
+ await click(src);await wait(500);
+ await snap('sourceChat'+n,{point:'#workspace-map-tab'});
 }
-(async()=>{for(const lang of ['ja','en'])for(const n of ['work','new',4,5]){console.log('CHECK',lang,n);await run(lang,fixture(n),ctx=>rehearse(ctx,n))}})().catch(e=>{console.error('ERROR',e.message.slice(0,350));process.exitCode=1})
+(async()=>{
+for(const lang of ['ja','en'])for(const n of ['work','new',4,5,6]){
+ console.log('CHECK',lang,n);
+ try{await run(lang,fixture(n),async ctx=>{
+  try{await performanceScene(ctx,n)}
+  catch(e){console.log('FAIL',lang,n,e.message.slice(0,420));await ctx.snap('issue'+n)}
+ })}catch(e){console.log('ERROR',lang,n,e.message.slice(0,360))}
+}
+})().catch(e=>{console.error('ERROR',e.message.slice(0,350));process.exitCode=1})
