@@ -113,3 +113,19 @@ test('server indexes real files from the assigned turn directory and reopens the
   await f.post('conversation-mode',{id,mode:'chat'});
   assert.equal((await open(id)).status,400);
 });
+
+test('resident documents receive neither desktop bridge', async () => {
+  const {runInNewContext} = await import('node:vm');
+  const code = name => readFile(new URL('../' + name,import.meta.url),'utf8');
+  const location = new URL('http://127.0.0.1:4317/api/resident-work/view/sample');
+  const window = {top:{}};
+  runInNewContext(await code('src-tauri/bridge.js'),{window,location});
+  assert.equal(window.desktop,undefined);
+  const preload = await code('electron/preload.cjs');
+  for (const page of [location, new URL('/',location)]) {
+    runInNewContext(preload, {
+      location:page, process:{isMainFrame:false,platform:'darwin'},
+      require:()=>({contextBridge:{exposeInMainWorld:()=>assert.fail('subframe received desktop access')}})
+    });
+  }
+});

@@ -46,18 +46,92 @@ jobs:
           node node_modules/electron/install.js
           npm install --prefix "$RUNNER_TEMP/capture" --ignore-scripts --no-audit --no-fund playwright-core@1.62.0
 
-      - name: Recheck the exact delivery received by run 50304478151
+      - name: Send the work request from A2ACraft (test transport, no account)
+        id: order
+        env:
+          NODE_PATH: ${{ runner.temp }}/capture/node_modules
+        run: |
+          (
+            ret=0
+            node acceptance/run.cjs || ret=$?
+            echo "$ret" > "$RUNNER_TEMP/exit"
+          ) < /dev/null > "$RUNNER_TEMP/desktop" 2>&1 &
+          i=0
+          while [ ! -s "$RUNNER_TEMP/order" ]; do
+            if [ -s "$RUNNER_TEMP/exit" ] || [ "$i" -gt 95 ]; then
+              cat "$RUNNER_TEMP/desktop"
+              exit 1
+            fi
+            sleep 1
+            i=$((i+1))
+          done
+          printf 'task=%s\n' "$(cat "$RUNNER_TEMP/order")" >> "$GITHUB_OUTPUT"
+      - name: "Codex work request • ${{ steps.order.outputs.task }}"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/result.json?ref=3cef8b385c5d5b76636fb5d4ff35c089aa6e5063" > "$RUNNER_TEMP/delivery.json"
-      - name: Reopen the building and operate the delivered app in Electron
-        env:
-          REPLAY_NUMBER: 5156
-          NODE_PATH: ${{ runner.temp }}/capture/node_modules
-        run: node acceptance/run.cjs
+          i=0
+          while [ ! -s "$RUNNER_TEMP/exit" ]; do
+            if gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/result.json?ref=acceptance/work-$GITHUB_RUN_ID" > "$RUNNER_TEMP/pending" 2>/dev/null; then
+              mv "$RUNNER_TEMP/pending" "$RUNNER_TEMP/delivery.json"
+              break
+            fi
+            if [ "$i" -gt 70 ]; then exit 1; fi
+            i=$((i+1))
+            sleep 6
+          done
+      - name: Open the building, reserve a book, read, return and reopen
+        run: |
+          i=0
+          while [ ! -s "$RUNNER_TEMP/exit" ] && [ "$i" -lt 100 ]; do
+            sleep 1
+            i=$((i+1))
+          done
+          cat "$RUNNER_TEMP/desktop"
+          test "$(cat "$RUNNER_TEMP/exit")" = 0
+          grep -q '^OK returned book' "$RUNNER_TEMP/desktop"
       - name: Verify permissions, desktop delivery, persistence and village controls
         if: always()
         run: |
           node scripts/check-module-size.mjs
-          node --test --test-reporter=spec test/resident-work.test.mjs test/public-assets.test.mjs test/conversation-workspace.test.mjs test/village-control.test.mjs test/parallel-conversations.test.mjs test/integration.test.mjs electron/security.test.mjs test/package-frontend.test.mjs test/desktop-draft-close.test.mjs test/tauri-backend.test.mjs test/tauri-sample-walk.test.mjs test/tauri-settings-error.test.mjs
+          node --test --test-reporter=spec test/resident-work.test.mjs test/village-work-records.test.mjs test/village-work-handoff.test.mjs test/desktop-local-start.test.mjs test/public-assets.test.mjs test/conversation-workspace.test.mjs test/village-control.test.mjs test/parallel-conversations.test.mjs test/integration.test.mjs electron/security.test.mjs test/package-frontend.test.mjs test/desktop-draft-close.test.mjs test/tauri-backend.test.mjs test/tauri-sample-walk.test.mjs test/tauri-settings-error.test.mjs
+  native:
+    runs-on: macos-15
+    timeout-minutes: 16
+    steps:
+      - *runner_rules
+      - name: Fetch the triggering revision over HTTPS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
+          tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.22.3
+          architecture: arm64
+          package-manager-cache: false
+      - name: Verify the delivered sample
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/result.json?ref=3cef8b385c5d5b76636fb5d4ff35c089aa6e5063" > "$RUNNER_TEMP/delivery.json"
+      - name: Prepare a debug-only test with WKWebView and the actual sidecar
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          dest=src-tauri/resources/backend
+          mkdir -p "$dest/runtime" "$dest/electron"
+          cp -R public "$dest/public"
+          cp electron/*.mjs "$dest/electron/"
+          cp *.mjs package.json "$dest/"
+          cp src-tauri/sidecar.mjs "$dest/tauri-sidecar.mjs"
+          cp "$(command -v node)" "$dest/runtime/chat-ui-node"
+          cp acceptance/native-smoke.js src-tauri/smoke.js
+      - name: Test the native host and open the delivered HTML with a UI probe appended
+        env:
+          CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --quiet
+          cargo build --locked --manifest-path src-tauri/Cargo.toml --quiet
+          node acceptance/native.mjs

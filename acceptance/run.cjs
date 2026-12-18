@@ -89,7 +89,7 @@ await preview();
 }
 
 const number=process.env.REPLAY_NUMBER?Number(process.env.REPLAY_NUMBER):require('node:crypto').randomInt(1000,9999);
-const task='青葉駅で夜に本を受け取れる「月夜文庫」を、オフラインで使える単体のindex.htmlで作って。本を選んで予約し、指定ロッカーを開いて物語の最初のページを読み、返却できるように。ロッカー番号は'+number+'。';
+const task='青葉駅で夜に本を受け取れる「月夜文庫」を、オフラインで使える単体のindex.htmlで作って。本を選んで予約し、指定ロッカーを開いて物語の最初のページを読み、返却できるように。2冊目を「月明かりの切符」にして、駅員が切符に月の形の穴をあける一節を書いて。ロッカー番号は'+number+'。';
 function fixture(data,lang,control){
  const a=['ユイ','帰り道','青葉駅に着くのは23時半、図書館はもう閉まっている。'],b=['レン','駅のロッカー','青葉駅に夜も使える空きロッカーがある。'];const time=Date.now()-3*86400000;
  const chats=[a,b].map(([characterName,title,text],i)=>{
@@ -185,7 +185,7 @@ async function exercise({lang,control,p,wait,snap,click,loc,data}){
  await snap('reserved');
  await app.locator('#locker').click();
  const page=await app.locator('#receipt').innerText();
- assert(page.length>20);assert(page.includes(book));
+ assert(page.length>20);assert(page.includes(book));assert.equal(book,'月明かりの切符');assert(page.includes('駅員')&&page.includes('穴'));
  console.log('READ',book,number,page.slice(0,160));
  await snap('read');
  await app.locator('#reset').click();
