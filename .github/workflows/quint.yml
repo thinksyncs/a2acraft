@@ -11,6 +11,8 @@ on:
       - 'site/build.py'
       - 'docs/village-encounter-tasks.md'
       - 'docs/resident-twin.md'
+      - 'docs/chat-experience.ja.md'
+      - 'conversation-workspace.mjs'
       - 'agent-board-tools.mjs'
       - 'codex-history.mjs'
       - 'codex-launch.mjs'
@@ -31,6 +33,8 @@ on:
       - 'package*.json'
       - 'public/app.js'
       - 'public/character-appearance.js'
+      - 'public/chat-reply.js'
+      - 'public/castle-permissions.js'
       - 'public/conversation-affinity.js'
       - 'public/discovery-*.js'
       - 'public/draft-persistence.js'
@@ -42,6 +46,8 @@ on:
       - 'test/*encounter*.mjs'
       - 'test/discovery-*.mjs'
       - 'test/draft-persistence.test.mjs'
+      - 'test/chat-reply.test.mjs'
+      - 'test/castle-permissions*.test.mjs'
       - 'test/send-delivery.test.mjs'
       - 'test/resident-*.mjs'
       - 'test/village-team-send.test.mjs'
@@ -111,4 +117,4 @@ jobs:
           test/discovery-code.test.mjs test/discovery-store.test.mjs
           test/resident-growth-provenance.test.mjs
           test/policy.test.mjs test/project-codex-permissions.test.mjs
-          test/draft-persistence.test.mjs test/send-delivery.test.mjs
+          test/draft-persistence.test.mjs test/send-delivery.test.mjs test/chat-reply.test.mjs

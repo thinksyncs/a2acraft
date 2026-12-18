@@ -13,6 +13,7 @@ function section(start, end) {
   return server.slice(i, j);
 }
 const functions = [
+  section('function persistResidentDialogue(', 'function hasImportedHistory('),
   section('function hasImportedHistory(', 'const localInference='),
   section('const historyDigest=', '// Cloud execution'),
   section('function requireOnline()', 'const clients='),
@@ -25,11 +26,11 @@ export function session(conversations = []) {
   const calls = [];
   const noop = () => {};
   const basic = {reserve: () => [], release: noop, input: () => []};
-  const api = runInNewContext(functions + '\n({importHistories, submitConversation, send, interrupt})', {
+  const api = runInNewContext(functions + '\n({importHistories, submitConversation, send, interrupt, persistResidentDialogue})', {
     Buffer, createHash, randomUUID, conversations, writing: Promise.resolve(), deliverSend,
     groupsFor: () => ({revision: 0}), groupMetadata: () => ({}),
     newConversation: title => ({title, id: randomUUID()}),
-    assignCharacterNames: noop, writeConversations: noop, emit: noop, broadcast: noop,
+    assignCharacterNames: noop, writeConversations: noop, emit: noop, broadcast: noop, queueActivitySync: noop,
     mkdir: noop, writeFile: noop, path: {join: () => 'fixture'}, data: '', durableConversations: [],
     state: {executionMode: 'online', connected: true, models: [{model: 'fixture'}]},
     projects: null, parties: {currentId: 'none'}, hasScheduledRun: () => false,

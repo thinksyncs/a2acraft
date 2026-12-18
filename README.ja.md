@@ -8,34 +8,36 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 [ブラウザでサンプルの会話を試す](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。住民への質問を選ぶと、その場で用意された返事が読めます。ログインやインストールは不要です。
 
-[![港の村で四つの会話が六つに増える様子を見る](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
+[![Codexの仕事を、村で見渡す。1分の紹介動画を見る](media/poster-ja-sales.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
 
-[四国めたんの音声で3分のデモを見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#demo)
+架空の4店舗の売上を集計し、会議資料を1枚にまとめる仕事をCodexに依頼しました。冒頭では、村で進捗を確認し、返信と資料を開くまでを実行記録から再現しています。
 
-[日本語字幕（WebVTT）](site/demo-ja.vtt) · [English captions (WebVTT)](site/demo-en.vtt)
+[ナレーション付きの1分紹介を見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [四国めたんの音声で3分24秒の解説を見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough)
 
-## 開発版で会話を始める
+[紹介の日本語字幕](site/work-ja.vtt) · [解説の日本語字幕](site/tour-ja.vtt) · ナレーション　VOICEVOX:四国めたん
+
+## 会話を始める
 
 チームを作らずに使えます。入力欄の上で返信担当と利用料を確認できます。**端末内 AI** で相談するときに AI 利用料はかかりません。続きから始めるには **過去の会話を開く** を選びます。
 
 **Codex** を選び、確認するとアプリの会話が切り替わります。送信には ChatGPT の利用枠を使います。切り替えだけで下書きが送信されることはありません。ファイルの作成やコマンドの実行は **相談のみ · お城で許可を申請** から、会話ごとに許可します。**端末内 AI に戻る** で切り替えられます。
 
-[開発版の合格条件と Google 対応の調査](docs/chat-experience.ja.md)を公開しています。以下は配布済みの ZIP の手順です。
+[会話画面の合格条件と Google 対応の調査](docs/chat-experience.ja.md)
 
 ## Macで試す
 
 Mac版は初回からローカルの会話画面が開きます。**設定 → 言語** で **English / 日本語** を切り替えられます。[英語の初回起動ガイド](docs/mac-first-start.en.md)にも、Codexへの接続と専用フォルダへのファイル作成の手順を載せています。
 
-[Apple Silicon用のA2ACraft 0.4.34をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/download/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.34-tauri)
+[Apple Silicon用のA2ACraft 0.4.35をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/download/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.35-tauri)
 
 アプリ本体はmacOS 13.5以降のApple Silicon Mac（Mシリーズ）向けです。同梱の文書読み取り・音声用の一部部品はmacOS 14以降を必要とします。CodexとNodeはアプリに含まれます。
 
 1. FinderでZIPをダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」に移します。
 2. 「アプリケーション」から **A2ACraft** を開きます。このZIPに含まれるアプリはDeveloper IDで署名され、Appleの公証を受けています。
-3. 入力欄に最初のメッセージを書けます。オンラインのCodexを使うときは、その会話の **ChatGPTでログイン** を選び、ブラウザで認証してA2ACraftに戻ります。
-4. ファイル作成を試すには、新しい会話で入力欄の **＋** を開き、実行範囲を **作業（専用フォルダ内）** にします。「`hello.txt` に `Hello from A2ACraft` と書いて、保存場所を教えて」と送ります。Finderでそのファイルを開き、本文を確認します。
+3. 入力欄に最初のメッセージを書けます。オンラインの Codex を使うときは **Codex** を選び、切り替えを確認します。ログインを求められたらブラウザで認証して A2ACraft に戻ります。
+4. ファイル作成を試すには、新しい会話で **相談のみ · お城で許可を申請** を選び、対象の会話と作業範囲を確認して **王様に作業を申請する** を押します。「`hello.txt` に `Hello from A2ACraft` と書いて、保存場所を教えて」と送ります。Finderでそのファイルを開き、本文を確認します。
 
-ZIPのSHA-256は、[0.4.34のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.34-tauri)の **Assets** で `A2ACraft-0.4.34-Tauri-mac-arm64-notarized.zip` に表示される値と照合できます。
+ZIPのSHA-256は、[0.4.35のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.35-tauri)の **Assets** で `A2ACraft-0.4.35-Tauri-mac-arm64-notarized.zip` に表示される値と照合できます。
 
 ## 目指す体験
 

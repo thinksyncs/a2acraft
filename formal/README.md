@@ -1,6 +1,6 @@
 # A2ACraft model checks
 
-[Quint](https://quint.sh/) checks nine finite models. Each
+[Quint](https://quint.sh/) checks eleven finite models. Each
 model has a matching JavaScript test against application code. These checks
 run on [relevant pull requests](../.github/workflows/quint.yml) to `main`
 and on manual dispatch. They need no account, network service or signing
@@ -17,6 +17,8 @@ credentials after package installation.
 | [Drafts](drafts.qnt) · [persistence](drafts.mjs) | Undo after a lost acknowledgement must still survive close. Refuse to close on an unsuccessful flush. | Two drafts with whitespace and line breaks. Writes can fail before or after replacing the host snapshot. |
 | [History](history.qnt) · [import and send](history.mjs) | Keep continued copies, skip known versions, recheck consent after refresh and reject automatic use. | Two source IDs with the same title, two revisions and synthetic Codex JSONL. |
 | [Parallel](parallel.qnt) · [turns](parallel.mjs) | Drafts do not count as residents. First messages do, retries cannot duplicate them and stopping one chat leaves the other running. | Two independently started chats. The [session fixture](session-fixture.mjs) executes selected server functions with fake storage and turn callbacks. |
+| [Twin questions](twins.qnt) · [sources](twins.mjs) | Four original residents yield two distinct questions and four source links. Reordering and restarts cannot duplicate a question. Edited statements cannot replace earlier quotations. | Two Japanese topics with one pair each. Uses automatic selection, local excerpts, in-memory conversation writes and the application's reference resolver. |
+| [Draft transfer and work permission](handoff.qnt) · [timeouts](handoff.mjs) | Copy explicitly within five minutes for the original recipient only. A separate one-minute confirmation can enable file work once in one chat. Neither pending choice survives restart. | Both offers start together. Tests the draft offer, castle permits and chat workspaces with a controlled clock, temporary folders and in-memory settings. No terminal or model starts. |
 
 ## Run locally
 
@@ -31,7 +33,7 @@ node --test test/encounter-runner.test.mjs test/encounter-todo.test.mjs test/vil
   test/village-team-send.test.mjs test/village-party-control.test.mjs \
   test/discovery-code.test.mjs test/discovery-store.test.mjs test/resident-growth-provenance.test.mjs \
   test/policy.test.mjs test/project-codex-permissions.test.mjs \
-  test/draft-persistence.test.mjs test/send-delivery.test.mjs
+  test/draft-persistence.test.mjs test/send-delivery.test.mjs test/chat-reply.test.mjs
 node formal/release-check.mjs
 ```
 
