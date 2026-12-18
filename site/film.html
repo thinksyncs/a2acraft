@@ -53,30 +53,31 @@
           <p class="section-intro">$trailer_description</p>
           <video id="trailer-player" controls playsinline preload="none" width="1280" height="720"
                  poster="${prefix}media/poster-${lang}-village.jpg" aria-label="$trailer_title">
-            <source src="${prefix}media/a2acraft-${lang}-village.mp4" type="video/mp4">
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4">$short_label (MP4)</a>
+            <source src="${prefix}media/a2acraft-${lang}-village.mp4?v=narration-1" type="video/mp4">
+            <track kind="captions" src="${prefix}media/story-${lang}.vtt" srclang="$lang" label="$caption_language">
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=narration-1">$short_label (MP4)</a>
           </video>
           <div class="scene-links links" role="group" aria-label="$trailer_scenes">
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4#t=5" data-start="5"><time datetime="PT5S">0:05</time> $market_scene</a>
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4#t=22" data-start="22"><time datetime="PT22S">0:22</time> $local_scene</a>
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4#t=26.4" data-start="26.4"><time datetime="PT26.4S">0:26</time> Codex</a>
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4#t=31.2" data-start="31.2"><time datetime="PT31.2S">0:31</time> $castle_scene</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=narration-1#t=5" data-start="5"><time datetime="PT5S">0:05</time> $market_scene</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=narration-1#t=22" data-start="22"><time datetime="PT22S">0:22</time> $local_scene</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=narration-1#t=26.4" data-start="26.4"><time datetime="PT26.4S">0:26</time> Codex</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=narration-1#t=31.2" data-start="31.2"><time datetime="PT31.2S">0:31</time> $castle_scene</a>
           </div>
-          <div class="film-edition">$trailer_info</div>
+          <div class="film-edition"><span>$trailer_info · $voice_credit</span><a href="$other_trailer">$other_audio</a></div>
         </div>
         <div id="walkthrough" data-film="walkthrough">
           <h2 id="tour-title">$film_title</h2>
           <p class="section-intro">$film_description</p>
           <video id="demo-player" controls playsinline preload="none" width="1280" height="720"
-                 poster="${prefix}media/poster-demo.jpg?v=chat-births" aria-label="$video_label">
-            <source src="${prefix}media/$film_file?v=chat-births" type="video/mp4">
-            <track kind="captions" src="${prefix}media/demo-ja.vtt?v=chat-births" srclang="ja" label="日本語"$ja_default>
-            <track kind="captions" src="${prefix}media/demo-en.vtt?v=chat-births" srclang="en" label="English"$en_default>
-            <a href="${prefix}media/$film_file?v=chat-births">$download</a>
+                 poster="${prefix}media/$tour_poster" aria-label="$video_label">
+            <source src="${prefix}media/$film_file" type="video/mp4">
+            <track kind="captions" src="${prefix}media/${caption_set}-ja.vtt" srclang="ja" label="$ja_track_label"$ja_default>
+            <track kind="captions" src="${prefix}media/${caption_set}-en.vtt" srclang="en" label="English"$en_default>
+            <a href="${prefix}media/$film_file">$download</a>
           </video>
           <div class="scene-links links" role="group" aria-label="$scenes">
-            <a href="${prefix}media/$film_file?v=chat-births#t=50" data-start="50"><time datetime="PT50S">0:50</time> $market_birth</a>
-            <a href="${prefix}media/$film_file?v=chat-births#t=117" data-start="117"><time datetime="PT1M57S">1:57</time> $light_birth</a>
+            <a href="${prefix}media/$film_file#t=50" data-start="50"><time datetime="PT50S">0:50</time> $market_birth</a>
+            <a href="${prefix}media/$film_file#t=117" data-start="117"><time datetime="PT1M57S">1:57</time> $light_birth</a>
           </div>
           <div class="film-edition"><span>$film_info</span><a href="$other_film">$other_audio</a></div>
           <div class="film-edition">$voice_credit</div>
@@ -84,10 +85,11 @@
         <details class="film-links">
           <summary>$film_downloads</summary>
           <div class="links">
-            <a href="${prefix}media/a2acraft-${lang}-village.mp4" download>$short_label (MP4)</a>
-            <a href="${prefix}media/$film_file?v=chat-births" download>$full_label (MP4)</a>
-            <a href="${prefix}media/demo-ja.vtt?v=chat-births" lang="ja" download>$full_label · 日本語字幕（VTT）</a>
-            <a href="${prefix}media/demo-en.vtt?v=chat-births" lang="en" download>$full_label · English captions (VTT)</a>
+            <a href="${prefix}media/a2acraft-${lang}-village.mp4?v=narration-1" download>$short_label (MP4)</a>
+            <a href="${prefix}media/$film_file" download>$full_label (MP4)</a>
+            <a href="${prefix}media/story-${lang}.vtt" download>$short_label · $caption_label (VTT)</a>
+            <a href="${prefix}media/${caption_set}-ja.vtt" download>$full_label · $japanese_captions (VTT)</a>
+            <a href="${prefix}media/${caption_set}-en.vtt" download>$full_label · $english_captions (VTT)</a>
           </div>
         </details>
       </section>

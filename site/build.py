@@ -27,7 +27,9 @@ COPY = {
         "film_choice": "紹介動画を選択", "short_label": "41秒の紹介", "full_label": "3分の解説",
         "trailer_title": "昨日の会話が、村人になる。",
         "trailer_description": "船が着く時刻を知るレンと、野菜の届け先を知るユイ。二人の会話がつながると、朝市の仕事はどう進む？",
-        "trailer_info": "音楽・日本語テロップ", "trailer_scenes": "見たい場面から再生",
+        "caption_language": "日本語", "ja_track_label": "日本語", "caption_label": "日本語字幕",
+        "japanese_captions": "日本語字幕", "english_captions": "英語字幕",
+        "trailer_info": "日本語ナレーション・字幕", "trailer_scenes": "見たい場面から再生",
         "market_scene": "朝市の二人", "local_scene": "端末内AI", "castle_scene": "王様の許可",
         "demo_link": "デモ動画", "film_title": "会話から村人が生まれるまで",
         "film_description": "朝市について話す二人と、灯台について話す二人。それぞれの組から新しい会話が自動で生まれ、4人の村が6人に増えるまでを収録しました。",
@@ -54,10 +56,12 @@ COPY = {
         "film_choice": "Choose a video", "short_label": "41s trailer", "full_label": "3 min tour",
         "trailer_title": "Meet yesterday’s chats in the village.",
         "trailer_description": "Ren knows when the boat arrives. Yui knows where to deliver the vegetables. See what happens when their two chats meet at the morning market.",
-        "trailer_info": "Music and English titles", "trailer_scenes": "Jump to a scene",
+        "caption_language": "English", "ja_track_label": "Japanese", "caption_label": "English captions",
+        "japanese_captions": "Japanese captions", "english_captions": "English captions",
+        "trailer_info": "English narration and captions", "trailer_scenes": "Jump to a scene",
         "market_scene": "The market", "local_scene": "On-device AI", "castle_scene": "The king’s permission",
         "demo_link": "Demo", "film_title": "How four conversations become six",
-        "film_description": "Four residents share a harbor village. Watch two pairs discover common ground, start new conversations, and bring two more residents onto the map.",
+        "film_description": "Follow four residents from the morning market to the lighthouse. This English walkthrough uses sample chats to show how Finn and Luna join the village.",
         "film_info": "3 minutes · English audio · Japanese and English captions", "voice_credit": "Kokoro · af_heart",
         "other_audio": "Watch in Japanese", "scenes": "Play a birth scene",
         "market_birth": "Finn’s market conversation", "light_birth": "Luna’s lighthouse conversation",
@@ -103,12 +107,20 @@ def build(output, revision=None):
     for name in ("film.css", "film.js"):
         shutil.copyfile(SITE / name, output / name)
     shutil.copyfile(ROOT / "assets/mac/A2ACraft.iconset/icon_128x128.png", media / "icon.png")
-    for name in ("a2acraft-demo.mp4", "a2acraft-demo-en.mp4", "poster-demo.jpg"):
+    for name in ("a2acraft-demo.mp4", "poster-demo.jpg", "poster-en-harbor.jpg"):
         shutil.copyfile(ROOT / "media" / name, media / name)
+    # Preserve direct download URLs shared before the narration update.
+    shutil.copyfile(ROOT / "media/a2acraft-en-harbor.mp4", media / "a2acraft-demo-en.mp4")
     for lang, strings in COPY.items():
-        for name in (f"a2acraft-{lang}-village.mp4", f"poster-{lang}-village.jpg"):
-            shutil.copyfile(ROOT / "media" / name, media / name)
-        shutil.copyfile(SITE / f"demo-{lang}.vtt", media / f"demo-{lang}.vtt")
+        poster = f"poster-{lang}-village.jpg"
+        shutil.copyfile(ROOT / "media" / poster, media / poster)
+        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-story.mp4", media / f"a2acraft-{lang}-village.mp4")
+        for edition in ("story", "demo"):
+            name = f"{edition}-{lang}.vtt"
+            shutil.copyfile(SITE / name, media / name)
+        # The English tour has new framing. Keep both caption languages below its controls.
+        captions = (SITE / f"demo-{lang}.vtt").read_text(encoding="utf-8")
+        (media / f"harbor-{lang}.vtt").write_text(re.sub(r" line:\d+%$", "", captions, flags=re.M), encoding="utf-8")
         # Both the original landing URL and the shareable download URL work under a Pages project path.
         language_dir = "en/" if lang == "en" else ""
         for route in ("", "download/"):
@@ -125,7 +137,10 @@ def build(output, revision=None):
             html = template.substitute(
                 lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
                 prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
-                film_file="a2acraft-demo-en.mp4" if lang == "en" else "a2acraft-demo.mp4",
+                film_file="a2acraft-demo-en.mp4?v=harbor-1" if lang == "en" else "a2acraft-demo.mp4?v=chat-births",
+                tour_poster="poster-en-harbor.jpg" if lang == "en" else "poster-demo.jpg?v=chat-births",
+                caption_set="harbor" if lang == "en" else "demo",
+                other_trailer=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#demo",
                 other_film=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#walkthrough",
                 en_default=" default" if lang == "en" else "", ja_default=" default" if lang == "ja" else "",
                 **{key: escape(value) for key, value in strings.items()},

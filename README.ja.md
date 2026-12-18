@@ -10,9 +10,9 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 [![昨日の会話が、村人になる。41秒の紹介動画を見る](media/poster-ja-village.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
 
-[41秒の紹介を見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [四国めたんの音声で3分の解説を見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough)
+[ナレーション付きの41秒紹介を見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [四国めたんの音声で3分の解説を見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough)
 
-[解説の日本語字幕（WebVTT）](site/demo-ja.vtt) · [English captions (WebVTT)](site/demo-en.vtt)
+[紹介の日本語字幕](site/story-ja.vtt) · [解説の日本語字幕](site/demo-ja.vtt) · ナレーション　VOICEVOX:四国めたん
 
 ## 会話を始める
 

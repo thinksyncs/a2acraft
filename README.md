@@ -10,9 +10,9 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [![Watch the 41-second trailer for A2ACraft](media/poster-en-village.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
-[Watch the 41-second trailer](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [3-minute narrated tour](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough)
+[Watch the narrated 41-second trailer](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [3-minute narrated tour](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough)
 
-[Tour captions in English (WebVTT)](site/demo-en.vtt) · [日本語字幕 (WebVTT)](site/demo-ja.vtt)
+[Trailer captions](site/story-en.vtt) · [Tour captions](https://thinksyncs.github.io/a2acraft/media/harbor-en.vtt) · English narration by Kokoro (af_heart).
 
 ## Start a conversation
 

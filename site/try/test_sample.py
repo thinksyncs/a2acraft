@@ -227,7 +227,15 @@ def exercise(browser, origin, lang, width, measure_only):
         trailer, tour = page.locator("#trailer-player"), page.locator("#demo-player")
         expect(trailer).to_be_visible()
         expect(tour).to_be_hidden()
-        assert trailer.locator("source").get_attribute("src").endswith(f"/a2acraft-{lang}-village.mp4")
+        assert trailer.locator("source").get_attribute("src").endswith(f"/a2acraft-{lang}-village.mp4?v=narration-1")
+        expect(trailer.locator("track")).to_have_attribute("srclang", lang)
+        assert trailer.locator("track").get_attribute("src").endswith(f"/story-{lang}.vtt")
+        if lang == "en":
+            assert tour.get_attribute("poster").endswith("/poster-en-harbor.jpg")
+            assert tour.locator("source").get_attribute("src").endswith("/a2acraft-demo-en.mp4?v=harbor-1")
+            assert tour.locator("track[default]").get_attribute("src").endswith("/harbor-en.vtt")
+        else:
+            assert tour.locator("track[default]").get_attribute("src").endswith("/demo-ja.vtt")
         assert trailer.get_attribute("poster").endswith(f"/poster-{lang}-village.jpg")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         scenes = page.locator('[data-film="demo"] a[data-start]')
@@ -244,13 +252,21 @@ def exercise(browser, origin, lang, width, measure_only):
         expect(trailer).to_be_hidden()
         assert trailer.evaluate("v => v.paused")
         expect(tour.locator("track[default]")).to_have_attribute("srclang", lang)
+        if tour.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
+            tour.evaluate("v => v.muted = true")
+            page.locator('#walkthrough a[data-start="50"]').click()
+            page.wait_for_function("""() => {
+                const v = document.querySelector('#demo-player');
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 50 && Math.abs(v.duration - 180) < .2;
+            }""", timeout=20000)
         page.reload()
         expect(tour).to_be_visible()
         page.locator('.film-switch a[href="#demo"]').click()
         expect(trailer).to_be_visible()
         expect(tour).to_be_hidden()
         downloads = page.locator(".film-links a[download]")
-        expect(downloads).to_have_count(4)
+        expect(downloads).to_have_count(5)
+        assert downloads.nth(2).get_attribute("href") == trailer.locator("track").get_attribute("src")
         assert downloads.first.get_attribute("href") == trailer.locator("source").get_attribute("src")
         assert downloads.nth(1).get_attribute("href") == tour.locator("source").get_attribute("src")
         expect(downloads.first).to_be_hidden()
