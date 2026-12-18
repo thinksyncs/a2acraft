@@ -215,7 +215,18 @@ def check_reply_controls(page, origin, output):
     expect(page.locator("#reply-cost")).to_have_text("No AI fees" if english else "AI 利用料なし")
     for selector in ("#reply-device", "#reply-cost", "#chat-open-history", "#chat-chatgpt-login", "#prompt"):
         expect(page.locator(selector)).to_be_in_viewport(ratio=1)
+    title = page.locator('.empty[data-welcome="true"] p')
+    expect(title).to_have_text("What’s on your mind?" if english else "今日は何を進めますか？")
     snapshot(page, output, "local")
+    # A heading can have text and a box but paint no glyphs without a CJK font.
+    painted = title.screenshot(animations="disabled")
+    blank = title.screenshot(animations="disabled", style="""
+        #chat-view .empty[data-welcome=true] p {
+            color: transparent !important;
+            text-shadow: none !important;
+        }
+    """)
+    assert painted != blank, "Welcome heading rendered without visible text"
     page.locator("#chat-open-history").click()
     expect(page.locator("#history-dialog")).to_be_visible()
     page.keyboard.press("Escape")
