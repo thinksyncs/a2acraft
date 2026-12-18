@@ -191,6 +191,54 @@ def exercise(browser, root, output, width, height, locale):
         return result
 
 
+def check_castle_permissions(page, origin, output):
+    """Use only a fresh local chat. Never launch a shell or submit a prompt."""
+    output.mkdir(parents=True, exist_ok=True)
+    page.emulate_media(reduced_motion="reduce")
+    page.route("**/api/local/models", lambda route: route.fulfill(json={
+        "models": [{"name": MODEL, "label": "Qwen2.5 0.5B"}], "selectedModel": MODEL
+    }))
+    page.route("**/api/terminal/start", lambda route: route.abort())
+    requests = []
+    page.on("request", lambda req: requests.append(req.url.split("/api/")[-1])
+            if req.method == "POST" and "/api/" in req.url else None)
+    page.goto(origin + "/?desktop=1")
+    expect(page.locator("#prompt")).to_be_focused()
+    chat_id = page.locator("#mobile-chat").input_value()
+    assert chat_id
+    page.locator("#chat-navigation").click()
+    page.locator('#workspace-menu [data-view="castle"]').click()
+    audience = page.locator("#royal-permissions")
+    visit = page.locator("#castle-permissions")
+    confirm = page.locator("#royal-confirm")
+    visit.click()
+    expect(audience).to_be_visible()
+    expect(page.locator("#royal-chat")).to_have_value(chat_id)
+    expect(page.locator("#royal-back")).to_be_focused()
+    assert audience.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    page.screenshot(path=output / "request.png")
+    page.keyboard.press("Escape")
+    expect(audience).to_be_hidden()
+    assert "castle/permit" not in requests and "conversation-mode" not in requests
+
+    visit.click()
+    confirm.click()
+    expect(audience).to_be_hidden()
+    visit.click()
+    expect(confirm).to_have_class(re.compile("destructive"))
+    page.screenshot(path=output / "granted.png")
+    confirm.click()
+    expect(audience).to_be_hidden()
+    visit.click()
+    expect(confirm).not_to_have_class(re.compile("destructive"))
+    audience.locator('[data-tool="terminal"]').click()
+    expect(page.locator("#royal-terminal")).to_be_visible()
+    page.screenshot(path=output / "terminal.png")
+    page.locator("#royal-back").click()
+    assert requests.count("castle/permit") == 1 and requests.count("conversation-mode") == 2
+    assert not set(requests).intersection({"send", "local/send", "terminal/start", "connect"})
+
+
 def check_fixture(browser, root, output, seed, test, *, width=1024, height=646, locale="ja-JP"):
     with server(root, prepare=seed) as (origin, token), browser.new_context(
         viewport={"width": width, "height": height}, locale=locale
@@ -214,6 +262,9 @@ if __name__ == "__main__":
                 results.append(exercise(browser, args.root.resolve(), args.output / locale,
                                         width, height, locale))
             if args.check:
+                for width, locale in [(390, "ja-JP"), (1024, "en-US")]:
+                    check_fixture(browser, args.root.resolve(), args.output / ("castle-" + locale),
+                                  None, check_castle_permissions, width=width, height=844, locale=locale)
                 for seed, test, name in [(switch_fixture, check_resident_switch, "resident-switch"),
                                           (history_fixture, check_conversation_history, "conversation-history"),
                                           (work_fixture, check_village_work, "village-work"),
