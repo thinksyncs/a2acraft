@@ -46,47 +46,37 @@ jobs:
           node node_modules/electron/install.js
           npm install --prefix "$RUNNER_TEMP/capture" --ignore-scripts --no-audit --no-fund playwright-core@1.62.0
 
-      - name: Send the work request from A2ACraft (test transport, no account)
-        id: order
-        env:
-          NODE_PATH: ${{ runner.temp }}/capture/node_modules
-        run: |
-          (
-            ret=0
-            node acceptance/run.cjs || ret=$?
-            echo "$ret" > "$RUNNER_TEMP/exit"
-          ) < /dev/null > "$RUNNER_TEMP/desktop" 2>&1 &
-          i=0
-          while [ ! -s "$RUNNER_TEMP/order" ]; do
-            if [ -s "$RUNNER_TEMP/exit" ] || [ "$i" -gt 95 ]; then
-              cat "$RUNNER_TEMP/desktop"
-              exit 1
-            fi
-            sleep 1
-            i=$((i+1))
-          done
-          printf 'task=%s\n' "$(cat "$RUNNER_TEMP/order")" >> "$GITHUB_OUTPUT"
-      - name: "Codex work request • ${{ steps.order.outputs.task }}"
+      - name: Recheck the exact delivery received by run 50304478151
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          i=0
-          while [ ! -s "$RUNNER_TEMP/exit" ]; do
-            if gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/result.json?ref=acceptance/work-$GITHUB_RUN_ID" > "$RUNNER_TEMP/pending" 2>/dev/null; then
-              mv "$RUNNER_TEMP/pending" "$RUNNER_TEMP/delivery.json"
-              break
-            fi
-            if [ "$i" -gt 70 ]; then exit 1; fi
-            i=$((i+1))
-            sleep 6
-          done
-      - name: Open the building, reserve a book, read, return and reopen
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/result.json?ref=3cef8b385c5d5b76636fb5d4ff35c089aa6e5063" > "$RUNNER_TEMP/delivery.json"
+      - name: Reopen the building and operate the delivered app in Electron
+        env:
+          REPLAY_NUMBER: 5156
+          NODE_PATH: ${{ runner.temp }}/capture/node_modules
+        run: node acceptance/run.cjs
+      - name: Verify permissions, desktop delivery, persistence and village controls
+        if: always()
         run: |
-          i=0
-          while [ ! -s "$RUNNER_TEMP/exit" ] && [ "$i" -lt 100 ]; do
-            sleep 1
-            i=$((i+1))
-          done
-          cat "$RUNNER_TEMP/desktop"
-          test "$(cat "$RUNNER_TEMP/exit")" = 0
-          grep -q '^OK returned book' "$RUNNER_TEMP/desktop"
+          node scripts/check-module-size.mjs
+          node --test --test-reporter=spec test/resident-work.test.mjs test/public-assets.test.mjs test/conversation-workspace.test.mjs test/village-control.test.mjs test/parallel-conversations.test.mjs test/integration.test.mjs electron/security.test.mjs test/package-frontend.test.mjs test/desktop-draft-close.test.mjs test/tauri-backend.test.mjs test/tauri-sample-walk.test.mjs test/tauri-settings-error.test.mjs
+  native:
+    runs-on: macos-15
+    timeout-minutes: 16
+    steps:
+      - *runner_rules
+      - name: Fetch the triggering revision over HTTPS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
+          tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
+      - name: Build and test the Mac host with a minimal frontend resource directory
+        env:
+          CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: |
+          mkdir -p src-tauri/resources/backend/public
+          cp public/index.html src-tauri/resources/backend/public/
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --quiet

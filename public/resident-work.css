@@ -30,3 +30,16 @@
   #resident-work li>div { flex-basis:calc(100% - 76px) }
   #resident-work li button:first-of-type { margin-left:auto }
 }
+
+/* The visit camera hides surrounding sites, but this is the destination. */
+.history-village[data-visit-phase="arrived"] .village-sites .village-building[data-visit-site] {
+  visibility:visible; pointer-events:auto; background:#e5c67d16; border-color:#ffdd87cc;
+  box-shadow:0 0 18px #ffdf8a57;
+}
+.history-village[data-visit-phase="arrived"] .village-building[data-visit-site] .village-building-tag {
+  opacity:1; font-size:14px; padding:4px 10px; border-color:#ebcb8b; background:#142d2dec; color:#fff0c6;
+}
+.history-village .village-building[data-has-work]::after {
+  content:""; position:absolute; right:2px; top:2px; width:8px; height:8px;
+  transform:rotate(45deg); background:#ffdf91; border:1px solid #553e20; box-shadow:0 0 8px #fabc4c;
+}

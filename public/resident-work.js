@@ -32,7 +32,7 @@ export function createResidentWork({api, getChat}) {
   const tools = make('footer');
   dialog.append(header, panel, tools);
   document.body.append(dialog);
-  const interactive = window.desktop?.isElectron === true;
+  const interactive = window.desktop?.isElectron === true || window.desktop?.isTauri === true;
   let id = null, request;
   const abort = () => { request?.abort(); request = null; };
   function clear() {
@@ -49,6 +49,9 @@ export function createResidentWork({api, getChat}) {
   function refreshAccess() {
     if (id && (!allow(getChat(id)) || !document.querySelector('#village-detail[open]'))) dismiss();
   }
+  document.addEventListener('close', event => {
+    if (event.target.id === 'village-detail') refreshAccess();
+  }, true);
   function note(text) {
     const p = make('p', text);
     p.setAttribute('role', 'status');
@@ -98,7 +101,7 @@ export function createResidentWork({api, getChat}) {
         else panel.append(note(label('まだ開ける成果物がありません。作業チャットで、単体で動く index.html の作成を依頼してみましょう。', 'No files to open yet. Ask this resident for a self-contained index.html in work chat.')));
         tools.append(note(interactive
           ? label('この会話の作業フォルダから表示します。単体のHTML、文章、画像に対応（各2 MBまで）。', 'From this chat’s workspace. Single-file HTML, text and images up to 2 MB each.')
-          : label('ここでは文章、画像、HTMLのソースを表示します。HTMLの操作にはElectron版を使います。', 'View text, images and HTML source here. Use the Electron edition to run an HTML app.')), reload);
+          : label('ここでは文章、画像、HTMLのソースを表示します。HTMLの操作にはデスクトップ版を使います。', 'View text, images and HTML source here. Use the desktop edition to run an HTML app.')), reload);
       } else if (file.kind === 'app' && !source) {
         if (!interactive || !/^\/api\/resident-work\/view\/[0-9a-f-]{36}$/.test(reply.preview)) throw Error();
         const frame = make('iframe');

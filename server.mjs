@@ -390,7 +390,12 @@ function onMessage(m){
   if(c.turnId&&p.turn.id!==c.turnId)return;
   c.status=p.turn.status==='completed'?'completed':p.turn.status==='interrupted'?'cancelled':'failed';c.error=p.turn.error?.message||null;c.turnId=null;changed(c);finishPartyTurn(c,p.turn);refresh().catch(()=>{});emit();
   // File indexing is independent of the transcript and must not fail an AI turn.
-  residentWork.finish(c).then(updated => { if (updated) return changed(c); }).catch(() => {});
+  residentWork.finish(c).then(updated => {
+    if (!updated) return;
+    const saved=save();
+    broadcast('conversation', c);
+    return saved;
+  }).catch(() => {});
  }
  if(m.method==='error'&&!p.willRetry){c.error=p.error?.message||'実行エラー';changed(c);}
 }
@@ -1520,7 +1525,7 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/conversations')return json(res,200,(await createConversations({title:b.title,initial:b.initial===true&&b.projectContextId===undefined,locale:requestedLocale(b.locale),projectContextId:b.projectContextId})).conversations[0]);
    const c=conversations.find(c=>c.id===b.id);if(!c)throw Error('会話が見つかりません。');
    if(p==='/api/resident-work/list')return json(res,200,{files:await residentWork.list(c)});
-   if(p==='/api/resident-work/open')return json(res,200,await residentWork.use(c,b.version,b.source===true || !desktop || !process.versions.electron));
+   if(p==='/api/resident-work/open')return json(res,200,await residentWork.use(c,b.version,b.source===true || !desktop || (!process.versions.electron && process.env.CHAT_UI_RESIDENT_VIEW!=='1')));
    if(p==='/api/conversation-mode'){
     if(b.mode==='work'&&!castlePermits.consume(b.permit,'files',c.id))return json(res,403,{error:'お城で王様にこの会話の作業を申請してください。'});
     if(b.mode==='chat'){castlePermits.revoke(c.id);residentWork.revoke(c);}
