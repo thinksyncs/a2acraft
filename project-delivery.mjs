@@ -18,6 +18,8 @@ const reviewed = {
     'c98eccd026eba936915c06121be9f6fbb065ab81', '95e2b57ab4a36ffb3909f0b6cf995e7276724474', '7ac0089ccab56712fdecad3c678bd41edd556229',
     // The video playback checks leave verify_revision and first_reply unchanged.
     '82a17999e6aa2c3a105cf840ee34885ab6c60cb7',
+    // Moonlit Library adds book and chapter checks after the same first-reply verification.
+    '88bdc521014f83fa5e4bf091e241bcff27796b60',
   ],
 };
 const shaPattern = /^[0-9a-f]{40}$/;

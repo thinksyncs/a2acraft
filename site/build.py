@@ -16,27 +16,30 @@ MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraf
 COPY = {
     "ja": {
         "title": "A2ACraft | Mac版ダウンロード",
-        "headline": "会話を、村で見渡す。",
-        "summary": "Codexの会話が村人になり、仕事の進み具合が村に現れます。気になる村人を選ぶと、その場で会話を読めます。",
-        "navigation": "ナビゲーション", "video_label": "Codexに売上集計を依頼し、村で進捗を確認する様子",
+        "headline": "会話が出会うと、村が変わる。",
+        "summary": "一つの会話が、一人の住民に。二人の対話から新しい会話が生まれ、そこでCodexに仕事を頼めます。進み具合は村の建物に表れます。",
+        "navigation": "ナビゲーション", "video_label": "二人の会話から「月夜文庫」を作るまでの操作を見る",
         "language_choice": "表示言語",
         "film_downloads": "動画・字幕を保存", "download": "動画を保存（MP4）",
         "try_sample": "ブラウザでルカと話す", "sample_hint": "ログイン不要",
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
-        "film_choice": "紹介動画を選択", "short_label": "1分の紹介", "full_label": "3分24秒の解説",
-        "trailer_title": "Codexの仕事を、村で見渡す。",
-        "trailer_description": "4店舗の売上を集計して、会議資料を1枚に。架空のCSVを使って実際にCodexに依頼し、作業中から返信が届くまでを村の画面で再現しました。",
+        "film_choice": "紹介動画を選択", "short_label": "1分の紹介", "full_label": "1分50秒の操作編",
+        "trailer_title": "夜の駅に、図書館を。",
+        "trailer_description": "仕事帰りのユイは、いつも閉館に間に合わない。別の会話でレンが見つけたのは、夜の駅の空きロッカー。二人が出会うと、村に何が生まれる？",
         "caption_language": "日本語", "ja_track_label": "日本語", "caption_label": "日本語字幕",
         "japanese_captions": "日本語字幕", "english_captions": "英語字幕",
         "trailer_info": "日本語ナレーション・字幕", "trailer_scenes": "見たい場面から再生",
-        "request_scene": "Codexに依頼", "status_scene": "村で進捗を確認", "report_scene": "会議資料",
-        "market_scene": "朝市の二人", "local_scene": "端末内AI", "castle_scene": "王様の許可",
-        "demo_link": "デモ動画", "film_title": "売上会議の準備から、村でつながる会話まで",
-        "film_description": "架空の売上データを使ったCodexへの依頼を再現。村で進捗を確認し、返信と会議資料を開きます。続いて、朝市と灯台の会話からフィンとルナが生まれる様子を紹介します。",
-        "film_info": "3分24秒 · 日本語音声 · 日英字幕", "voice_credit": "VOICEVOX:四国めたん",
+        "first_chats": "ユイとレン", "third_resident": "三人目が誕生", "idea_scene": "駅を図書館に",
+        "request_scene": "Codexに依頼", "new_building": "村に一棟", "locker_scene": "3番の扉",
+        "demo_link": "デモ動画", "film_title": "二つの会話から「月夜文庫」を作るまで",
+        "film_description": "住民の対話を始め、二人の発言をたどり、新しい住民の会話でCodexに試作を依頼します。最後は完成した試作品で本を選んで、最初のページまで。",
+        "film_info": "1分50秒 · 日本語ナレーション・字幕", "voice_credit": "VOICEVOX:四国めたん",
         "other_audio": "英語音声で見る", "scenes": "見たい場面から再生",
-        "market_birth": "朝市の会話からフィンが誕生", "light_birth": "灯台の会話からルナが誕生",
+        "work_permission": "作業を許可", "sample_scene": "試作品を動かす",
+        "prototype": "月夜文庫を試す",
+        "prototype_note": "好きな本を選んで、駅の扉を開けてみよう。ログイン不要。",
+        "source_note": "A2ACraft 0.4.35のElectron版をサンプル会話で収録。住民の誕生はアプリの動作です。Codexへの依頼と応答は再現で、建物は会話から推定した開発状況を示します。「月夜文庫」はブラウザで動く試作品です。",
         "install_title": "Macにインストール",
         "unzip": "ダウンロードしたZIPファイルをダブルクリックして展開します。",
         "move": "A2ACraft.app を「アプリケーション」フォルダにドラッグします。",
@@ -46,27 +49,30 @@ COPY = {
     },
     "en": {
         "title": "A2ACraft | Download for Mac",
-        "headline": "Meet your chats in the village.",
-        "summary": "Each Codex conversation becomes a resident. Watch work progress across the village, then pick a resident to read their conversation on the map.",
-        "navigation": "Navigation", "video_label": "Watch a Codex sales task progress in the village",
+        "headline": "What happens when your chats meet?",
+        "summary": "Each chat becomes a villager. Two villagers can start a new conversation. Ask Codex to work on the idea there and watch a building take shape on the map.",
+        "navigation": "Navigation", "video_label": "Follow two conversations through to a working Moonlit Library prototype",
         "language_choice": "Display language",
         "film_downloads": "Save video or captions", "download": "Save video (MP4)",
         "try_sample": "Talk to Luca in your browser", "sample_hint": "No sign-in needed",
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
-        "film_choice": "Choose a video", "short_label": "1 min trailer", "full_label": "3:24 tour",
-        "trailer_title": "Track Codex work in the village.",
-        "trailer_description": "Which stores missed their targets? We asked Codex to turn sample sales data from four stores into a one-page brief. Watch a replay of the task in the village, then open the report.",
+        "film_choice": "Choose a video", "short_label": "1 min trailer", "full_label": "1:50 walkthrough",
+        "trailer_title": "A library at the station, after dark.",
+        "trailer_description": "Yui gets home too late for the library. In another chat, Ren notices empty lockers at the station. What happens when their conversations meet?",
         "caption_language": "English", "ja_track_label": "Japanese", "caption_label": "English captions",
         "japanese_captions": "Japanese captions", "english_captions": "English captions",
         "trailer_info": "English narration and captions", "trailer_scenes": "Jump to a scene",
-        "request_scene": "Ask Codex", "status_scene": "Track progress", "report_scene": "Sales brief",
-        "market_scene": "The market", "local_scene": "On-device AI", "castle_scene": "The king’s permission",
-        "demo_link": "Demo", "film_title": "From a sales brief to a growing village",
-        "film_description": "Watch a replay of a real Codex task using sample sales data. Follow Luca’s progress and open the brief. Then see how chats about the market and lighthouse bring Finn and Luna to the village.",
-        "film_info": "3:24 · English audio · Japanese and English captions", "voice_credit": "Kokoro · af_heart",
+        "first_chats": "Yui and Ren", "third_resident": "A third villager", "idea_scene": "The idea",
+        "request_scene": "Ask Codex", "new_building": "A new building", "locker_scene": "Locker three",
+        "demo_link": "Demo", "film_title": "How two chats became Moonlit Library",
+        "film_description": "Let two villagers talk, trace their original remarks and ask Codex for a prototype in the new chat. Then choose a book and open it at the station.",
+        "film_info": "1:50 · English narration and captions", "voice_credit": "Kokoro · af_heart",
         "other_audio": "Watch in Japanese", "scenes": "Jump to a scene",
-        "market_birth": "Finn’s market conversation", "light_birth": "Luna’s lighthouse conversation",
+        "work_permission": "Grant work access", "sample_scene": "Try the prototype",
+        "prototype": "Try Moonlit Library",
+        "prototype_note": "Choose a book and open your locker. No sign-in needed.",
+        "source_note": "Recorded in A2ACraft 0.4.35 for Electron with sample chats. The app created the new villager. The Codex exchange is simulated. Buildings show progress inferred from chat messages. Moonlit Library is a working browser prototype.",
         "install_title": "Install on your Mac",
         "unzip": "Double-click the downloaded ZIP file to extract the app.",
         "move": "Drag A2ACraft.app into your Applications folder.",
@@ -92,6 +98,9 @@ def build(output, revision=None):
             html = html.replace("<head>", f'<head>\n  <meta name="a2acraft-revision" content="{revision}">', 1)
         path.write_text(html, encoding="utf-8")
 
+    night = output / "night"
+    night.mkdir(exist_ok=True)
+    write_page(night / "index.html", (SITE / "moonlight.html").read_text(encoding="utf-8"))
     write_page(sample / "index.html", (SITE / "try/index.html").read_text(encoding="utf-8"))
     for name in ("village-demo.js", "resident-demo.js", "map-conversation-card.js", "map-conversation-card.css",
                  "conversation-text-size.js", "conversation-text-size.css", "i18n.js", "i18n-world.js",
@@ -114,15 +123,13 @@ def build(output, revision=None):
     for lang, strings in COPY.items():
         # Keep shared video and caption URLs working across editions.
         tour_file = "a2acraft-demo-en.mp4" if lang == "en" else "a2acraft-demo.mp4"
-        poster = f"poster-{lang}-sales.jpg"
+        poster = f"poster-{lang}-moon.jpg"
         shutil.copyfile(ROOT / "media" / poster, media / poster)
-        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-sales.mp4", media / f"a2acraft-{lang}-village.mp4")
-        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-sales-tour.mp4", media / tour_file)
-        shutil.copyfile(SITE / f"work-{lang}.vtt", media / f"story-{lang}.vtt")
-        shutil.copyfile(SITE / f"tour-{lang}.vtt", media / f"demo-{lang}.vtt")
-        # Use the default caption position for the English tour's framing.
-        captions = (SITE / f"tour-{lang}.vtt").read_text(encoding="utf-8")
-        (media / f"harbor-{lang}.vtt").write_text(re.sub(r" line:\d+%$", "", captions, flags=re.M), encoding="utf-8")
+        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-moon.mp4", media / f"a2acraft-{lang}-village.mp4")
+        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-moon-tour.mp4", media / tour_file)
+        shutil.copyfile(SITE / f"moon-{lang}.vtt", media / f"story-{lang}.vtt")
+        shutil.copyfile(SITE / f"moon-tour-{lang}.vtt", media / f"demo-{lang}.vtt")
+        shutil.copyfile(SITE / f"moon-tour-{lang}.vtt", media / f"harbor-{lang}.vtt")
         # Both the original landing URL and the shareable download URL work under a Pages project path.
         language_dir = "en/" if lang == "en" else ""
         for route in ("", "download/"):
@@ -139,11 +146,10 @@ def build(output, revision=None):
             html = template.substitute(
                 lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
                 prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
-                film_file=f"{tour_file}?v=sales-1", tour_poster=poster,
+                film_file=f"{tour_file}?v=moon-1", tour_poster=poster,
                 caption_set="harbor" if lang == "en" else "demo",
                 other_trailer=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#demo",
                 other_film=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#walkthrough",
-                en_default=" default" if lang == "en" else "", ja_default=" default" if lang == "ja" else "",
                 **{key: escape(value) for key, value in strings.items()},
             )
             write_page(page / "index.html", html)
