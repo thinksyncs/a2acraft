@@ -1,16 +1,15 @@
-name: Frame the three book covers for both film posters
+name: Verify deployed Moonlit Library films
 on:
   push:
     branches: [media/record-desktop-0435]
 permissions:
-  contents: read
-  actions: read
+  contents: none
 defaults:
   run:
     shell: /bin/sh -eu {0}
 jobs:
-  record:
-    runs-on: macos-15
+  check:
+    runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
       - &runner_rules
@@ -30,24 +29,64 @@ jobs:
           RULES
           cat "$rules" >> "$HOME/.codex/AGENTS.md"
           tail -n "$(wc -l < "$rules")" "$HOME/.codex/AGENTS.md" | cmp -s "$rules" -
-      - name: Fetch the triggering revision over HTTPS
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Validate the public revision, players, chapters, images, captions, and MP4 checksums
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
-          tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: desktop-capture
-          path: library
-          run-id: 50295155293
-          github-token: ${{ github.token }}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - name: Prepare audio and video tools
-        run: python -m pip install --disable-pip-version-check numpy scipy pillow imageio-ffmpeg==0.6.0
-      - name: Frame each actual book selection at its native width
-        run: |
-          python recording/poster.py short ja
-          python recording/poster.py short en
+          /usr/bin/python3 - <<'VERIFY'
+          import os,sys,hashlib,json,time,urllib.request,re
+          from html.parser import HTMLParser
+          from urllib.parse import urljoin
+          from pathlib import Path
+          root="https://thinksyncs.github.io/a2acraft/"
+          main="e9d65dcd9814c1a135a46190544ceca345073e03"
+          expected=json.loads('{"a2acraft-en-moon-tour.mp4":"2c996675cf7abbb5bd8a4ee4b215513a8256bfe8a33ce98c6d0fa49f58c370d9","a2acraft-en-moon.mp4":"86c98403b38899ba2ec7a85953e24a419e43217c6cacf4906fc7121aba5304cd","a2acraft-ja-moon-tour.mp4":"3ed7f3e7d93ef0c4605326c09b3275a0bde62654cd695e573a32bb51a3345ada","a2acraft-ja-moon.mp4":"7e94915857fdaa091e42907dd5f629720cc4ba806e6d35e270f17efcaaa7edd1","poster-en-moon.jpg":"1dfd4febe8f18ac5bcfe94f416ff6540c86d03b1541b7b67f4f96b58dbe1895a","poster-ja-moon.jpg":"bc9f3f4cfabb7e1b1a42a5ef2c76ba051a4455a18249cc5764c1153c159b9ee9"}')
+          def read(route,query=True,limit=55*1024*1024):
+              url=urljoin(root,route)
+              assert url.startswith(root)
+              if query:url+=('&' if '?' in url else '?')+'revision='+main[:12]
+              with urllib.request.urlopen(url,timeout=80) as r:
+                  assert r.status==200 and r.geturl().startswith(root)
+                  data=r.read(limit+1)
+                  assert len(data)<limit
+                  return data
+          for i in range(55):
+              try:
+                  home=read("?check="+str(i)).decode()
+                  if main in home:break
+              except Exception as e:print(type(e).__name__)
+              time.sleep(8)
+          else:raise RuntimeError("Waiting for the deployed revision")
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.sources=[];self.tracks=[];self.links=[];self.starts=[];self.posters=[]
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=='source':self.sources.append(a['src'])
+                  if tag=='video':self.posters.append(a['poster'])
+                  if tag=='track':self.tracks.append(a['src'])
+                  if tag=='a':
+                      self.links.append(a['href'])
+                      if 'data-start' in a:self.starts.append(float(a['data-start']))
+          for lang in ('ja','en'):
+              lng='' if lang=='ja' else 'en/'
+              for path in (lng,lng+'download/'):
+                  html=read(path).decode()
+                  assert main in html and 'sales-1' not in html
+                  p=Page();p.feed(html)
+                  assert p.starts==[9.5,22.5,30,35,46.3,52.5,18,34,62,67.8,88.3,92]
+                  assert len(p.sources)==2 and len(p.tracks)==3 and len(p.posters)==2
+                  assert root+'night/?lang='+lang in [urljoin(root+path,l) for l in p.links]
+                  print('ROUTE',path,lang,main[:12],flush=True)
+              for source,n in zip(p.sources+[p.posters[0]],[f'a2acraft-{lang}-moon.mp4',f'a2acraft-{lang}-moon-tour.mp4',f'poster-{lang}-moon.jpg']):
+                  data=read(urljoin(root+path,source),query=False)
+                  actual=hashlib.sha256(data).hexdigest()
+                  assert expected[n]==actual,(n,actual)
+                  print("PUBLIC",n,len(data),actual,flush=True)
+              for ix,track in enumerate(p.tracks):
+                  vtt=read(urljoin(root+path,track),query=False).decode()
+                  assert vtt.startswith('WEBVTT') and vtt.count('-->')==(14 if ix==0 else 18)
+              demo=read('night/?lang='+lang).decode()
+              assert main in demo and 'The Star Train' in demo and '星を運ぶ列車' in demo
+              print('BOOKS',lang,flush=True)
+          
+          VERIFY
