@@ -1,6 +1,7 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "この会話の作業でファイルが更新されました。": "Files changed during work in this conversation.",
   "王様にツールの許可を求める": "Ask the king for tool access",
   "一度だけ起動する": "Allow one launch",
   "現在のシェルを終了して新しいシェルを開きます。": "This will close the current shell and open a new one.",
@@ -335,6 +336,7 @@ const english = {
   "建物の段階は会話からの推定です。": "Building stages are estimated from each chat.",
   "道の先へ": "Destinations",
   "この会話を開く →": "Open chat →",
+  "成果物を開く": "Open work",
   "この建物になった手がかり": "Why this building is here",
   "村での見え方を整える": "Customize the village view",
   "会話の種類": "Chat type",

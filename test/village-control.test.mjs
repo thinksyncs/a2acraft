@@ -55,6 +55,8 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, search, buil
       this["on"+type]?.(event);for(const listener of this.listeners.get(type)||[])listener(event);
     }
     click() { this.dispatch("click"); }
+    showModal() { this.open=true; }
+    close() { this.open=false;this.dispatch("close"); }
     focus() { document.activeElement=this; }
     contains(node) { return node===this||this.children.some(child=>child.contains?.(node)); }
     matches(selector) { return selector[0]==="#" ? this.id===selector.slice(1) : selector===this.tagName; }
@@ -108,6 +110,65 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, search, buil
     reload(record) {view.dispose();if(record)storage.set(key,JSON.stringify(record));return start();},
   };
 }
+
+test('a building opens its own work without switching chats and rechecks permission while open', t => {
+  const visits=[];
+  const f=fixture(t,{building:true,meetingOptions:{onOpenArtifacts:id=>visits.push(id)}});
+  const owner=f.chats.find(chat=>chat.id==='a');
+  Object.assign(owner,{workMode:'work',workPermitFor:'a'});
+  const site=f.root.querySelectorAll('button').find(button=>button.dataset.villageProject==='a');
+  site.click();
+  const action=f.element('village-open-artifacts');
+  assert.equal(action.hidden,false);
+  assert.equal(action.getAttribute('aria-haspopup'),'dialog');
+  assert.equal(action.getAttribute('data-i18n'),'world.成果物を開く');
+  assert.deepEqual(visits,[], 'visiting a building does not open files');
+  action.click();
+  assert.deepEqual(visits,['a']);
+  assert.equal(f.element('village-detail').open,true,'keep the source building available on return');
+  assert.deepEqual(f.openedChats,[]);
+
+  owner.workPermitFor='b';
+  action.click();
+  assert.equal(action.hidden,true,'a stale action cannot use another conversation’s permission');
+  assert.deepEqual(visits,['a']);
+  owner.workPermitFor='a';
+  f.view.render();
+  assert.equal(action.hidden,false);
+  owner.workMode='chat';
+  f.view.render();
+  assert.equal(action.hidden,true);
+  owner.workMode='work';owner.project={id:'elsewhere'};
+  f.view.render();
+  assert.equal(action.hidden,true,'the separate project workspace is not a conversation folder');
+  f.element('village-detail-close').click();
+  action.click();
+  assert.deepEqual(visits,['a']);
+});
+
+test('a resident record opens the correct work even without an estimated software building', t => {
+  const visits=[];
+  const resident={id:'artist',characterName:'Art',title:'Letters',workMode:'work',workPermitFor:'artist',
+    messages:[{role:'user',text:'Write a letter'}]};
+  const f=fixture(t,{extraChats:[resident],meetingOptions:{onOpenArtifacts:id=>visits.push(id)}});
+  f.element('village-find').click();
+  f.root.querySelectorAll('button').find(button=>button.dataset.villageRecord==='artist').click();
+  assert.equal(f.element('village-detail-stage').dataset.stage,'resident');
+  const action=f.element('village-open-artifacts');
+  assert.equal(action.hidden,false);
+  action.click();
+  assert.deepEqual(visits,['artist']);
+});
+
+test('demo buildings do not open any work folders, even for a permitted-looking sample chat', t => {
+  const resident={id:'sample',characterName:'Luna',title:'Build a web app',workMode:'work',workPermitFor:'sample',
+    messages:[{role:'user',text:'Build a web app.'}]};
+  const f=fixture(t,{demo:true,extraChats:[resident],meetingOptions:{onOpenArtifacts:()=>assert.fail('demo work')}});
+  f.root.querySelectorAll('button').find(button=>button.dataset.villageProject==='sample').click();
+  const action=f.element('village-open-artifacts');
+  assert.equal(action.hidden,true);
+  action.click();
+});
 
 test("the village opens without the inset even when older automatic view state was stored",t=>{
   const f=fixture(t,{saved:{insetVisible:true}});

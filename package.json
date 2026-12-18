@@ -137,6 +137,7 @@
           "codex-workspace-policy.mjs",
           "codex-launch.mjs",
           "codex-readiness.mjs",
+          "resident-work.mjs",
           "conversation-workspace.mjs"
         ]
       },

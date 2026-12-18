@@ -15,6 +15,7 @@ import {villageChatIdentity} from './public/village-model.js';
 import {teamChatRecipient} from './public/village-team-chat.js';
 import {assertVillageInvitation} from './public/village-initiative.js';
 import {ensureAgentWorkspace,standingAgentInstructions} from './codex-workspace-policy.mjs';
+import {ResidentWork,previewHeaders} from './resident-work.mjs';
 import {CastlePermits,ConversationWorkspaces,resolveWorkspaceDirectory,restoreWorkPermission} from './conversation-workspace.mjs';
 import {prepareCodexLaunch,verifyIsolatedConfig,verifyThreadPermissions,threadPermissionRequest} from './codex-launch.mjs';
 import {checkCodexReadiness} from './codex-readiness.mjs';
@@ -297,6 +298,7 @@ const media=await new MediaStore(data,value=>broadcast('media',value)).load();
 let proc,ready,seq=0,authVersion=0,loginFailure=null,readinessPending=null,codexRequirements=null; const pending=new Map(),resumed=new Map();
 const castlePermits=new CastlePermits();
 const conversationWorkspaces=new ConversationWorkspaces({directory:workspace,save,changed:c=>broadcast('conversation',c),guard:chat=>closing||sharedExecutionBusy()||parties.unfinished||submittingTurns.has(chat.id)});
+const residentWork = new ResidentWork(conversationWorkspaces, id => conversations.find(chat => chat.id === id));
 let skillCatalog=null;
 async function availableSkills(forceReload=false){
  if(!state.connected||state.account?.type!=='chatgpt')throw Error('Codexに接続・ログインしてからお店を開いてください。');
@@ -387,6 +389,8 @@ function onMessage(m){
  if(m.method==='turn/completed'){
   if(c.turnId&&p.turn.id!==c.turnId)return;
   c.status=p.turn.status==='completed'?'completed':p.turn.status==='interrupted'?'cancelled':'failed';c.error=p.turn.error?.message||null;c.turnId=null;changed(c);finishPartyTurn(c,p.turn);refresh().catch(()=>{});emit();
+  // File indexing is independent of the transcript and must not fail an AI turn.
+  residentWork.finish(c).then(updated => { if (updated) return changed(c); }).catch(() => {});
  }
  if(m.method==='error'&&!p.willRetry){c.error=p.error?.message||'実行エラー';changed(c);}
 }
@@ -619,6 +623,7 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
   if(partyStep&&!partyStep.canContinue())throw Error('クエストの停止を要求したため、この役割は開始しませんでした。');
   await ensureThread(c,model,scope);
   contexts=await contextBoard.reserve(c.id);
+  await residentWork.begin(c, scope);
   const index=c.messages.length;
   if(partyStep&&!partyStep.canContinue())throw Error('クエストの停止を要求したため、この役割は開始しませんでした。');
   if(scheduled&&!scheduled.canContinue())throw Object.assign(Error('予約の開始を停止しました。自動では再実行しません。'),{code:'stopped'});
@@ -1250,6 +1255,14 @@ const server=http.createServer(async(req,res)=>{
   if(!authenticated(req))return json(res,403,{error:'Invalid desktop session'});
   if(closing)return json(res,503,{error:'Shutting down'});
   const url=new URL(req.url,origin),p=url.pathname;
+  if(req.method==='GET' && /^\/api\/resident-work\/view\/[a-f0-9-]{36}$/.test(p)){
+   if(req.headers['sec-fetch-dest']!=='iframe')return json(res,403,{error:'Frame only'});
+   try {
+    const content=await residentWork.preview(p.split('/').pop());
+    res.writeHead(200,previewHeaders);
+    return res.end(content);
+   }catch{return json(res,404,{error:'work_unavailable'});}
+  }
   if(req.method==='GET'&&p==='/events'){
    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});clients.add(res);res.write(`event: state\ndata: ${JSON.stringify(publicState())}\n\n`);res.write(`event: conversations\ndata: ${JSON.stringify(conversations)}\n\n`);
    res.write(`event: context-board\ndata: ${JSON.stringify(contextBoard.public())}\n\n`);
@@ -1506,9 +1519,11 @@ const server=http.createServer(async(req,res)=>{
    }
    if(p==='/api/conversations')return json(res,200,(await createConversations({title:b.title,initial:b.initial===true&&b.projectContextId===undefined,locale:requestedLocale(b.locale),projectContextId:b.projectContextId})).conversations[0]);
    const c=conversations.find(c=>c.id===b.id);if(!c)throw Error('会話が見つかりません。');
+   if(p==='/api/resident-work/list')return json(res,200,{files:await residentWork.list(c)});
+   if(p==='/api/resident-work/open')return json(res,200,await residentWork.use(c,b.version,b.source===true || !desktop || !process.versions.electron));
    if(p==='/api/conversation-mode'){
     if(b.mode==='work'&&!castlePermits.consume(b.permit,'files',c.id))return json(res,403,{error:'お城で王様にこの会話の作業を申請してください。'});
-    if(b.mode==='chat')castlePermits.revoke(c.id);
+    if(b.mode==='chat'){castlePermits.revoke(c.id);residentWork.revoke(c);}
     return json(res,200,await conversationWorkspaces.change(c,b.mode));
    }
    if(p==='/api/equipment'){

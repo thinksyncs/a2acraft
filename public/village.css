@@ -187,6 +187,7 @@ body[data-view="town"]:has(#adventure-town-nav[aria-current="page"]) #town-facil
 .village-detail-stage{margin:8px 22px 18px;padding:10px 14px;border-left:3px solid #e9cd8e;background:#e9cd8e0b;color:#e9dbb2}
 .village-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 22px 18px}
 .village-detail-actions button{flex:1;min-height:44px}
+#village-open-artifacts{flex-basis:100%}
 .village-evidence{margin:0 22px 20px;padding:8px 14px;border:1px solid #667c6a;border-radius:8px;background:#10282a}
 .village-evidence summary{min-height:44px;padding:8px 0;font-size:16px;color:#dfdfbc;cursor:pointer}
 .village-evidence ul{padding-left:22px;margin:8px 0;max-height:220px;overflow:auto;font-size:16px;overflow-wrap:anywhere}

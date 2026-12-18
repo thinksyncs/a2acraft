@@ -1,0 +1,32 @@
+#resident-work {
+  box-sizing:border-box; width:min(920px,95vw); max-width:95vw; max-height:92vh;
+  padding:0; color:#fff1d0; background:#102728; border:1px solid #b7995f;
+  border-radius:18px; box-shadow:0 24px 88px #020c11b3;
+}
+#resident-work[open] { display:flex; flex-direction:column }
+#resident-work::backdrop { background:rgb(4 12 15 / 66%) }
+#resident-work :is(header,footer,li) { display:flex; align-items:center; gap:12px; padding:14px 20px }
+#resident-work header { background:linear-gradient(102deg,#213f38,#102526); border-bottom:1px solid #d2b77f55 }
+#resident-work :is(header,li)>div { min-width:0; flex:1; overflow-wrap:anywhere }
+#resident-work header>div>div { color:#f1ca84; font-size:14px; font-weight:650 }
+#resident-work h2 { font-size:21px; margin:2px 0 0 }
+#resident-work .rw-panel { min-height:0; overflow:auto; overscroll-behavior:contain }
+#resident-work .rw-panel>p { padding:28px 22px; margin:0 }
+#resident-work ul { margin:0; padding:5px 0; list-style:none }
+#resident-work li+li { border-top:1px solid #ffffff17 }
+#resident-work .rw-kind { padding:9px 3px; width:52px; border-radius:7px; background:#d8b7741c; color:#f0ce93; font:bold 12px monospace; text-align:center }
+#resident-work small { display:block; margin-top:4px; color:#bad0c8; font-size:13px }
+#resident-work footer { border-top:1px solid #d2b77f44; justify-content:space-between; color:#c4d8cd; font-size:13px }
+#resident-work footer p { margin:0; line-height:1.5 }
+#resident-work button { flex-shrink:0; min-height:38px; white-space:nowrap; padding:7px 14px; border-radius:9px; cursor:pointer }
+#resident-work button.primary { background:#efd194; color:#142b2b; border:1px solid #f4daaa }
+#resident-work button:hover { filter:brightness(1.13) }
+#resident-work button:focus-visible { outline:2px solid #fff6dc; outline-offset:2px }
+#resident-work iframe { display:block; width:100%; height:clamp(240px,65vh,720px); border:0; background:white }
+#resident-work img { display:block; margin:auto; max-width:100%; max-height:60vh; object-fit:contain }
+#resident-work pre { padding:18px; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; line-height:1.6 }
+@media(max-width:610px) {
+  #resident-work :is(header,li,footer) { flex-wrap:wrap; padding:10px; gap:8px }
+  #resident-work li>div { flex-basis:calc(100% - 76px) }
+  #resident-work li button:first-of-type { margin-left:auto }
+}

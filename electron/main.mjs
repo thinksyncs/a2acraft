@@ -378,6 +378,11 @@ function createDesktopSession(startupURL){
   desktopSession.setPermissionCheckHandler(() => false);
   desktopSession.on('will-download', event => event.preventDefault());
   desktopSession.webRequest.onBeforeRequest((details, callback) => {
+    // Only the isolated, single-use document is a valid subframe target.
+    if (details.resourceType === 'subFrame') {
+      const allowed = isAppUrl(details.url, origin) && /^\/api\/resident-work\/view\/[a-f0-9-]{36}$/.test(new URL(details.url).pathname);
+      return callback({cancel: !allowed});
+    }
     const isStartupPage = !origin && details.resourceType === 'mainFrame' && details.url === startupURL;
     callback({cancel: !isStartupPage && !isAppUrl(details.url, origin)});
   });
@@ -410,7 +415,9 @@ function createWindow(desktopSession, startupURL) {
     if (quitting) return;
     event.preventDefault(); closeWithSavedDrafts();
   });
-  window.webContents.on('did-start-loading', () => { rendererFlushReady = false; });
+  window.webContents.on('did-start-navigation', (_event, details, inPlace, main) => {
+    if ((details?.isMainFrame ?? main) && !(details?.isSameDocument ?? inPlace)) rendererFlushReady = false;
+  });
   window.webContents.on('did-fail-load',(_event,code,_description,_url,isMainFrame)=>{
     if(origin&&isMainFrame&&code!==-3)reportRuntimeFailure(nativeText('画面の読み込みに失敗しました。 ', 'The window could not load. ')+processDiagnostic({code}),{rendererLost:true});
   });

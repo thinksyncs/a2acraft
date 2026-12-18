@@ -53,7 +53,7 @@ export class ConversationWorkspaces {
     if (!/^[A-Za-z0-9_-]{1,120}$/.test(chat.id)) throw Error('Invalid conversation ID');
     const cwd = work ? path.join(this.directory, 'chats', chat.id) : this.directory;
     const developerInstructions = chatInstructions + '\n\n' + standingAgentInstructions +
-      (work ? '\nLOCAL_WORKSPACE_TASK: Only create or edit files inside this conversation\'s assigned working directory. Do not initialize a repository, run Git, publish, or access other conversations. Do not use network tools. Explain the resulting filenames and checks.' : '\nThis turn is read-only. Do not modify files.');
+      (work ? '\nLOCAL_WORKSPACE_TASK: Only create or edit files inside this conversation\'s assigned working directory. Do not initialize a repository, run Git, publish, or access other conversations. Do not use network tools. For a new web prototype with no requested stack, prefer a single self-contained index.html with inline CSS and scripts that works offline without storage or external dependencies. Explain the resulting filenames and checks.' : '\nThis turn is read-only. Do not modify files.');
     return {key: (work ? 'work:' : 'chat:') + cwd, cwd,
       historyDirectory: path.join(this.directory, 'chats', chat.id, '.a2acraft-history'),
       thread: {cwd, approvalPolicy: 'never', sandbox: work ? 'workspace-write' : 'read-only', developerInstructions,
