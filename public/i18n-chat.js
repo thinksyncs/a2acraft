@@ -3,6 +3,12 @@ import {registerMessages, t} from './i18n.js';
 // Japanese message IDs are also the fallback copy. Only product-owned labels
 // and diagnostic reasons belong here. Keep saved chat text and filenames intact.
 const english = {
+  "お城で王様にターミナルの起動を申請してください。": "Ask the king at the castle before launching a terminal.",
+  "お城で王様にこの会話の作業を申請してください。": "Ask the king at the castle for work access in this chat.",
+  "許可の対象を確認してください。": "Check which tool and chat you selected.",
+  "通常の会話を選んでください。": "Choose a regular chat.",
+  "進行中の処理が終わってから実行範囲を変更してください。": "Wait until the current task finishes before changing the scope.",
+  "処理が始まりました。完了後に実行範囲を変更してください。": "A task started. Change the scope after it finishes.",
   "デモ受付": "Demo receipt",
   "すべてのプロジェクト": "All projects",
   "個人の会話": "Personal chat",

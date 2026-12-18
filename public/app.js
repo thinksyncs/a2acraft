@@ -9,6 +9,7 @@ import {mapTranscriptText} from './world-dialogue.js';
 import {initEquipment} from './equipment.js';
 import {initParty} from './party.js';
 import {initCastle} from './castle.js';
+import {initCastlePermissions} from './castle-permissions.js';
 import {initPlugins} from './plugins.js';
 import {initTodos} from './todos.js';
 import {initMedia} from './media.js';
@@ -268,7 +269,26 @@ function openFacilityView(place) {
     }
   });
 }
+const audience = initCastlePermissions({
+  demo, getChats:()=>chats, getSelected:()=>selected, toast,
+  isBusy:chat=>serverUnavailable || (chat
+    ? active(chat) || pendingSends.has(chat.id) || conversationModeRequests.get(chat.id)?.pending
+    : Boolean(terminalOpening)),
+  hasShell:()=>Boolean(terminalSession && !terminalSession.ended),
+  async changeMode(mode, id) {
+    const permit = mode==='work' ? (await api('castle/permit',{tool:'files',id})).permit : undefined;
+    if (!await changeConversationMode(mode,id,permit)) {
+      throw Error(conversationModeRequests.get(id)?.error || chatText('実行範囲の保存を確認できませんでした。'));
+    }
+  },
+  async launch() {
+    const {permit} = await api('castle/permit',{tool:'terminal'});
+    switchView('terminal',()=>openTerminal(permit).catch(error=>toast(error.message)));
+  }
+});
+$('#castle-permissions').onclick = () => audience.open();
 const castleRecords = {
+  onPermissions:()=>audience.open(),
   getProgress() {
     const quest = state.party?.quest;
     return {quest, squads: quest ? [] : projectVillageActivities(villageState(), chats).allSquads};
@@ -836,7 +856,7 @@ function updateConnectionScreen() {
   contextSharing.render();
   mediaView.visible(showWorkspace&&view==='image');
 }
-let terminal, terminalFit, terminalSession, terminalStream, terminalOpening, terminalStarted = false;
+let terminal, terminalFit, terminalSession, terminalStream, terminalOpening;
 let terminalWriting = Promise.resolve(), terminalResizeTimer;
 function terminalStatus(text, running = false) {
   setText('#terminal-status', text);
@@ -856,9 +876,10 @@ function fitTerminal() {
   if (view !== 'terminal' || !terminal || !$('#terminal-container').clientHeight) return;
   terminalFit.fit();
 }
-async function openTerminal(restart = false) {
+async function openTerminal(permit) {
   if (terminalOpening) return terminalOpening;
-  if (terminalStarted && !restart) { fitTerminal(); terminal?.focus(); return; }
+  if (demo || !permit) return;
+  const restart = Boolean(terminal);
   terminalOpening = (async () => {
     $('#terminal-start').disabled = true;
     terminalStatus(chatText('起動中…'));
@@ -879,8 +900,7 @@ async function openTerminal(restart = false) {
       if (restart) { await closeTerminal(); terminal.reset(); }
       await document.fonts.ready;
       fitTerminal();
-      terminalSession = await api('terminal/start',{cols:terminal.cols,rows:terminal.rows});
-      terminalStarted = true;
+      terminalSession = await api('terminal/start',{cols:terminal.cols,rows:terminal.rows,permit});
       const session = terminalSession;
       terminalStream = new EventSource('/api/terminal/events?id=' + encodeURIComponent(session.id));
       const stream = terminalStream;
@@ -910,7 +930,7 @@ async function closeTerminal() {
   if (session) await api('terminal/close',{id:session.id});
   terminalStatus(chatText('終了 · 新しいシェルで再開できます'));
 }
-$('#terminal-start').onclick = () => openTerminal(true).catch(error => toast(error.message));
+$('#terminal-start').onclick = () => audience.open({tool:'terminal'});
 $('#terminal-interrupt').onclick = () => { writeTerminal('\u0003'); terminal?.focus(); };
 $('#terminal-close').onclick = () => closeTerminal().catch(error => toast(error.message));
 addEventListener('pagehide', () => {
@@ -936,7 +956,7 @@ function applyView(next) {
   const subtitles = {chat:'A2ACRAFT · TOPPY', terminal:'LOCAL TERMINAL', usage:'CODEX PLAN · ACCOUNT QUOTA', settings:'CHATGPT AUTH · LOCAL APP SERVER',equipment:'SKILL EQUIPMENT · ADVENTURER’S SHOP',tavern:'TAVERN · PARTY QUEST',castle:'CASTLE · QUEST REQUEST',todos:'TODO · PARTY QUEST',image:'IMAGE · ORIGINAL MEDIA',backlog:'EXTERNAL SERVICE · PLUGIN',teams:'TEAMS · REVIEWED REPLY',town:'ADVENTURER’S TOWN',inbox:'INBOX · LOCAL ACTIVITY',reports:'DAILY REPORT · SAVED RECORDS',schedules:'SCHEDULED TASKS · LOCAL REMINDERS'};
   setText('#page-subtitle', subtitles[next]);
   contextSharing.render();
-  if (next === 'terminal') openTerminal().catch(error => toast(error.message));
+  if (next === 'terminal') { fitTerminal(); terminal?.focus(); }
   if (next === 'equipment') equipment.open();
   if (next === 'tavern') party.open();
   if (next === 'castle') party.open().then(()=>castle.open());
@@ -1646,6 +1666,10 @@ $$('button[data-view]').forEach(button => button.onclick = () => {
   if(button.id==='town-nav-chat'&&view==='town'&&visibleDrafts().length){openVillageDrafts();return;}
   const destination = button.dataset.view;
   closeWorkspaceMenu(destination !== 'settings');
+  if (destination === 'terminal' && !terminalOpening && (!terminalSession || terminalSession.ended)) {
+    audience.open({tool:'terminal'});
+    return;
+  }
   switchView(destination);
 });
 $('#settings-shortcut').onclick = () => switchView('settings');
@@ -1785,22 +1809,33 @@ function updateConversationMode(chat) {
   setText('#conversation-mode-error',request?.error||'');$('#conversation-mode-error').hidden=!request?.error;
   const retry=$('#conversation-mode-retry');retry.hidden=!request?.error;retry.disabled=control.disabled;
 }
-async function changeConversationMode(mode) {
-  const id=selected,chat=chats.find(chat=>chat.id===id),previous=conversationModeRequests.get(id);
+async function changeConversationMode(mode,id=selected,permit) {
+  const chat=chats.find(chat=>chat.id===id),previous=conversationModeRequests.get(id);
+  if(mode==='work'&&!permit)return false;
   if(demo||!chat||chat.project||active(chat)||pendingSends.has(id)||previous?.pending||serverUnavailable||!['chat','work'].includes(mode))return updateComposer();
-  if(!previous&&mode===(chat.workMode==='work'?'work':'chat'))return;
+  if(!previous&&mode===(chat.workMode==='work'?'work':'chat'))return true;
   const request={mode,pending:true,error:''};conversationModeRequests.set(id,request);updateComposer();
   try {
-    const saved=await api('conversation-mode',{id,mode});
+    const saved=await api('conversation-mode',{id,mode,permit});
     if(saved?.id!==id||(saved.workMode==='work'?'work':'chat')!==mode)throw Error(chatText('実行範囲の保存を確認できませんでした。'));
     const current=chats.find(chat=>chat.id===id);if(current)current.workMode=mode;
     conversationModeRequests.delete(id);
+    return true;
   } catch(error) {
     request.pending=false;request.error=chatText('実行範囲を保存できませんでした。送信前に再試行してください。 ')+error.message;
   } finally {updateComposer();}
 }
-$('#conversation-mode').onchange=()=>changeConversationMode($('#conversation-mode').value);
-$('#conversation-mode-retry').onclick=()=>{const request=conversationModeRequests.get(selected);if(request)changeConversationMode(request.mode);};
+$('#conversation-mode').onchange=()=>{
+  const mode=$('#conversation-mode').value;
+  updateComposer();
+  if(mode==='work')audience.open({chatId:selected});
+  else changeConversationMode('chat');
+};
+$('#conversation-mode-retry').onclick=()=>{
+  const request=conversationModeRequests.get(selected);
+  if(request?.mode==='work')audience.open({chatId:selected});
+  else if(request)changeConversationMode('chat');
+};
 $('#prompt').onkeydown = event => {
   if (event.isComposing || event.keyCode === 229) return;
   if (event.key === 'Tab' && !event.shiftKey) { event.preventDefault(); $('#send-btn').focus(); }

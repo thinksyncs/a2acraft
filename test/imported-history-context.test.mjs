@@ -5,7 +5,7 @@ import {mkdtemp, realpath, readFile, writeFile, readdir, rm, symlink, lstat} fro
 import {tmpdir} from 'node:os';
 import {prepareImportedHistoryInput, IMPORTED_HISTORY_PREVIEW_CHARS} from '../imported-history-context.mjs';
 import {ConversationWorkspaces} from '../conversation-workspace.mjs';
-import {moduleFixture} from './modules-fixture.mjs';
+import {authorizeWork,moduleFixture} from './modules-fixture.mjs';
 
 async function temporary(t) {
   const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'a2a-history-context-')));
@@ -71,7 +71,7 @@ test('altered files and symlink archives are preserved and block the next turn',
 test('consultation and work modes retain the same per-conversation archive location', async t => {
   const directory = await temporary(t), scopes = new ConversationWorkspaces({directory});
   const value = chat([{role: 'user', text: 'Earlier instruction'}]);
-  const consultation = scopes.snapshot(value), work = scopes.snapshot({...value, workMode: 'work'});
+  const consultation = scopes.snapshot(value), work = scopes.snapshot({...value, workMode: 'work', workPermitFor: value.id});
   assert.equal(consultation.historyDirectory, work.historyDirectory);
   const first = await prepareImportedHistoryInput(value, consultation), second = await prepareImportedHistoryInput(value, work);
   assert.equal(archivePath(first), archivePath(second));
@@ -90,7 +90,7 @@ test('imported long history continues once, survives restart, and remains access
   const file = archivePath(turns[0].params.input);
   assert.match(await readFile(file, 'utf8'), /INITIAL SPEC/);
   await f.restart();
-  assert.equal((await f.post('conversation-mode', {id, mode: 'work'})).status, 200);
+  assert.equal((await authorizeWork(f,id)).status, 200);
   assert.equal((await send()).status, 200);
   await f.until(state => state.conversations.find(value => value.id === id)?.status === 'completed');
   turns = (await f.log()).filter(call => call.method === 'turn/start');

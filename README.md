@@ -51,6 +51,10 @@ This screenshot shows the frontend with fictional sample data. The repository al
 
 The Apple Silicon preview bundles Codex 0.169.0 and provides an independent ChatGPT sign-in. You can open saved conversations without connecting, retain drafts and map position across restarts, and choose read-only conversation or work in a dedicated chat folder. External tools and inherited shell startup are disabled in the dedicated Codex configuration.
 
+Visit **Castle → Ask the king for tool access** to review or revoke a chat’s work permission. The Work option in chat opens the same audience. A grant lets Codex edit files and run commands in that chat’s dedicated folder until you revoke it. Older work settings need fresh confirmation after upgrading. On-device replies, scheduled runs, and other chats do not inherit the grant. Project tasks retain their own scope.
+
+A manual terminal runs with your normal user permissions, including access outside the chat folder. The king asks before every new shell. Returning to a running shell requires no new approval. Opening the permission dialog does not send a message, call an AI model or change macOS permissions.
+
 Imported Codex conversations can be opened and prepared for continuation. Connection settings include a separate readiness check that starts no model turn and verifies the effective conversation and file-work permissions.
 
 This preview is for testers. On Apple Silicon, a tester launched the packaged Tauri 0.4.23 app, sent a message, and saw a live Codex reply in the chat window. File work was outside that test. For the Electron edition, native history import and ChatGPT reconnection were verified. See the [Electron verification status](docs/preview-status.md).

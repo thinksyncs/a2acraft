@@ -19,6 +19,7 @@ const sourceFiles = [
   "board-gathering.js",
   "castle.css",
   "castle.js",
+  "castle-permissions.js",
   "chat-surface.css",
   "character-appearance.js",
   "character-names.js",

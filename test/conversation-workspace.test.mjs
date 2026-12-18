@@ -29,7 +29,7 @@ test('mode persistence blocks racing sends and failures require an explicit succ
 
 test('automatic sends always get read-only scope even for a work-enabled conversation',()=>{
  const scopes=new ConversationWorkspaces({directory:'/task/workspace',guard:()=>false,save:async()=>{},changed:()=>{}});
- const c={id:'chat-1',workMode:'work'};
+ const c={id:'chat-1',workMode:'work',workPermitFor:'chat-1'};
  const manual=scopes.snapshot(c),automatic=scopes.snapshot(c,{readOnly:true});
  assert.equal(manual.thread.sandbox,'workspace-write');assert.equal(automatic.thread.sandbox,'read-only');
  assert.notEqual(manual.key,automatic.key);assert.equal(automatic.turn.sandboxPolicy,undefined);

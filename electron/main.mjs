@@ -459,8 +459,7 @@ async function smokeCheck() {
   try {
     const result = await window.webContents.executeJavaScript(`(async () => {
       const terminalResponse = await fetch('/api/terminal/start', {method:'POST',headers:{'Content-Type':'application/json','X-Chat-UI':'1'},body:JSON.stringify({cols:80,rows:24})});
-      const terminalSession = await terminalResponse.json();
-      const terminalCloseStatus = terminalResponse.ok ? (await fetch('/api/terminal/close', {method:'POST',headers:{'Content-Type':'application/json','X-Chat-UI':'1'},body:JSON.stringify({id:terminalSession.id})})).status : null;
+      // Smoke checks must not authorize or start a user's interactive shell.
       const terminalAssets = await Promise.all(['/vendor/xterm.mjs','/vendor/addon-fit.mjs','/vendor/xterm.css'].map(async url => (await fetch(url)).status));
       const villagePreview = new URL(location.href).searchParams.get('village') === 'sample';
       const visibleVillage = () => Boolean(document.querySelector('#village-canvas')?.getClientRects().length);
@@ -476,13 +475,12 @@ async function smokeCheck() {
       villagePreview,
       villageVisible: visibleVillage(),
       terminalStatus: terminalResponse.status,
-      terminalCloseStatus,
       terminalAssets
     }; })()`);
     const prefs = window.webContents.getLastWebPreferences();
     const unauthorized = await fetch(origin + '/api/state');
     const secure = result.electron && !result.nodeExposed && !result.sessionCookieExposed && result.apiStatus === 200 && unauthorized.status === 403 && prefs.contextIsolation && prefs.sandbox && !prefs.nodeIntegration;
-    const terminalOk = result.terminalStatus === 200 && result.terminalCloseStatus === 200 && result.terminalAssets.every(status => status === 200);
+    const terminalOk = result.terminalStatus === 403 && result.terminalAssets.every(status => status === 200);
     console.log('ELECTRON_SMOKE ' + JSON.stringify({ ...result, unauthorizedStatus: unauthorized.status, secure }));
     if (!secure || !terminalOk || result.villagePreview && !result.villageVisible) process.exitCode = 1;
   } catch (error) { console.error('ELECTRON_SMOKE_FAILED ' + error.message); process.exitCode = 1; }

@@ -75,13 +75,13 @@ export function roomConversation(id, quest, squads = []) {
     record = {label: worldText("地図でこの隊を見る"), squadId: first.id};
   }
   return {
-    greeting: worldText("新しい依頼かね？　それとも、隊の様子を聞きに来たのかね。"),
+    greeting: worldText("ツールの許可が必要かね？　新しい依頼や、隊の報告もここで聞こう。"),
     question: worldText("隊の進み具合を聞く"),
     answer, record,
   };
 }
 
-export function createWorldRoom({ onExit, getProgress, onProgress, id = "world-room" }) {
+export function createWorldRoom({ onExit, getProgress, onProgress, onPermissions, id = "world-room" }) {
   const dialog = node("dialog", undefined, "project-dialog world-room");
   dialog.id = id;
   document.body.append(dialog);
@@ -132,6 +132,12 @@ export function createWorldRoom({ onExit, getProgress, onProgress, id = "world-r
     let approached = false;
     let progressButton, record;
     if (conversation) {
+      if (facility.id === "castle" && onPermissions) {
+        actions.append(button(worldText("王様にツールの許可を求める"), () => {
+          close();
+          onPermissions();
+        }, "primary"));
+      }
       content(actions, close);
       actions.append(button(conversation.question, approach, "world-room-question"));
       if (facility.id === "castle" && onProgress) {
