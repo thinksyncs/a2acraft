@@ -10,14 +10,15 @@ from string import Template
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 REPO = "https://github.com/thinksyncs/a2acraft"
-PUBLISHED_MAC_VERSION = "0.4.35"
+PUBLISHED_MAC_VERSION = "0.4.36"
+PUBLISHED_MAC_SHA256 = "0b9890bfadcd65597741233d18c3ea79a6ff65cf14989ad8417a4c8c62dbea4e"
 RELEASE_URL = f"{REPO}/releases/tag/v{PUBLISHED_MAC_VERSION}-tauri"
 MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraft-{PUBLISHED_MAC_VERSION}-Tauri-mac-arm64-notarized.zip"
 COPY = {
     "ja": {
         "title": "A2ACraft | Mac版ダウンロード",
         "headline": "会話が出会うと、村が変わる。",
-        "summary": "一つの会話が、一人の住民に。二人の対話から新しい会話が生まれ、そこでCodexに仕事を頼めます。進み具合は村の建物に表れます。",
+        "summary": "一つの会話が、一人の住民に。Codexに仕事を頼むと、村で進み具合が分かります。できあがったHTMLアプリは、その住民の建物で使えます。",
         "navigation": "ナビゲーション", "video_label": "二人の会話から「月夜文庫」を作るまでの操作を見る",
         "language_choice": "表示言語",
         "film_downloads": "動画・字幕を保存", "download": "動画を保存（MP4）",
@@ -50,7 +51,7 @@ COPY = {
     "en": {
         "title": "A2ACraft | Download for Mac",
         "headline": "What happens when your chats meet?",
-        "summary": "Each chat becomes a villager. Two villagers can start a new conversation. Ask Codex to work on the idea there and watch a building take shape on the map.",
+        "summary": "Each chat becomes a villager. Give Codex a job, follow its progress on the map, and open the finished HTML app in that villager’s building.",
         "navigation": "Navigation", "video_label": "Follow two conversations through to a working Moonlit Library prototype",
         "language_choice": "Display language",
         "film_downloads": "Save video or captions", "download": "Save video (MP4)",

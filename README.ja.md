@@ -26,7 +26,7 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 ## 住民の建物で成果物を使う
 
-開発版では、チームを作らずに1人の住民へ仕事を頼めます。
+Mac版では、チームを作らずに1人の住民へ仕事を頼めます。
 
 1. 住民の会話で「作業」を選び、お城でこの会話のファイル作業を許可します。
 2. 例えば「夜の駅で本を受け取る『月夜文庫』を作って。予約してロッカーを開き、物語の最初のページを読めるように。通信不要の index.html ひとつにまとめて」とCodexに頼みます。
@@ -38,7 +38,7 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 Mac版は初回からローカルの会話画面が開きます。**設定 → 言語** で **English / 日本語** を切り替えられます。[英語の初回起動ガイド](docs/mac-first-start.en.md)にも、Codexへの接続と専用フォルダへのファイル作成の手順を載せています。
 
-[Apple Silicon用のA2ACraft 0.4.35をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/download/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.35-tauri)
+[Apple Silicon用のA2ACraft 0.4.36をダウンロード（公証済みZIP）](https://thinksyncs.github.io/a2acraft/download/) · [リリース情報と配布ファイル](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.36-tauri)
 
 アプリ本体はmacOS 13.5以降のApple Silicon Mac（Mシリーズ）向けです。同梱の文書読み取り・音声用の一部部品はmacOS 14以降を必要とします。CodexとNodeはアプリに含まれます。
 
@@ -47,7 +47,7 @@ Mac版は初回からローカルの会話画面が開きます。**設定 → �
 3. 入力欄に最初のメッセージを書けます。オンラインの Codex を使うときは **Codex** を選び、切り替えを確認します。ログインを求められたらブラウザで認証して A2ACraft に戻ります。
 4. ファイル作成を試すには、新しい会話で **相談のみ · お城で許可を申請** を選び、対象の会話と作業範囲を確認して **王様に作業を申請する** を押します。「`hello.txt` に `Hello from A2ACraft` と書いて、保存場所を教えて」と送ります。Finderでそのファイルを開き、本文を確認します。
 
-ZIPのSHA-256は、[0.4.35のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.35-tauri)の **Assets** で `A2ACraft-0.4.35-Tauri-mac-arm64-notarized.zip` に表示される値と照合できます。
+ZIPのSHA-256は、[0.4.36のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.36-tauri)の **Assets** で `A2ACraft-0.4.36-Tauri-mac-arm64-notarized.zip` に表示される値と照合できます。
 
 ## 目指す体験
 
