@@ -1,10 +1,18 @@
-# Village encounter checks
+# A2ACraft model checks
 
-For one eligible pair during one cooldown window, can the same encounter
-start twice, or start after the user turned encounters off?
-The [product rules](../docs/village-encounter-tasks.md) allow a TODO write
-already in progress to finish. Switching back on must never revive that
-encounter. A late receipt can also describe work that started before opt-out.
+[Quint](https://quint.sh/) checks five small, independent models. Each
+model has a matching JavaScript test against application code. These checks
+run on [relevant pull requests](../.github/workflows/quint.yml) to `main`
+and on manual dispatch. They need no account, network service or signing
+credentials after package installation.
+
+| Model and implementation traces | Safety boundary | Scope of the fixture |
+| --- | --- | --- |
+| [Encounter](encounters.qnt) · [runner](conformance.mjs) | One agreement, at most one save and one launch. A write admitted before opt-out may finish, but the task cannot start after interruption. | One pair within a cooldown interval. The runner uses synthetic dialogue, storage and dispatch. See the [product rules](../docs/village-encounter-tasks.md). |
+| [Team](team.qnt) · [form](team.mjs) | Recheck both squad and worker on submit. A stale card or blocked attempt keeps both drafts. | Two squads, two workers, one shared worker. The real submit handler uses minimal DOM controls and an in-memory delivery adapter. |
+| [Growth](growth.qnt) · [service](growth.mjs) | Recheck the last slot, source signature and participation before saving. A consumed topic needs fresh material. | Population 98–100. Synthetic source candidates and delayed replies exercise the real service. A manual addition may take the last slot. The cap applies only to automatic growth in this mode. |
+| [Sharing](sharing.qnt) · [store](sharing.mjs) | A quest and discovery ID pair earns one credit. Reject conflicting kinds and extra fields. Preserve previous progress on failure. | Two quests with the same discovery ID, serialized imports, a real temporary store and an injected rename failure. |
+| [Permissions](permissions.qnt) · [scheduler](permissions.mjs) | Check scheduling, quota and effective read-only scope. A restart during dispatch makes the outcome uncertain. A confirmed retry gets a new generation. | One due chat and one explicit retry. Uses the scheduler store, the server's continuation guard and policy functions against synthetic account and named-profile responses. No turn is sent. |
 
 ## Run locally
 
@@ -15,35 +23,34 @@ cd formal
 npm ci --ignore-scripts --no-audit --no-fund
 npm test --script-shell=/bin/sh
 cd ..
-node --test test/encounter-runner.test.mjs test/encounter-todo.test.mjs test/village-encounters.test.mjs
+node --test test/encounter-runner.test.mjs test/encounter-todo.test.mjs test/village-encounters.test.mjs \
+  test/village-team-send.test.mjs test/village-party-control.test.mjs \
+  test/discovery-code.test.mjs test/discovery-store.test.mjs test/resident-growth-provenance.test.mjs \
+  test/policy.test.mjs test/project-codex-permissions.test.mjs
 ```
 
-The [workflow](../.github/workflows/quint.yml) runs on relevant pull requests to
-`main` and on manual dispatch. It needs no Codex account or signing credentials.
-Keep the path filters aligned with imports when moving modules.
+## Interpret the results
 
-## What the checks cover
+For each model, [the runner](run.mjs) typechecks the specification, runs
+deterministic Quint tests and [compares](check.mjs) named traces against
+the application. The TypeScript evaluator runs locally without a JVM.
 
-1. [Quint](encounters.qnt) expands the initial state by every event, including
-   repeats, reordering and no-ops. The extra expansion in `closureTest` must
-   add zero states. Once closed, every reachable state and every outgoing
-   event is checked, regardless of sequence length. The current model has
-   30 states and 15 events. Reducing the expansion budget to seven should
-   fail the closure check.
-2. A write requires agreement. A launch requires a saved TODO and an active
-   encounter. Each happens at most once. Rejection, interruption and restart
-   cannot trigger a retry. A successful trace must also be reachable.
-3. [Conformance checks](conformance.mjs) compare eight scripted traces with
-   the real [EncounterRunner](../encounter-runner.mjs). They compare terminal
-   status, setting, accepted task, saves and starts. The restart case restores
-   a snapshot taken just after saving, then reports the pair in reverse order.
-   The adapters use synthetic replies, storage and dispatch.
-4. The Node tests separately exercise contact detection, the runner and
-   persisted TODOs. Eligibility, the passage of wall-clock time, concurrent
-   pairs, real Codex calls, UI behavior and eventual completion are outside
-   the model. The exhaustive result applies only to the finite abstraction.
+Each expansion keeps the previous states and adds every successor under
+every event, including repeats and no-ops. `closureTest` checks that one more
+expansion adds zero states. If that fails, inspect the new transitions before
+increasing the budget. After closure, `safetyTest` checks all reachable states
+and `edgesTest` checks every state/event pair. Witness tests require successful
+paths too. CI prints the state and event counts for each model.
 
-To inspect a failing sequence, run this in `formal/` after installation.
+Exhaustiveness is limited to each finite abstraction. The scripted comparisons
+cover selected application paths. They do not prove the behavior of all five
+systems together, the UI, live Codex execution, OS enforcement or eventual
+completion. Keep the model, implementation traces, regression tests and
+workflow path filters aligned when changing a rule.
+
+## Inspect a failure
+
+From `formal/`, replace the module and trace with the failing case as needed.
 
 ```sh
 ./node_modules/.bin/quint repl -q --backend=typescript -r encounters.qnt::encounters \
@@ -52,6 +59,5 @@ To inspect a failing sequence, run this in `formal/` after installation.
   'reachable.filter(s => events.exists(e => not(legal(s, e, advance(s, e)))))'
 ```
 
-The first result should be interrupted with one save and zero starts.
-Both filters should be empty. When changing a rule, update the model,
-the matching runner trace and the relevant implementation test together.
+The example ends interrupted with one save and zero starts.
+Both filters should be empty.
