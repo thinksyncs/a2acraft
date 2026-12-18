@@ -24,6 +24,11 @@ COPY = {
         "try_sample": "ブラウザでルカと話す", "sample_hint": "ログイン不要",
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
+        "film_choice": "紹介動画を選択", "short_label": "41秒の紹介", "full_label": "3分の解説",
+        "trailer_title": "昨日の会話が、村人になる。",
+        "trailer_description": "船が着く時刻を知るレンと、野菜の届け先を知るユイ。二人の会話がつながると、朝市の仕事はどう進む？",
+        "trailer_info": "音楽・日本語テロップ", "trailer_scenes": "見たい場面から再生",
+        "market_scene": "朝市の二人", "local_scene": "端末内AI", "castle_scene": "王様の許可",
         "demo_link": "デモ動画", "film_title": "会話から村人が生まれるまで",
         "film_description": "朝市について話す二人と、灯台について話す二人。それぞれの組から新しい会話が自動で生まれ、4人の村が6人に増えるまでを収録しました。",
         "film_info": "3分 · 日本語音声 · 日英字幕", "voice_credit": "VOICEVOX:四国めたん",
@@ -46,6 +51,11 @@ COPY = {
         "try_sample": "Talk to Luca in your browser", "sample_hint": "No sign-in needed",
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
+        "film_choice": "Choose a video", "short_label": "41s trailer", "full_label": "3 min tour",
+        "trailer_title": "Meet yesterday’s chats in the village.",
+        "trailer_description": "Ren knows when the boat arrives. Yui knows where to deliver the vegetables. See what happens when their two chats meet at the morning market.",
+        "trailer_info": "Music and English titles", "trailer_scenes": "Jump to a scene",
+        "market_scene": "The market", "local_scene": "On-device AI", "castle_scene": "The king’s permission",
         "demo_link": "Demo", "film_title": "How four conversations become six",
         "film_description": "Four residents share a harbor village. Watch two pairs discover common ground, start new conversations, and bring two more residents onto the map.",
         "film_info": "3 minutes · English audio · Japanese and English captions", "voice_credit": "Kokoro · af_heart",
@@ -96,6 +106,8 @@ def build(output, revision=None):
     for name in ("a2acraft-demo.mp4", "a2acraft-demo-en.mp4", "poster-demo.jpg"):
         shutil.copyfile(ROOT / "media" / name, media / name)
     for lang, strings in COPY.items():
+        for name in (f"a2acraft-{lang}-village.mp4", f"poster-{lang}-village.jpg"):
+            shutil.copyfile(ROOT / "media" / name, media / name)
         shutil.copyfile(SITE / f"demo-{lang}.vtt", media / f"demo-{lang}.vtt")
         # Both the original landing URL and the shareable download URL work under a Pages project path.
         language_dir = "en/" if lang == "en" else ""
@@ -114,7 +126,7 @@ def build(output, revision=None):
                 lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
                 prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
                 film_file="a2acraft-demo-en.mp4" if lang == "en" else "a2acraft-demo.mp4",
-                other_film=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#demo",
+                other_film=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#walkthrough",
                 en_default=" default" if lang == "en" else "", ja_default=" default" if lang == "ja" else "",
                 **{key: escape(value) for key, value in strings.items()},
             )

@@ -8,11 +8,11 @@ A2ACraft（エーツーエークラフト）では、これまでの会話が村
 
 [ブラウザでサンプルの会話を試す](https://thinksyncs.github.io/a2acraft/try/?lang=ja)。住民への質問を選ぶと、その場で用意された返事が読めます。ログインやインストールは不要です。
 
-[![港の村で四つの会話が六つに増える様子を見る](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
+[![昨日の会話が、村人になる。41秒の紹介動画を見る](media/poster-ja-village.jpg)](https://thinksyncs.github.io/a2acraft/download/#demo)
 
-[四国めたんの音声で3分のデモを見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#demo)
+[41秒の紹介を見る](https://thinksyncs.github.io/a2acraft/download/#demo) · [四国めたんの音声で3分の解説を見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough) · [Watch in English](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough)
 
-[日本語字幕（WebVTT）](site/demo-ja.vtt) · [English captions (WebVTT)](site/demo-en.vtt)
+[解説の日本語字幕（WebVTT）](site/demo-ja.vtt) · [English captions (WebVTT)](site/demo-en.vtt)
 
 ## 会話を始める
 

@@ -8,11 +8,11 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [Try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en). Choose a question for a resident and read the scripted reply. No account or installation required.
 
-[![Watch four conversations become six in the harbor village](media/poster-demo.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
+[![Watch the 41-second trailer for A2ACraft](media/poster-en-village.jpg)](https://thinksyncs.github.io/a2acraft/en/download/#demo)
 
-[Watch the 3-minute demo in English](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#demo)
+[Watch the 41-second trailer](https://thinksyncs.github.io/a2acraft/en/download/#demo) · [3-minute narrated tour](https://thinksyncs.github.io/a2acraft/en/download/#walkthrough) · [日本語音声で見る](https://thinksyncs.github.io/a2acraft/download/#walkthrough)
 
-[English captions (WebVTT)](site/demo-en.vtt) · [日本語字幕 (WebVTT)](site/demo-ja.vtt)
+[Tour captions in English (WebVTT)](site/demo-en.vtt) · [日本語字幕 (WebVTT)](site/demo-ja.vtt)
 
 ## Start a conversation
 
