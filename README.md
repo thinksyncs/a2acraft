@@ -45,7 +45,7 @@ Agents take on different roles, share what they find, and bring their results to
 - **Repositories become homes.** A project takes shape as a building, making the work visible in the town.
 - **Themes shape the world.** Zoom out to find related towns nearby and different ideas farther away. New collaborations create new places to explore.
 
-The film uses sample chats in the Electron app. The app creates a third villager, whose chat is where the user asks Codex for a prototype. The Codex reply is simulated. Buildings reflect progress inferred from chat messages. Moonlit Library runs in your browser.
+The film uses sample chats in the Electron app. The app creates a third villager, whose chat is where the user asks Codex for a prototype. The Codex exchange is simulated. Buildings reflect progress inferred from chat messages. Moonlit Library runs in your browser.
 
 ## Current prototype
 

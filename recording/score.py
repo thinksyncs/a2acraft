@@ -78,11 +78,11 @@ for i,step in enumerate(steps):
         beat(start+1.2,.071)
         wind(start+.6,.085,.021,.33)
         wind(start+1.8,.085,.016,-.34)
-birth=25 if short else 37
-door=55.4 if short else 102.35
+birth=22.5 if short else 37
+door=54.35 if short else 102.35
 for t in [birth,door,door+1.35]:
     wind(t-.47,.73,.041,-.15)
-for t in ([11.43,15.43,20.43,24.95,27.95,42.43,53.93] if short else [17.93,24.93,31.93,36.93,43.93,48.93,66.93,73.93,78.43,97.93]):
+for t in ([9.45,13.95,18.45,22.43,25.63,40.43,52.44] if short else [17.93,23.43,28.93,33.93,40.93,45.93,67.72,73.93,78.43,97.93]):
     tick(t)
 for start,ns in [(0,[69,74]),(birth,[79,83,86]),(door,[73,76,81]),(door+1.35,[78,81,86])]:
     for i,n in enumerate(ns):

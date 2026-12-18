@@ -1,5 +1,5 @@
 import sys,subprocess,json,math,hashlib,bisect,os,functools
-from PIL import Image,ImageFont,ImageDraw,ImageOps
+from PIL import Image,ImageFont,ImageDraw,ImageOps,ImageFilter
 from pathlib import Path
 from imageio_ffmpeg import get_ffmpeg_exe
 title,lang=sys.argv[1:3]
@@ -62,8 +62,8 @@ def caption(j,tag,src):
     x=middle(d,(42,31),'A2ACraft',font(25,'brand'),gold,'left')
     d.line((x+21,19,x+21,43),fill='#796948',width=2)
     l=middle(d,(x+45,31),tag,font(23),gold,'left')
-    assert l+30<W-44-font(21).getlength(src),(tag,src)
-    middle(d,(W-42,31),src,font(21),'#bdd2dc','right')
+    assert l+30<W-44-font(28).getlength(src),(tag,src)
+    middle(d,(W-42,31),src,font(28),gold if 'Codex' in src else '#bdd2dc','right')
     for sz in range(40 if ja else 42,29,-1):
         f=font(sz)
         lines=wrap(line,f,W-88)
@@ -84,6 +84,31 @@ def source(shot,n):
 def meta(shot):
     folder=Path('library') if shot in book else F
     return json.loads((folder/f'{lang}-{shot}.json').read_text())
+@functools.lru_cache(maxsize=6)
+def focus_image(s):
+    # Enlarge the real selected status card, source links, request and reply, without retyping any UI.
+    im=source(s,0)
+    base=ImageOps.fit(im,(W,top),centering=(.5,.12 if s in ('working','done','receipt') else 1.)).filter(ImageFilter.GaussianBlur(13))
+    base=Image.blend(Image.new("RGB",base.size,"#04131f"),base,.32)
+    if s in ('working','done'):
+        b=meta(s)['point']
+        x,y,w,h=map(round,(b['x'],b['y'],b['width'],b['height']))
+        box=(x,y,x+w,y+h)
+        size=3.24
+    elif s=='parents':
+        box=(14,353,465,443)
+        size=2.49
+    elif s=='ask':
+        box=(11,438 if ja else 416,1077,min(680,im.height))
+        size=1.30
+    else:
+        box=(185,236,903,427)
+        size=1.84
+    im=im.crop(box)
+    im=im.resize((round(im.width*size),round(im.height*size)),Image.Resampling.LANCZOS)
+    x,y=(W-im.width)//2,(top-im.height)//2
+    base.paste(im,(x,y))
+    return base,x,y,size,box
 def sample(s,t0,t1,t,start,end,click=False,offset=0):
     data=meta(s)
     times=data['times']
@@ -96,7 +121,17 @@ def sample(s,t0,t1,t,start,end,click=False,offset=0):
     high=top*wide/W
     l=min(pic.width-wide,max(0,x-wide/2))
     a=min(pic.height-high,max(0,y-high/2))
-    frame=pic.resize((W,top),Image.Resampling.BICUBIC,box=(l,a,min(pic.width,l+wide),min(pic.height,a+high)))
+    if s in ('working','done','receipt','parents','ask'):
+        base,bx,by,m,box=focus_image(s)
+        frame=base.copy()
+        wide=W/m;high=top/m;l=box[0]-bx/m;a=box[1]-by/m
+    elif s=='page':
+        view=pic.crop((0,76,pic.width,635))
+        view=view.resize((round(view.width*top/view.height),top),Image.Resampling.LANCZOS)
+        frame=Image.new("RGB",(W,top),"#0c1829")
+        frame.paste(view,((W-view.width)//2,0))
+    else:
+        frame=pic.resize((W,top),Image.Resampling.BICUBIC,box=(l,a,min(pic.width,l+wide),min(pic.height,a+high)))
     if click and t1-t<.84 and 'point' in data:
         b=data['point'];at=1-(t1-t)/.84
         cx=(b['x']+b['width']*(.79 if b['width']>130 else .5)-l)*W/wide
@@ -109,7 +144,7 @@ def sample(s,t0,t1,t,start,end,click=False,offset=0):
         ov.ellipse((cx-6,cy-6,cx+6,cy+6),fill=(255,225,167,alpha))
     return frame
 titles={
-'opening':tr('青葉駅     23:30','Aoba Station     11:30 pm'),
+'opening':tr('この家ができた理由','The story behind this house'),
 'world':tr('二人の住民','Two villagers'),
 'yui':tr('ユイ    /    帰り道','Yui    /    After work'),
 'ren':tr('レン    /    駅のロッカー','Ren    /    Station lockers'),
@@ -120,71 +155,71 @@ titles={
 'share':tr('共有する会話を確認','Check the chat before sharing'),
 'ask':name+tr('の会話    /    月夜文庫を依頼','’s chat    /    Moonlit Library'),
 'plan':name+tr('    /    進行中','    /    In progress'),
-'house':name+tr('    /    1棟が完成','    /    One building complete'),
+'house':name+tr('    /    地図に残る仕事','    /    A job on the map'),
+'done':name+tr('    /    返信を受信','    /    Reply received'),
 'shelf':tr('閉館前    /    本を予約','Before closing    /    Reserve a book'),
 'locker':tr('青葉駅    /    23:30','Aoba Station    /    11:30 pm'),
-'page':tr('星を運ぶ列車    /    あなたも動画の下から','The Star Train    /    Try it below the video')}
-station=(544,271,1088)
+'page':tr('星を運ぶ列車    /    動画の下で試せます','The Star Train    /    Try it below the video')}
+station=(544,305,1088)
 shelf=(544,308,1088)
-endstation=(635,337,904)
+endstation=station
 last=(544,384,1088)
-town=(550,454,1088)
+town=(546,423,1088)
 new=(306,162,507)
 child=(545,169,768)
-plan=(572,367,589)
+plan=(698,345,552)
 shots=[
-(0,'locker','opening',station,(598,305,973)),
-(6,'village','world',town,(525,461,918)),
-(11.5,'yui','yui',(551,199,913),(655,135,621)),
-(15.5,'ren','ren',(563,191,831),(690,137,535)),
-(20.5,'pair','pair',(526,503,748),(414,531,510)),
-(22.75,'settings','pair',(540,156,768),(531,155,713),True),
-(25,'birth','new',new,(288,145,464),True),
-(26.5,'arrival','new',(577,452,540),(580,450,434)),
-(28,'child','new',child,(545,178,726)),
-(33,'parents','idea',(255,345,509),(239,368,457)),
-(37.5,'ask','ask',(544,499,1088),None,True),
-(42.5,'working','plan',(675,190,560),(636,174,408)),
-(44.3,'plan','plan',plan,None),
-(46,'build','house',plan,None),
-(47.5,'house','house',plan,(572,372,519)),
-(50,'shelf','shelf',shelf,None,True),
-(54,'locker','locker',station,endstation,True),
-(55.4,'open','locker',endstation,(833,364,509)),
-(56.8,'page','page',last,(618,359,932))] if short else [
-(0,'locker','opening',station,(595,300,986)),
-(6,'shelf','shelf',shelf,(465,276,919)),
-(12,'village','world',town,(518,468,896)),
-(18,'yui','yui',(525,190,954),(659,134,591)),
-(25,'ren','ren',(541,186,865),(713,135,476)),
-(32,'pair','pair',(528,501,775),(402,528,496)),
-(34.5,'settings','pair',(534,163,775),(530,155,716),True),
-(37,'birth','new',(429,262,850),new),
-(41,'birth','new',new,(300,146,478),True,1200),
-(44,'flight','new',(563,435,989),(577,445,578)),
-(47.1,'arrival','new',(577,445,578),(580,447,470)),
-(49,'child','new',child,(545,171,726)),
-(53.35,'parents','new',(255,345,509),(238,365,467)),
-(56,'child','idea',(543,203,742),(536,219,721)),
-(62,'king','king',(540,267,830),(540,467,850),True),
-(67,'ask','ask',(544,491,1088),(544,546,1088),True),
+(0,'house','opening',plan,(684,353,531),False,980),
+(4,'village','world',town,(514,470,951)),
+(9.5,'yui','yui',(529,201,946),(662,136,620)),
+(14,'ren','ren',(542,195,892),(696,136,536)),
+(18.5,'pair','pair',(404,529,511),(391,532,472)),
+(20.4,'settings','pair',(531,155,756),None,True),
+(22.5,'birth','new',new,(292,142,478),True),
+(24.15,'arrival','new',(581,464,503),(580,453,405)),
+(25.7,'child','new',child,(545,180,728)),
+(30,'parents','idea',child,None),
+(35,'ask','ask',child,None,True),
+(40.5,'working','plan',child,None),
+(42.55,'done','done',child,None),
+(44,'receipt','done',child,None),
+(46.3,'house','house',plan,(684,353,531),False,980),
+(48.5,'shelf','shelf',shelf,None,True),
+(52.5,'locker','locker',station,None,True),
+(54.35,'open','locker',station,None),
+(55.8,'page','page',last,None)] if short else [
+(0,'house','opening',plan,(684,353,531),False,980),
+(6,'pair','pair',(403,529,511),(390,530,456)),
+(12,'village','world',town,(527,461,943)),
+(18,'yui','yui',(540,192,953),(665,133,607)),
+(23.5,'ren','ren',(555,193,877),(713,135,496)),
+(29,'pair','pair',(528,501,747),(406,529,499)),
+(31.25,'settings','pair',(534,157,748),None,True),
+(34,'birth','new',(435,258,841),new),
+(38.25,'birth','new',new,(300,146,475),True,1200),
+(41,'flight','new',(563,435,989),(577,445,578)),
+(44.2,'arrival','new',(577,445,578),(580,451,459)),
+(46,'child','new',child,(545,174,736)),
+(52.6,'parents','new',child,None),
+(56,'child','idea',(544,177,757),(544,180,727)),
+(62,'king','king',(544,259,843),(544,459,834),True),
+(67.8,'ask','ask',child,None,True),
 (74,'share','share',(544,342,837),(544,342,745),True),
-(78.5,'working','plan',(680,173,644),(632,180,398)),
-(82,'plan','plan',plan,None),
-(85,'build','house',plan,None),
-(87.4,'receipt','house',(547,325,765),(540,324,747)),
-(90,'house','house',plan,(572,382,517)),
+(78.5,'working','plan',child,None),
+(82.3,'done','done',child,None),
+(85,'receipt','done',child,None),
+(88.3,'house','house',plan,(684,353,531),False,980),
 (92,'shelf','shelf',shelf,None,True),
-(98,'locker','locker',station,endstation,True),
-(102.35,'open','locker',endstation,(833,365,515)),
-(104,'page','page',last,(617,357,933))]
+(98,'locker','locker',station,None,True),
+(102.35,'open','locker',station,None),
+(104,'page','page',last,None)]
 def render(t):
     j=bisect.bisect_right([c[0] for c in cues],t)-1
     idx=bisect.bisect_right([c[0] for c in shots],t)-1
     start,s,section,*params=shots[idx]
     end=shots[idx+1][0] if idx+1<len(shots) else length
     window=sample(s,start,end,t,*params)
-    label=tr('月夜文庫  /  試作品','Moonlit Library  /  Prototype') if s in book else tr('Codex  /  返信は再現','Codex  /  Simulated reply') if section in ('ask','plan','house','king','share') else tr('村の実画面  /  サンプル会話','App footage  /  Sample chats')
+    label=tr('月夜文庫  /  試作品','Moonlit Library  /  Prototype') if s in book else tr('Codex  /  依頼と返信は再現','Codex  /  Simulated exchange') if section in ('ask','plan','house','king','share','done','opening') else tr('アプリ実画面  /  サンプル会話','App footage  /  Sample chats')
     result=Image.new('RGB',(W,H),ink)
     result.paste(window,(0,0))
     result.paste(caption(j,titles[section],label),(0,top))

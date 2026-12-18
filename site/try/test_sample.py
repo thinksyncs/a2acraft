@@ -272,18 +272,18 @@ def exercise(browser, origin, lang, width, measure_only):
             assert player.get_attribute("poster").endswith(f"/poster-{lang}-moon.jpg")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         scenes = page.locator('[data-film="demo"] a[data-start]')
-        assert scenes.evaluate_all("links => links.map(a => +a.dataset.start)") == [11.5, 25, 33, 37.5, 46, 54]
+        assert scenes.evaluate_all("links => links.map(a => +a.dataset.start)") == [9.5, 22.5, 30, 35, 46.3, 52.5]
         if trailer.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
             trailer.evaluate("v => v.muted = true")
             scenes.nth(1).click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#trailer-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 25 && v.currentTime < 28 && Math.abs(v.duration - 60) < .1;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 22.5 && v.currentTime < 25.5 && Math.abs(v.duration - 60) < .1;
             }""", timeout=15000)
             scenes.last.click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#trailer-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 54 && v.currentTime < 57;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 52.5 && v.currentTime < 55.5;
             }""", timeout=15000)
         page.locator('.film-switch a[href="#walkthrough"]').click()
         expect(tour).to_be_visible()
@@ -292,7 +292,7 @@ def exercise(browser, origin, lang, width, measure_only):
         expect(tour.locator("track[default]")).to_have_count(0)  # the film carries its own visible subtitles
         expect(page.locator(".read-next a")).to_have_attribute("href", re.compile(f"night/[?]lang={lang}$"))
         chapters = page.locator('#walkthrough a[data-start]')
-        assert chapters.evaluate_all("links => links.map(a => +a.dataset.start)") == [18, 37, 62, 67, 85, 92]
+        assert chapters.evaluate_all("links => links.map(a => +a.dataset.start)") == [18, 34, 62, 67.8, 88.3, 92]
         if tour.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
             tour.evaluate("v => v.muted = true")
             chapters.nth(2).click()
