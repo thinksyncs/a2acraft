@@ -194,7 +194,12 @@ async function exercise({lang,control,p,wait,snap,click,loc,data}){
  await click('#resident-work-back');
  assert.equal(await p.locator('#resident-work iframe').count(),0);
  await click('#resident-work-close');await click('#village-detail-close');
- await wait(450);await click(await openSite());
+ await wait(450);
+ assert.equal(await q('#history-village').getAttribute('data-visit-phase'),'arrived');
+ await click('#village-zoom-out');await wait(480);
+ assert.equal(await q('#history-village').getAttribute('data-visit-phase'),'interrupted');
+ await snap('reopen');
+ await click(await openSite());
  await app.locator('#reserve').waitFor();
  assert(!await app.locator('#receipt').isVisible());
  console.log('OK returned book and reopened the same resident building');

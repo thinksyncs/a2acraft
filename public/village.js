@@ -558,6 +558,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   draw();queueViewSave();
  }
  function centerResident(id){
+  if(visit?.id===id&&visit.phase==='arrived'&&landingSite(id))return;
   cancelTravel();
   const resident=projection.residents.find(item=>item.conversationId===id);if(!resident)return;
   if(id!==controlledParty?.leaderId&&!shownResidents.some(item=>item.conversationId===id)){shownResidents=shownResidents.slice(0,RESIDENT_LIMIT-1).concat(resident);}

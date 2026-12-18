@@ -1,4 +1,6 @@
 import {worldText} from './i18n-world.js';
+import {mapBuildingBounds} from './world-map-models.js';
+import {projectModel} from './world-model-descriptors.js';
 
 function control(className, onClick) {
   const button = document.createElement('button');
@@ -110,7 +112,11 @@ export function createVillageWorkMap({status,open,openDistrict,focusHandoff}) {
       if (trace || (distant && districts.length)) { node.hidden = true; continue; }
       const site = projects.find(p=>p.conversationId===row.conversationId);
       const owner = people.find(p=>p.conversationId===row.conversationId);
-      show(node,(row.status === 'completed' && site) || owner || site,-15);
+      if (row.status === 'completed' && site) {
+        // Put the receipt above the roof. The building underneath has its own action.
+        const bounds = mapBuildingBounds(projectModel(site));
+        show(node,{x:site.x, y:bounds.top},-8);
+      } else show(node,owner || site,-15);
     }
     if (!trace) return;
     const points = endpoints(trace.fromId,trace.toId);
