@@ -27,13 +27,13 @@
   ],
   [
    25,
-   "三人目が生まれた。",
-   "A third villager appears."
+   "三人目の住民、NAMEが誕生。",
+   "Meet NAME, our third villager."
   ],
   [
    28,
-   "その人の会話で、二つの話が初めて並んだ。",
-   "For the first time, both clues are in the same chat."
+   "NAMEの会話に、二人の言葉が並んだ。",
+   "Both clues land in NAME’s chat, side by side."
   ],
   [
    33,
@@ -42,22 +42,22 @@
   ],
   [
    37.5,
-   "この会話で、Codexに受け取りアプリを頼む。",
-   "Right here, I ask Codex to build a book pickup app."
+   "NAMEの会話で、Codexにアプリを頼む。",
+   "I ask Codex to build the app in NAME’s chat."
   ],
   [
    42.5,
-   "村に戻ると、建設中。",
-   "Back in the village, construction is underway."
+   "村では、NAMEが作業中。",
+   "In the village, NAME’s job is underway."
   ],
   [
    46,
-   "完成の知らせで、村に一棟。",
-   "When the reply comes in, the building is complete."
+   "完成の知らせで、隣に一棟。",
+   "The reply says it’s done. A building appears."
   ],
   [
    50,
-   "試作品の「月夜文庫」で、本を予約。",
+   "「月夜文庫」で、本を予約。",
    "Here’s the prototype. I reserve The Star Train."
   ],
   [
@@ -67,7 +67,7 @@
   ],
   [
    56.8,
-   "ユイの物語だ。次は、あなたの番。",
+   "ユイの物語だ。次は、あなた。",
    "It’s Yui’s story. Your turn."
   ],
   [
@@ -93,7 +93,7 @@
   [
    18,
    "ユイが青葉駅に着くのは夜11時半。もう図書館は閉まっています。",
-   "Yui finishes work at eleven thirty. By then, the library near Aoba Station is closed."
+   "Yui gets to Aoba Station at eleven thirty at night. The library has already closed."
   ],
   [
    25,
@@ -112,8 +112,8 @@
   ],
   [
    44,
-   "会いに行って、この人の会話を開いてみます。",
-   "Let’s visit our new neighbor and open their chat."
+   "名前は、NAME。この人の会話を開いてみます。",
+   "Meet NAME. Let’s open our new neighbor’s chat."
   ],
   [
    49,
@@ -122,8 +122,8 @@
   ],
   [
    56,
-   "閉館時間は変えられない。でも、受け取る場所なら変えられる。",
-   "I can’t change the opening hours. But I can change the pickup point."
+   "二人の言葉を見て、ひらめきました。駅を、夜だけ図書館にしよう。",
+   "Seeing both notes gives me an idea. What if the station became a library at night?"
   ],
   [
    62,
@@ -132,8 +132,8 @@
   ],
   [
    67,
-   "Codexへの依頼は、駅で本を受け取れるアプリ、「月夜文庫」を作って。",
-   "I ask Codex to build Moonlit Library, an app for picking up books at the station."
+   "NAMEの会話で、Codexに駅で本を受け取るアプリを頼みます。",
+   "In NAME’s chat, I ask Codex to build an app for picking up books at the station."
   ],
   [
    74,

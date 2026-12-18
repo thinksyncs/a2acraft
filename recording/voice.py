@@ -21,10 +21,13 @@ else:
    w.writeframes((np.clip(a,-1,1)*32766).astype('<i2').tobytes())
 
 Path("audio").mkdir(exist_ok=True)
-for title,cues in json.loads(Path("recording/script.json").read_text()).items():
+title=sys.argv[2]
+for title,cues in [(title,json.loads(Path("recording/script.json").read_text())[title])]:
  for j,(start,ja,en) in enumerate(cues[:-1]):
+  if j not in ({'short':[5,6,8,9,10,11,13],'tour':[3,7,9,11]}[title]):continue
   end=cues[j+1][0]
   words=ja if lang=="ja" else en
+  words=words.replace("NAME",json.loads(Path(f'frames/{lang}-name.json').read_text())['name'])
   words=words.replace("A2ACraft","エーツーエークラフト" if lang=="ja" else "A two A Craft")
   if lang=="ja":words=words.replace('Codex','コーデックス').replace('11時半','じゅういちじはん').replace('3番','さんばん').replace('青葉駅','あおばえき').replace('月夜文庫','つきよぶんこ').replace('一棟','いっとう')
   else:words=words.replace("Yui","Yoo-ee")
