@@ -116,7 +116,7 @@ async function storyRun({lang,control,p,wait,snap,click,loc,data}){
  await jump();await city('two');await snap('village',{ms:3500,point:people});
  await click(people);await wait(440);await snapshot('settings','#resident-twin-resume');
  await click('#resident-twin-resume');await snap('go',{point:'#resident-twin-close'});
- await click('#resident-twin-close');await q(flag).waitFor({timeout:115000});await wait(450);
+ await click('#resident-twin-close');await q(flag).waitFor({timeout:20000});await wait(450);
  let child=JSON.parse(read(path.join(data,'conversations.json'))).find(x=>x.residentTwin);
  assert(child&&child.residentTwin.sources.length===2);
  console.log('NEW',lang,child.characterName,JSON.stringify(child.messages.map(m=>m.text)).slice(0,550));
@@ -140,7 +140,7 @@ async function storyRun({lang,control,p,wait,snap,click,loc,data}){
  await snapshot('codex','#chat-scope');await click('#chat-scope');await snapshot('king','#royal-confirm');await click('#royal-confirm');await wait(650);
  if(await q('#royal-permissions').isVisible()){await snapshot('allowed','#royal-back');await click('#royal-back')}
  await p.fill('#prompt',subject.prompt);await wait(400);await snapshot('ask','#send-btn');await click('#send-btn');await wait(350);
- if(await q('#inline-cloud-choice-accept').isVisible()){await snapshot('share','#inline-cloud-choice-accept');await click('#inline-cloud-choice-accept')}
+ if(await q('#cloud-choice-accept').isVisible()){await snapshot('share','#cloud-choice-accept');await click('#cloud-choice-accept')}
  await wait(550);await snapshot('wait',map);await jump();
  const record=p.locator('#village-work-board .work-record').filter({hasText:child.characterName}).first();
  await city('progress');await snap('working',{ms:4000,point:record,focus:record});
