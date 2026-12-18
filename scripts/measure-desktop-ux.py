@@ -216,6 +216,7 @@ def check_castle_permissions(page, origin, output):
     expect(page.locator("#royal-chat")).to_have_value(chat_id)
     expect(page.locator("#royal-back")).to_be_focused()
     assert audience.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    assert page.locator("#royal-chat").evaluate("el => el.clientWidth >= el.parentElement.clientWidth - 4")
     page.screenshot(path=output / "request.png")
     page.keyboard.press("Escape")
     expect(audience).to_be_hidden()

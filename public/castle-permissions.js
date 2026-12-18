@@ -12,10 +12,19 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
 
   function populateChats() {
     select.add(new Option(worldText('会話を選択'), ''));
+    // Disambiguate matching titles without quoting private messages in the picker.
+    const names = new Map(), seen = new Set(), duplicates = new Set();
     for (const chat of getChats()) {
-      if (chat.project || (lockedId && chat.id !== lockedId)) continue;
-      const label = [chat.characterName, chat.title].filter(Boolean).join(' · ');
-      select.add(new Option((label ? label + ' · ' : '') + chat.id.slice(0, 8), chat.id));
+      if (chat.project) continue;
+      const label = [...new Set([chat.characterName, chat.title].filter(Boolean))].join(' · ');
+      names.set(chat.id, label);
+      if (seen.has(label)) duplicates.add(label);
+      seen.add(label);
+    }
+    for (const [id, label] of names) {
+      if (lockedId && id !== lockedId) continue;
+      const title = !label || duplicates.has(label) ? '#' + id.slice(0, 8) + '  ' + label : label;
+      select.add(new Option(title, id));
     }
     select.value = lockedId || getSelected() || '';
     if (select.selectedIndex < 0) select.value = '';

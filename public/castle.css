@@ -113,7 +113,7 @@
 #royal-permissions button:not(:disabled):hover{filter:brightness(1.18)}
 #royal-permissions button:disabled{opacity:.55;cursor:default}
 #royal-files label,.royal-body .royal-note{font-size:14px;color:#bfd0cc}
-#royal-chat{display:block;width:100%;margin-top:5px;text-overflow:ellipsis}
+#royal-chat{display:block;width:100%;max-width:100%;margin-top:5px;text-overflow:ellipsis}
 .royal-body p{margin:10px 0 0;overflow-wrap:anywhere}
 #royal-status{font-size:14px;font-weight:600;color:#f2cb82}
 #royal-error{color:#ffb3a5}

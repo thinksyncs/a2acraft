@@ -40,6 +40,7 @@ test('choosing a chat and going back changes nothing, then only the confirmed ch
   const f = fixture(t);
   f.open();
   assert.deepEqual(f.select.options.map(o=>o.value), ['', 'a', 'b']);
+  assert.deepEqual(f.select.options.slice(1).map(o=>o.text), ['One','Two']);
   f.select.value='b'; f.select.onchange();
   f.find('back').onclick();
   assert.deepEqual(f.calls, []);
@@ -93,4 +94,13 @@ test('a terminal confirmation applies to one launch and warns before restarting'
   assert.match(f.find('speech').textContent, /close the current shell/);
   f.find('back').onclick();
   assert.deepEqual(f.calls,['terminal']);
+});
+
+test('duplicate chat titles get an identifier without including any messages', t => {
+  const chats = ['first','second'].map(id => ({
+    id, title:'Same', characterName:'Scout', get messages() { throw Error('private'); }
+  }));
+  const f = fixture(t, {getChats:()=>chats});
+  f.open();
+  assert.deepEqual(f.select.options.slice(1).map(o=>o.text), ['#first  Scout · Same','#second  Scout · Same']);
 });
