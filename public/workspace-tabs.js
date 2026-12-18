@@ -43,7 +43,7 @@ export function initWorkspaceTabs({getGroups,getChats,isRunning,getSelected,getV
   map.type='button';map.id='workspace-map-tab';map.className='workspace-tab workspace-map-tab';
   map.setAttribute('role','tab');map.setAttribute('aria-controls','town-view');map.onclick=()=>onMap();
   const mapIcon=document.createElement('span'),mapCaption=document.createElement('span');
-  mapIcon.setAttribute('aria-hidden','true');mapIcon.textContent='⌖ ';
+  mapIcon.setAttribute('aria-hidden','true');mapIcon.innerHTML='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg>';
   map.append(mapIcon,mapCaption);
   list.append(map);
   const add=document.createElement('button');

@@ -14,6 +14,12 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [English captions (WebVTT)](site/demo-en.vtt) · [日本語字幕 (WebVTT)](site/demo-ja.vtt)
 
+## Chat in the development build
+
+No team is required. The strip above the message shows who will reply. **On-device AI** uses no paid AI service. Select **Open chat history** to resume work or choose **Codex** and review the confirmation to use your ChatGPT allowance. Switching applies to the app. It does not submit a draft. In Codex, select **Read-only · Ask the king** to review file and command access for just this chat. Select **Use on-device AI** to return.
+
+See the [acceptance criteria and Google integration research (Japanese)](docs/chat-experience.ja.md). These changes are under review. The steps below refer to the published ZIP.
+
 ## Try A2ACraft on Mac
 
 The Mac app opens directly to a local chat. Choose **English** or **日本語** under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.
@@ -50,6 +56,10 @@ This screenshot shows the frontend with fictional sample data. The repository al
 ### Mac preview
 
 The Apple Silicon preview bundles Codex 0.169.0 and provides an independent ChatGPT sign-in. You can open saved conversations without connecting, retain drafts and map position across restarts, and choose read-only conversation or work in a dedicated chat folder. External tools and inherited shell startup are disabled in the dedicated Codex configuration.
+
+Visit **Castle → Ask the king for tool access** to review or revoke a chat’s work permission. The Work option in chat opens the same audience. A grant lets Codex edit files and run commands in that chat’s dedicated folder until you revoke it. Older work settings need fresh confirmation after upgrading. On-device replies, scheduled runs, and other chats do not inherit the grant. Project tasks retain their own scope.
+
+A manual terminal runs with your normal user permissions, including access outside the chat folder. The king asks before every new shell. Returning to a running shell requires no new approval. Opening the permission dialog does not send a message, call an AI model or change macOS permissions.
 
 Imported Codex conversations can be opened and prepared for continuation. Connection settings include a separate readiness check that starts no model turn and verifies the effective conversation and file-work permissions.
 

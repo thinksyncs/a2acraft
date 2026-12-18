@@ -9,6 +9,7 @@ import {mapTranscriptText} from './world-dialogue.js';
 import {initEquipment} from './equipment.js';
 import {initParty} from './party.js';
 import {initCastle} from './castle.js';
+import {initCastlePermissions} from './castle-permissions.js';
 import {initPlugins} from './plugins.js';
 import {initTodos} from './todos.js';
 import {initMedia} from './media.js';
@@ -18,6 +19,7 @@ import {assignCharacterNames} from './character-names.js';
 import {initActivity,newestInbox} from './activity.js';
 import {initBirthNotice} from './birth-notice.js';
 import {createLocalChatControls} from './local-chat.js';
+import {initChatReply} from './chat-reply.js';
 import {initHistory} from './history.js';
 import {findAnchoredMessage} from './conversation-history.js';
 import {initConnectionReadiness} from './connection-readiness.js';
@@ -268,7 +270,26 @@ function openFacilityView(place) {
     }
   });
 }
+const audience = initCastlePermissions({
+  demo, getChats:()=>chats, getSelected:()=>selected, toast,
+  isBusy:chat=>serverUnavailable || (chat
+    ? active(chat) || pendingSends.has(chat.id) || conversationModeRequests.get(chat.id)?.pending
+    : Boolean(terminalOpening)),
+  hasShell:()=>Boolean(terminalSession && !terminalSession.ended),
+  async changeMode(mode, id) {
+    const permit = mode==='work' ? (await api('castle/permit',{tool:'files',id})).permit : undefined;
+    if (!await changeConversationMode(mode,id,permit)) {
+      throw Error(conversationModeRequests.get(id)?.error || chatText('実行範囲の保存を確認できませんでした。'));
+    }
+  },
+  async launch() {
+    const {permit} = await api('castle/permit',{tool:'terminal'});
+    switchView('terminal',()=>openTerminal(permit).catch(error=>toast(error.message)));
+  }
+});
+$('#castle-permissions').onclick = () => audience.open();
 const castleRecords = {
+  onPermissions:()=>audience.open(),
   getProgress() {
     const quest = state.party?.quest;
     return {quest, squads: quest ? [] : projectVillageActivities(villageState(), chats).allSquads};
@@ -551,6 +572,18 @@ function updateBirthCamera(next,reason){
   else{if(origin.section!==currentTownSection)townSection(origin.section);restoreFocus();}
 }
 const localChat=createLocalChatControls({api,onChange:()=>updateComposer()});
+const renderChatReply=initChatReply({
+  readDraft:()=>({id:selected, actor:draftRole?.actorId, squad:draftRole?.squadId, owner:draftRole?.owner,
+    signedIn:state.account?.type==='chatgpt', text:$('#prompt').value,
+    pending:pendingSends.has(selected)||Boolean(sendRequests[selected])}),
+  setDraft:text=>{ $('#prompt').value=text; $('#prompt').dispatchEvent(new Event('input')); },
+  showPermissions:()=>audience.open({chatId:selected}),
+  async switchLocal(){
+    if(await switchToLocal()){
+      if(view==='chat')$('#prompt').focus({preventScroll:true});
+    }
+  }
+});
 const history=initHistory({api,getDemo:()=>demo,isLocal:()=>state.executionMode!=='online',getPersistenceError:()=>state.persistenceError,onRetrySave:async()=>{await api('history/save');state.persistenceError=null;updateState();history.render();},onImported:result=>{
   for(const chat of result.conversations||[])if(!chats.some(item=>item.id===chat.id))chats.push(chat);
   applyChatGroups(result.chatGroups);historyLoaded=true;historyLoadError='';residentTwin.render();renderChats();
@@ -662,6 +695,12 @@ function townSection(section){
 function updateAccountActions() {
   const showLogin = desktop && !demo && state.executionMode === 'local';
   $('#chat-chatgpt-login').hidden = !showLogin;
+  if(showLogin){
+    const label = state.account?.type==='chatgpt' ? chatText('Codex に切り替える') : chatText('ChatGPTでログイン');
+    $('#chat-chatgpt-login').setAttribute('data-signed-in',String(state.account?.type==='chatgpt'));
+    $('#chat-cloud-label').textContent=label;
+    $('#chat-chatgpt-login').setAttribute('aria-label',label);
+  }
   $('#town-chatgpt-login').hidden = !showLogin || view === 'settings';
   $('#settings-connect-btn').hidden = view !== 'settings';
 }
@@ -836,7 +875,7 @@ function updateConnectionScreen() {
   contextSharing.render();
   mediaView.visible(showWorkspace&&view==='image');
 }
-let terminal, terminalFit, terminalSession, terminalStream, terminalOpening, terminalStarted = false;
+let terminal, terminalFit, terminalSession, terminalStream, terminalOpening;
 let terminalWriting = Promise.resolve(), terminalResizeTimer;
 function terminalStatus(text, running = false) {
   setText('#terminal-status', text);
@@ -856,9 +895,10 @@ function fitTerminal() {
   if (view !== 'terminal' || !terminal || !$('#terminal-container').clientHeight) return;
   terminalFit.fit();
 }
-async function openTerminal(restart = false) {
+async function openTerminal(permit) {
   if (terminalOpening) return terminalOpening;
-  if (terminalStarted && !restart) { fitTerminal(); terminal?.focus(); return; }
+  if (demo || !permit) return;
+  const restart = Boolean(terminal);
   terminalOpening = (async () => {
     $('#terminal-start').disabled = true;
     terminalStatus(chatText('起動中…'));
@@ -879,8 +919,7 @@ async function openTerminal(restart = false) {
       if (restart) { await closeTerminal(); terminal.reset(); }
       await document.fonts.ready;
       fitTerminal();
-      terminalSession = await api('terminal/start',{cols:terminal.cols,rows:terminal.rows});
-      terminalStarted = true;
+      terminalSession = await api('terminal/start',{cols:terminal.cols,rows:terminal.rows,permit});
       const session = terminalSession;
       terminalStream = new EventSource('/api/terminal/events?id=' + encodeURIComponent(session.id));
       const stream = terminalStream;
@@ -910,7 +949,7 @@ async function closeTerminal() {
   if (session) await api('terminal/close',{id:session.id});
   terminalStatus(chatText('終了 · 新しいシェルで再開できます'));
 }
-$('#terminal-start').onclick = () => openTerminal(true).catch(error => toast(error.message));
+$('#terminal-start').onclick = () => audience.open({tool:'terminal'});
 $('#terminal-interrupt').onclick = () => { writeTerminal('\u0003'); terminal?.focus(); };
 $('#terminal-close').onclick = () => closeTerminal().catch(error => toast(error.message));
 addEventListener('pagehide', () => {
@@ -936,7 +975,7 @@ function applyView(next) {
   const subtitles = {chat:'A2ACRAFT · TOPPY', terminal:'LOCAL TERMINAL', usage:'CODEX PLAN · ACCOUNT QUOTA', settings:'CHATGPT AUTH · LOCAL APP SERVER',equipment:'SKILL EQUIPMENT · ADVENTURER’S SHOP',tavern:'TAVERN · PARTY QUEST',castle:'CASTLE · QUEST REQUEST',todos:'TODO · PARTY QUEST',image:'IMAGE · ORIGINAL MEDIA',backlog:'EXTERNAL SERVICE · PLUGIN',teams:'TEAMS · REVIEWED REPLY',town:'ADVENTURER’S TOWN',inbox:'INBOX · LOCAL ACTIVITY',reports:'DAILY REPORT · SAVED RECORDS',schedules:'SCHEDULED TASKS · LOCAL REMINDERS'};
   setText('#page-subtitle', subtitles[next]);
   contextSharing.render();
-  if (next === 'terminal') openTerminal().catch(error => toast(error.message));
+  if (next === 'terminal') { fitTerminal(); terminal?.focus(); }
   if (next === 'equipment') equipment.open();
   if (next === 'tavern') party.open();
   if (next === 'castle') party.open().then(()=>castle.open());
@@ -1086,6 +1125,40 @@ function streamingMessage(chat) {
   chat.messages.forEach((message, index) => { if (message.role === 'user' && !message.steer) lastPrompt = index; if (message.role === 'assistant') lastAssistant = index; });
   return lastAssistant > lastPrompt ? chat.messages[lastAssistant] : null;
 }
+function renderWelcome(empty,chat,residentView) {
+  const local=state.executionMode==='local';
+  const welcome=!demo && (local || state.executionMode==='online') && chats.length===1 &&
+    !chat.messages?.length && !chat.residentTwin && !chat.migration && !chat.project &&
+    !residentView && !active(chat) && !chat.error;
+  empty.dataset.mode=state.executionMode;
+  empty.dataset.work=String(chat.workMode==='work');
+  empty.dataset.welcome=String(welcome);
+  const detail=local ? '端末内 AI で相談できます。\nファイルの作成や編集は Codex に任せられます。'
+    : chat.workMode==='work' ? 'Codex がこの会話の専用フォルダで作業します。'
+    : 'Codex に相談できます。\nファイル作成の許可はお城で申請できます。';
+  empty.querySelector('p').textContent=welcome?chatText('今日は何を進めますか？'):chatText('この会話へ入力できます');
+  empty.querySelector('small').textContent=welcome?chatText(detail):chatText('下の入力欄から相談を始めましょう');
+  empty.querySelector('.empty-icon').textContent=welcome?'A2ACraft':'＋';
+  let resume=empty.querySelector('#chat-open-history');
+  if(welcome){
+    if(!resume){
+      resume=document.createElement('button');
+      resume.type='button';resume.id='chat-open-history';
+      resume.onclick=()=>history.open();
+      empty.append(resume);
+    }
+    resume.textContent=chatText('過去の会話を開く');
+  }else resume?.remove();
+  const sample=empty.querySelector('#chat-try-sample');
+  if(!welcome || !local)sample?.remove();
+  else if(!sample){
+    const button=document.createElement('button');
+    button.id='chat-try-sample';button.type='button';button.className='text-btn';
+    setWorldLabel(button,'サンプルの村へ →');
+    button.onclick=()=>openVillageSample('chat');
+    empty.append(button);
+  }
+}
 function updatePanel(chat, index) {
   const panel = panels.get(chat.id) || createPanel(chat), element = panel.element;
   element.querySelector('.panel-head').title=chatText('別のペインへドラッグしてコンテキストを共有');
@@ -1163,20 +1236,7 @@ function updatePanel(chat, index) {
     list.prepend(empty);
   }
   const empty=list.querySelector('.empty');
-  if(empty){
-    empty.querySelector('p').textContent=chatText('この会話へ入力できます');
-    empty.querySelector('small').textContent=chatText('下の入力欄から相談を始めましょう');
-    const sample=empty.querySelector('#chat-try-sample');
-    if(localMode && chats.length===1 && !chat.messages?.length && !chat.residentTwin && !residentView && !active(chat)){
-      if(!sample){
-        const button=document.createElement('button');
-        button.id='chat-try-sample';button.type='button';button.className='text-btn';
-        setWorldLabel(button,'サンプルの村へ →');
-        button.onclick=()=>openVillageSample('chat');
-        empty.append(button);
-      }
-    }else sample?.remove();
-  }
+  if(empty)renderWelcome(empty,chat,residentView);
   let progress = list.querySelector('.run-progress');
   if (active(chat)) {
     if (!progress) {
@@ -1379,6 +1439,10 @@ function updateComposer() {
   // Questions are part of the transcript, so even a long set of choices cannot
   // take height away from the conversation and composer as separate panels.
   const transcript=panels.get(selected)?.element.querySelector('.messages'),questionCard=projectChatContext;
+  // A provider switch updates the composer without a conversation event.
+  const empty=transcript?.querySelector('.empty');
+  if(empty && chat && (empty.dataset.mode!==state.executionMode || empty.dataset.work!==String(chat.workMode==='work')))
+    renderWelcome(empty,chat,activeEncounter?.conversationId===chat.id);
   if(transcript&&questionCard&&questionCard!==transcript.lastElementChild){
     const atBottom=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<60;
     transcript.append(questionCard);if(atBottom)transcript.scrollTop=transcript.scrollHeight;
@@ -1437,6 +1501,10 @@ function updateComposer() {
   todoView.render();
   adventure.render();discoveries.render();updateAdventureReturn();
   updateHud();
+  renderChatReply({chat,demo,online:state.executionMode==='online',
+    connected:state.connected&&state.account?.type==='chatgpt'&&!serverUnavailable,
+    locked:$('#chat-chatgpt-login').disabled||Boolean(pendingSends.size)||state.sharedExecutionBusy,
+    scopeLocked:$('#conversation-mode').disabled});
 }
 function select(id,nextView='chat',onSwitch,defaultLayout=layout) {
   if(activeEncounter&&activeEncounter.conversationId!==id)endResidentConversation();
@@ -1520,7 +1588,7 @@ async function connect(login = false, source = null) {
   pendingLocalStart = null;
   const allowCloud=state.executionMode!=='online';
   if(allowCloud&&!await confirmCloudAction('Codex を有効にしますか？',
-    chatText('送信や作業には ChatGPT / Codex の利用枠を使います。有効な予約や自動の作業も実行できるようになります。'),
+    chatText('このアプリの会話を Codex に切り替えます。送信や作業には ChatGPT の利用枠を使い、有効な予約や自動作業も再開できます。下書きは送信されません。'),
     'Codex を有効にする', source))return;
   connectionReadiness?.reset();
   offlineBrowsing=false;
@@ -1646,6 +1714,10 @@ $$('button[data-view]').forEach(button => button.onclick = () => {
   if(button.id==='town-nav-chat'&&view==='town'&&visibleDrafts().length){openVillageDrafts();return;}
   const destination = button.dataset.view;
   closeWorkspaceMenu(destination !== 'settings');
+  if (destination === 'terminal' && !terminalOpening && (!terminalSession || terminalSession.ended)) {
+    audience.open({tool:'terminal'});
+    return;
+  }
   switchView(destination);
 });
 $('#settings-shortcut').onclick = () => switchView('settings');
@@ -1785,22 +1857,33 @@ function updateConversationMode(chat) {
   setText('#conversation-mode-error',request?.error||'');$('#conversation-mode-error').hidden=!request?.error;
   const retry=$('#conversation-mode-retry');retry.hidden=!request?.error;retry.disabled=control.disabled;
 }
-async function changeConversationMode(mode) {
-  const id=selected,chat=chats.find(chat=>chat.id===id),previous=conversationModeRequests.get(id);
+async function changeConversationMode(mode,id=selected,permit) {
+  const chat=chats.find(chat=>chat.id===id),previous=conversationModeRequests.get(id);
+  if(mode==='work'&&!permit)return false;
   if(demo||!chat||chat.project||active(chat)||pendingSends.has(id)||previous?.pending||serverUnavailable||!['chat','work'].includes(mode))return updateComposer();
-  if(!previous&&mode===(chat.workMode==='work'?'work':'chat'))return;
+  if(!previous&&mode===(chat.workMode==='work'?'work':'chat'))return true;
   const request={mode,pending:true,error:''};conversationModeRequests.set(id,request);updateComposer();
   try {
-    const saved=await api('conversation-mode',{id,mode});
+    const saved=await api('conversation-mode',{id,mode,permit});
     if(saved?.id!==id||(saved.workMode==='work'?'work':'chat')!==mode)throw Error(chatText('実行範囲の保存を確認できませんでした。'));
     const current=chats.find(chat=>chat.id===id);if(current)current.workMode=mode;
     conversationModeRequests.delete(id);
+    return true;
   } catch(error) {
     request.pending=false;request.error=chatText('実行範囲を保存できませんでした。送信前に再試行してください。 ')+error.message;
   } finally {updateComposer();}
 }
-$('#conversation-mode').onchange=()=>changeConversationMode($('#conversation-mode').value);
-$('#conversation-mode-retry').onclick=()=>{const request=conversationModeRequests.get(selected);if(request)changeConversationMode(request.mode);};
+$('#conversation-mode').onchange=()=>{
+  const mode=$('#conversation-mode').value;
+  updateComposer();
+  if(mode==='work')audience.open({chatId:selected});
+  else changeConversationMode('chat');
+};
+$('#conversation-mode-retry').onclick=()=>{
+  const request=conversationModeRequests.get(selected);
+  if(request?.mode==='work')audience.open({chatId:selected});
+  else if(request)changeConversationMode('chat');
+};
 $('#prompt').onkeydown = event => {
   if (event.isComposing || event.keyCode === 229) return;
   if (event.key === 'Tab' && !event.shiftKey) { event.preventDefault(); $('#send-btn').focus(); }

@@ -25,3 +25,9 @@ export async function moduleFixture(t,initial={},environment={}){
  return {post,state,until,get origin(){return origin;},update,chats,config,dir,stop,restart:async({connect=true}={})=>{await stop();await boot();if(connect)await post('connect',{allowCloud:true});},log:async()=> (await readFile(logFile,'utf8')).trim().split('\n').map(JSON.parse)};
 }
 
+
+export async function authorizeWork(f, id) {
+ const issued = await f.post('castle/permit', {tool:'files', id});
+ assert.equal(issued.status, 200);
+ return f.post('conversation-mode', {id, mode:'work', permit:issued.body.permit});
+}

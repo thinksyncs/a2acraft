@@ -77,3 +77,56 @@
   .castle-work-planner .castle-actions{margin-top:6px}
   #castle-work-readiness{margin:6px 0 0}
 }
+
+#castle-view .castle-heading{flex-wrap:wrap}
+#castle-permissions{margin-inline-start:auto;color:#ffe0a1;border:1px solid #b99257;background:#392d1e;padding:10px 16px}
+#castle-permissions:hover{background:#503e29}
+#royal-permissions{
+  width:min(520px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 28px);
+  margin:auto;padding:0;border:1px solid #c3a264;border-radius:16px;
+  background:#13232a;color:#fff2d6;box-shadow:0 22px 78px #0009;
+  overflow-y:auto;overscroll-behavior:contain;font-size:15px;line-height:1.65;
+}
+#royal-permissions::backdrop{background:#040c13b8;backdrop-filter:blur(4px)}
+.royal-audience{
+  display:flex;align-items:center;gap:16px;min-height:156px;padding:0 24px 0 12px;
+  background:linear-gradient(100deg,#21171112,#181310bd 42%,#151611f5),url('/assets/castle-hall.jpg') center 50% / cover;
+  border-bottom:1px solid #af8d53;isolation:isolate;
+}
+.royal-audience img{width:30%;height:158px;object-fit:contain;object-position:bottom;align-self:end;filter:drop-shadow(3px 4px 7px #140b0694)}
+.royal-audience div{padding:18px 0;text-shadow:0 2px 5px #000}
+.royal-audience span{font-weight:600;font-size:13px;color:#f2cb82;letter-spacing:.08em}
+#royal-title{margin:2px 0 6px;font-size:25px;line-height:1.35;color:#fff3d4}
+#royal-speech{margin:0;font-size:15px;color:#fff6e3;line-height:1.6}
+.royal-body{padding:20px 24px 22px}
+.royal-tools,.royal-actions{display:flex;gap:10px}
+.royal-tools{margin-bottom:18px}
+#royal-permissions :is(button,select){
+  font:inherit;font-weight:600;min-height:44px;min-width:0;padding:8px 12px;border-radius:8px;
+  border:1px solid #53686b;background:#1a3037;color:#ebf1e8;line-height:1.5;
+}
+#royal-permissions button{cursor:pointer}
+#royal-permissions .royal-tools button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px}
+.royal-tools svg{width:20px;flex-shrink:0;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;fill:none}
+#royal-permissions button[aria-pressed="true"]{color:#ffdf9c;border-color:#e4b86f;background:#403626}
+#royal-permissions :is(button,select):focus-visible{outline:3px solid #9fe4dd;outline-offset:3px}
+#royal-permissions button:not(:disabled):hover{filter:brightness(1.18)}
+#royal-permissions button:disabled{opacity:.55;cursor:default}
+#royal-files label,.royal-body .royal-note{font-size:14px;color:#bfd0cc}
+#royal-chat{display:block;width:100%;max-width:100%;margin-top:5px;text-overflow:ellipsis}
+.royal-body p{margin:10px 0 0;overflow-wrap:anywhere}
+#royal-status{font-size:14px;font-weight:600;color:#f2cb82}
+#royal-error{color:#ffb3a5}
+.royal-actions{margin-top:16px;padding-top:16px;border-top:1px solid #bfa36950}
+#royal-back{flex:0 0 24%}
+#royal-permissions #royal-confirm{flex:1;color:#241f15;background:#f0cd87;border-color:#f0cd87}
+#royal-permissions #royal-confirm.destructive{color:#ffcfbc;background:#462a24;border-color:#d28b6c}
+@media(max-width:520px){
+  #castle-permissions{width:100%}
+  .royal-audience{gap:8px;min-height:124px;padding:0 12px 0 4px}
+  .royal-audience img{height:128px}
+  #royal-title{font-size:21px}
+  .royal-body{padding:14px}
+  #royal-permissions .royal-tools button{padding:8px 4px;gap:4px;font-size:14px}
+  .royal-tools svg{width:16px}
+}

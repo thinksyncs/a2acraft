@@ -15,7 +15,7 @@ import {villageChatIdentity} from './public/village-model.js';
 import {teamChatRecipient} from './public/village-team-chat.js';
 import {assertVillageInvitation} from './public/village-initiative.js';
 import {ensureAgentWorkspace,standingAgentInstructions} from './codex-workspace-policy.mjs';
-import {ConversationWorkspaces,resolveWorkspaceDirectory} from './conversation-workspace.mjs';
+import {CastlePermits,ConversationWorkspaces,resolveWorkspaceDirectory,restoreWorkPermission} from './conversation-workspace.mjs';
 import {prepareCodexLaunch,verifyIsolatedConfig,verifyThreadPermissions,threadPermissionRequest} from './codex-launch.mjs';
 import {checkCodexReadiness} from './codex-readiness.mjs';
 import {TerminalSessions} from './terminal.mjs';
@@ -93,6 +93,7 @@ try {
  if(error.code!=='ENOENT')throw Error('会話データを読み込めません。conversations.jsonを保持したまま起動を停止しました。バックアップからの復元またはファイルの確認が必要です。',{cause:error});
 }
 for(const c of conversations) if(['running','starting','stopping'].includes(c.status)) { c.status='failed'; c.error='サーバーが再起動しました。前の処理の終了状態は未確認です。'; }
+for(const chat of conversations) restoreWorkPermission(chat);
 const recoveredDelegations=conversations.map(c=>markAgentDelegationUnknown(c)).some(Boolean);
 durableConversations=structuredClone(conversations);
 let writing=Promise.resolve();
@@ -294,6 +295,7 @@ const encounters=await new EncounterRunner({
 }).load();
 const media=await new MediaStore(data,value=>broadcast('media',value)).load();
 let proc,ready,seq=0,authVersion=0,loginFailure=null,readinessPending=null,codexRequirements=null; const pending=new Map(),resumed=new Map();
+const castlePermits=new CastlePermits();
 const conversationWorkspaces=new ConversationWorkspaces({directory:workspace,save,changed:c=>broadcast('conversation',c),guard:chat=>closing||sharedExecutionBusy()||parties.unfinished||submittingTurns.has(chat.id)});
 let skillCatalog=null;
 async function availableSkills(forceReload=false){
@@ -1435,7 +1437,18 @@ const server=http.createServer(async(req,res)=>{
     const entry=await contextBoard.transfer(attachments.enrich(source),target,{allowImportedShare:b.allowImportedShare});broadcast('context-board',contextBoard.public());return json(res,200,contextBoard.public().find(e=>e.id===entry.id));
    }
    if(p==='/api/context/cancel'){await contextBoard.cancel(b.id);broadcast('context-board',contextBoard.public());return json(res,200,{ok:true});}
-   if(p==='/api/terminal/start')return json(res,200,terminals.open(b));
+   if(p==='/api/castle/permit'){
+    if(b.tool==='files'){
+     const chat=conversations.find(c=>c.id===b.id);
+     if(!chat||chat.project)throw Error('通常の会話を選んでください。');
+     conversationWorkspaces.assertChangeAllowed(chat);
+    }
+    return json(res,200,castlePermits.issue(b.tool,b.id));
+   }
+   if(p==='/api/terminal/start'){
+    if(!castlePermits.consume(b.permit,'terminal'))return json(res,403,{error:'お城で王様にターミナルの起動を申請してください。'});
+    return json(res,200,terminals.open(b));
+   }
    if(p==='/api/terminal/input'){terminals.write(b.id,b.data);return json(res,200,{ok:true});}
    if(p==='/api/terminal/resize'){terminals.resize(b.id,b.cols,b.rows);return json(res,200,{ok:true});}
    if(p==='/api/terminal/close'){terminals.close(b.id);return json(res,200,{ok:true});}
@@ -1493,7 +1506,11 @@ const server=http.createServer(async(req,res)=>{
    }
    if(p==='/api/conversations')return json(res,200,(await createConversations({title:b.title,initial:b.initial===true&&b.projectContextId===undefined,locale:requestedLocale(b.locale),projectContextId:b.projectContextId})).conversations[0]);
    const c=conversations.find(c=>c.id===b.id);if(!c)throw Error('会話が見つかりません。');
-   if(p==='/api/conversation-mode')return json(res,200,await conversationWorkspaces.change(c,b.mode));
+   if(p==='/api/conversation-mode'){
+    if(b.mode==='work'&&!castlePermits.consume(b.permit,'files',c.id))return json(res,403,{error:'お城で王様にこの会話の作業を申請してください。'});
+    if(b.mode==='chat')castlePermits.revoke(c.id);
+    return json(res,200,await conversationWorkspaces.change(c,b.mode));
+   }
    if(p==='/api/equipment'){
     if(scheduledStarting)throw Error('予約の開始を確認しています。装備の変更は少し待ってください。');
     if(parties.active)throw Error('酒場でクエストを停止してから装備を変更してください。');
