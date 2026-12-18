@@ -135,6 +135,8 @@ const sourceFiles = [
   "village-work-handoff.js",
   "village.css",
   "village.js",
+  "resident-work.js",
+  "resident-work.css",
   "workspace-tabs.css",
   "workspace-tabs.js",
   "world-3d-math.js",

@@ -150,7 +150,7 @@ impl Backend {
     }
 }
 
-fn session_secret() -> Result<String, String> {
+pub(crate) fn session_secret() -> Result<String, String> {
     let mut random = [0u8; 32];
     getrandom::fill(&mut random).map_err(|e| e.to_string())?;
     Ok(random.iter().map(|b| format!("{b:02x}")).collect())
@@ -180,6 +180,7 @@ pub fn start(
         .current_dir(data_dir)
         .env("PORT", "0")
         .env("CHAT_UI_DESKTOP", "1")
+        .env("CHAT_UI_RESIDENT_VIEW", "1")
         .env("CHAT_UI_READY_STDOUT", "1")
         .env("CHAT_UI_PACKAGE_ROOT", &root)
         .env("CHAT_UI_SESSION_TOKEN", &token)

@@ -2,10 +2,10 @@
 // Before the authenticated origin is known, the native host permits only its
 // packaged loading page. Later it permits only the sidecar origin it verified.
 if (window.top === window && location.protocol === "http:" && location.hostname === "127.0.0.1" &&
-    location.pathname !== "/desktop-session-start") {
+    location.pathname === "/") {
   const invoke = async (action, value = null) => {
     try {
-      return await window.__TAURI__.core.invoke('desktop_request', {action, value});
+      return await window.__TAURI__.core.invoke('desktop_request', {action, value, bridgeKey:'__A2A_BRIDGE_KEY__'});
     } catch (error) {
       // Tauri serializes native Err(String) values. UI callers read Error.message.
       if (typeof error === 'string') throw new Error(error);

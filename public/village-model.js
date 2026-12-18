@@ -4,7 +4,7 @@ import {mapTranscriptText} from './world-dialogue.js';
 import {villageDelegation} from './village-delegates.js';
 
 // A local, conservative reading of saved conversations. These stages describe
-// evidence in the transcript, not an inspection or certification of software.
+// evidence in the transcript and changes observed in the chat's workspace.
 export const VILLAGE_STAGES=Object.freeze([
   Object.freeze({id:'planned',japanese:'構想',get label(){return worldText(this.japanese);}}),
   Object.freeze({id:'building',japanese:'建設中',get label(){return worldText(this.japanese);}}),
@@ -286,10 +286,16 @@ export function projectVillage(chats,overrides=[]){
     const seed=hash(chat.id),resident={id:chat.id,conversationId:chat.id,name,title,status,activity,seed,appearance:residentAppearance(seed),messageCount:messages.length,updatedAt:times.reduce((latest,time)=>latest===null||time>latest?time:latest,null),projectId:null,delegation:villageDelegation(chat)};
     const inspected=inspectedMessages(messages),development=developmentEvidence(title,inspected);
     const {projectKeywords,...interest}=conversationInterest(title,inspected);Object.assign(resident,interest);
-    if(override?.kind!=='resident'&&(override?.kind==='software'||manualStage||development)){
-      const estimated=estimatedProgress(inspected),stage=manualStage||estimated.stage;
+    const created = chat.workMode === 'work' && chat.workPermitFor === chat.id && !chat.project &&
+      Array.isArray(chat.workRevisions) && chat.workRevisions.length > 0;
+    if(override?.kind!=='resident'&&(override?.kind==='software'||manualStage||development||created)){
+      const estimated=estimatedProgress(inspected),stage=manualStage||(created && estimated.stage==='planned'?'building':estimated.stage);
       const stageLabel=VILLAGE_STAGES.find(value=>value.id===stage).label;
       const evidence=manualStage?[{kind:'manual',text:worldText('建物の進み具合を手動で設定しています。')}]:estimated.evidence.length?estimated.evidence:[{kind:'planning',text:development||worldText('進み具合を示す記述がないため、構想として表示しています。')}];
+      if (created && !manualStage) {
+        if (!estimated.evidence.length && !development) evidence.length = 0;
+        evidence.unshift({kind:'workspace',text:worldText('この会話の作業でファイルが更新されました。')});
+      }
       resident.projectId='project:'+chat.id;
       projects.push({id:resident.projectId,conversationId:chat.id,title,stage,stageLabel,source:manualStage?'manual':'estimated',evidence,seed,activity,topicKeywords:projectKeywords});
       stats.stages[stage]++;

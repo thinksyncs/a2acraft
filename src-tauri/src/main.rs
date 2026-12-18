@@ -33,6 +33,7 @@ mod instance;
 mod sample_snapshot;
 
 struct Desktop {
+    bridge_key: String,
     origin: String,
     #[cfg(target_os = "macos")]
     normal_profile: bool,
@@ -195,10 +196,13 @@ async fn desktop_request(
     app: tauri::AppHandle,
     state: tauri::State<'_, Desktop>,
     action: String,
+    bridge_key: String,
     value: Value,
 ) -> Result<Value, String> {
     let url = window.url().map_err(|e| e.to_string())?;
     if window.label() != "main"
+        || url.path() != "/"
+        || bridge_key != state.bridge_key
         || state.awaiting_app_navigation.load(Ordering::SeqCst)
         || !policy::is_app_url(&url, &state.origin)
     {
@@ -507,7 +511,10 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         "linux"
     };
     let normal_profile = !practice && !demo && !recording;
+    // The native bridge is only for the top-level application, never a resident document.
+    let bridge_key = backend::session_secret()?;
     let script = include_str!("../bridge.js")
+        .replace("__A2A_BRIDGE_KEY__", &bridge_key)
         .replace("__CHAT_UI_PLATFORM__", &serde_json::to_string(platform)?)
         .replace("__CHAT_UI_NORMAL_PROFILE__", if normal_profile { "true" } else { "false" })
         .replace(
@@ -520,7 +527,7 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         );
     #[cfg(debug_assertions)]
     let script = if smoke {
-        script + include_str!("../smoke.js")
+        script + &include_str!("../smoke.js").replace("__A2A_BRIDGE_KEY__", &bridge_key)
     } else {
         script
     };
@@ -597,6 +604,7 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
             .build()?;
     let (backend, origin, credential, backend_exit) = backend::start(app, &data_dir, &settings, practice, demo, launch_mode)?;
     app.manage(Desktop {
+        bridge_key,
         origin: origin.clone(),
         #[cfg(target_os = "macos")]
         normal_profile,
@@ -612,7 +620,7 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     });
     app.add_capability(
         json!({"identifier":"desktop-session","windows":["main"],"local":false,
-        "remote":{"urls":[format!("{origin}/*")]},"permissions":["allow-desktop-request"]})
+        "remote":{"urls":[format!("{origin}/")]},"permissions":["allow-desktop-request"]})
         .to_string(),
     )?;
     crate::desktop_menu::restore_preferences(&window)?;

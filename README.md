@@ -22,6 +22,16 @@ No team is required. The strip above the message shows who will reply. **On-devi
 
 See the [acceptance criteria and Google integration research (Japanese)](docs/chat-experience.ja.md).
 
+## Use a resident’s work in their building
+
+In a development build, you can give one resident a job without forming a team.
+
+1. Open the resident’s chat, switch to work mode and ask the king for file access for this conversation.
+2. Ask Codex to build something you can try. For example, “Build Moonlit Library in a single offline index.html. Let me reserve a book, open a station locker after hours, and read the first page.”
+3. When the job finishes, select the building in the village, choose **Open work**, then **Open app** for index.html. Try the reservation yourself. Closing the reader leaves the file in place.
+
+“Updated during work” means the file changed during a successful turn. Test it yourself before relying on it. The viewer supports HTML, text and images up to 2 MiB each. Desktop builds run self-contained HTML in an isolated frame with restricted network and file access. Closing the viewer resets the interactive session. The browser version shows HTML source. Revoking work access also closes access to these files from the building.
+
 ## Try A2ACraft on Mac
 
 The Mac app opens directly to a local chat. Choose **English** or **日本語** under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.

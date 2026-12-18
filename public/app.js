@@ -1,5 +1,6 @@
 import {chatError, chatText, messageAuthorLabel, messageCount, refreshSampleCopy} from './i18n-chat.js';
 import {getLocale, onLocaleChange, setLocale, t} from './i18n.js';
+import {createResidentWork} from './resident-work.js';
 import {setWorldLabel,worldText} from './i18n-world.js';
 import {characterIcon,characterPortrait} from './character-appearance.js';
 import {initContextSharing} from './context-sharing.js';
@@ -353,7 +354,8 @@ onLocaleChange(() => {
   }
   if(subagentSample)chats=withAgentDelegationSample(chats,{enabled:true});
 });
-const village=initVillage({api,demo,onResidentVisitChange:updateBirthCamera,isVillageReady:()=>historyLoaded,getWorkOffline:()=>serverUnavailable,onOpenWorkChat:openWorkConversation,onOpenWorkProject:(id,jobId)=>projects.openWork(id,jobId),encounterActions:{
+const workViewer=createResidentWork({api,getChat:id=>chats.find(chat=>chat.id===id)});
+const village=initVillage({api,demo,onOpenArtifacts:id=>workViewer.open(id),onResidentVisitChange:updateBirthCamera,isVillageReady:()=>historyLoaded,getWorkOffline:()=>serverUnavailable,onOpenWorkChat:openWorkConversation,onOpenWorkProject:(id,jobId)=>projects.openWork(id,jobId),encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
 },initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenTwin:()=>residentTwin.open(),onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
@@ -1256,6 +1258,7 @@ function updatePanel(chat, index) {
   return element;
 }
 function queueConversationRender() {
+  workViewer.refreshAccess();
   // Apply every incoming record immediately, but paint a burst of history
   // imports or streamed tokens together instead of rebuilding all screens.
   if (!conversationRenderTimer) conversationRenderTimer = setTimeout(() => {
@@ -1866,7 +1869,12 @@ async function changeConversationMode(mode,id=selected,permit) {
   try {
     const saved=await api('conversation-mode',{id,mode,permit});
     if(saved?.id!==id||(saved.workMode==='work'?'work':'chat')!==mode)throw Error(chatText('実行範囲の保存を確認できませんでした。'));
-    const current=chats.find(chat=>chat.id===id);if(current)current.workMode=mode;
+    const current=chats.find(chat=>chat.id===id);if(current){
+      current.workMode=mode;
+      if(mode==='work'&&saved.workPermitFor===id)current.workPermitFor=id;
+      else delete current.workPermitFor;
+      workViewer.refreshAccess();
+    }
     conversationModeRequests.delete(id);
     return true;
   } catch(error) {

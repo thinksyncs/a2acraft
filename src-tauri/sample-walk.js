@@ -4,7 +4,7 @@
   const scenario = createSampleWalkScenario();
   const frames = [];
   let stage = 'waiting-for-map';
-  const invoke = (action, value) => window.__TAURI__.core.invoke('desktop_request', {action,value});
+  const invoke = (action, value) => window.__TAURI__.core.invoke('desktop_request', {action,value,bridgeKey:'__A2A_BRIDGE_KEY__'});
   const state = (action = 'read', id = '', question = '') => {
     if (action !== 'read') stage = action;
     const scene = scenario.readSampleMap(origin, action, id, question);

@@ -253,7 +253,7 @@ pub(crate) fn start(window: &WebviewWindow) -> Result<(), String> {
     window
         .eval(format!(
             "(()=>{{{shared}\n{}\n}})()",
-            include_str!("../sample-walk.js")
+            include_str!("../sample-walk.js").replace("__A2A_BRIDGE_KEY__", &window.state::<crate::Desktop>().bridge_key)
         ))
         .map_err(|e| e.to_string())?;
     let app = window.app_handle().clone();
