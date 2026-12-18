@@ -14,26 +14,26 @@ In A2ACraft, your conversations become people you can meet in the village. A cha
 
 [English captions (WebVTT)](site/demo-en.vtt) · [日本語字幕 (WebVTT)](site/demo-ja.vtt)
 
-## Chat in the development build
+## Start a conversation
 
 No team is required. The strip above the message shows who will reply. **On-device AI** uses no paid AI service. Select **Open chat history** to resume work or choose **Codex** and review the confirmation to use your ChatGPT allowance. Switching applies to the app. It does not submit a draft. In Codex, select **Read-only · Ask the king** to review file and command access for just this chat. Select **Use on-device AI** to return.
 
-See the [acceptance criteria and Google integration research (Japanese)](docs/chat-experience.ja.md). These changes are under review. The steps below refer to the published ZIP.
+See the [acceptance criteria and Google integration research (Japanese)](docs/chat-experience.ja.md).
 
 ## Try A2ACraft on Mac
 
 The Mac app opens directly to a local chat. Choose **English** or **日本語** under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.
 
-[Download A2ACraft 0.4.33 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/download/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri)
+[Download A2ACraft 0.4.35 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/download/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.35-tauri)
 
 The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled document and voice components require macOS 14 or later. Codex and the Node runtime are included.
 
 1. Double-click the ZIP in Finder, then drag `A2ACraft.app` to **Applications**.
 2. Open **A2ACraft** from Applications. The app in this ZIP is signed with Developer ID and notarized by Apple.
-3. Type your first message in the chat. To use online Codex, select **Sign in with ChatGPT** in that chat, finish in your browser and return to A2ACraft.
-4. To try file creation, start a new chat, open **＋**, and choose **Work scope → Work (dedicated folder)**. Ask Codex to create `hello.txt` containing `Hello from A2ACraft` and give you its path. Open that file in Finder and check the text.
+3. Type your first message in the chat. To use online Codex, choose **Codex** and confirm the switch. If prompted, sign in through your browser and return to A2ACraft.
+4. To try file creation, start a new chat and select **Read-only · Ask the king**. Review the chat and folder scope, then choose **Ask the king for work access**. Ask Codex to create `hello.txt` containing `Hello from A2ACraft` and give you its path. Open that file in Finder and check the text.
 
-To verify the ZIP, compare its SHA-256 with the digest listed for `A2ACraft-0.4.33-Tauri-mac-arm64-notarized.zip` under **Assets** in the [0.4.33 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.33-tauri).
+To verify the ZIP, compare its SHA-256 with the digest listed for `A2ACraft-0.4.35-Tauri-mac-arm64-notarized.zip` under **Assets** in the [0.4.35 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.35-tauri).
 
 ## The idea
 
