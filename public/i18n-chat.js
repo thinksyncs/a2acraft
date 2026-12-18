@@ -3,6 +3,16 @@ import {registerMessages, t} from './i18n.js';
 // Japanese message IDs are also the fallback copy. Only product-owned labels
 // and diagnostic reasons belong here. Keep saved chat text and filenames intact.
 const english = {
+  "ChatGPT の利用枠を使用": "Uses your ChatGPT allowance",
+  "今日は何を進めますか？": "What’s on your mind?",
+  "端末内 AI で相談できます。\nファイルの作成や編集は Codex に任せられます。": "Chat privately on this device.\nSwitch to Codex to create or edit files.",
+  "Codex に相談できます。\nファイル作成の許可はお城で申請できます。": "Ask Codex a question.\nFor file work, ask the king for permission.",
+  "Codex がこの会話の専用フォルダで作業します。": "Codex can work in this chat’s dedicated folder.",
+  "過去の会話を開く": "Open chat history",
+  "相談のみ · お城で許可を申請": "Read-only · Ask the king",
+  "作業許可あり · 許可を確認": "Work enabled · Review access",
+  "Codex に切り替える": "Switch to Codex",
+  "このアプリの会話を Codex に切り替えます。送信や作業には ChatGPT の利用枠を使い、有効な予約や自動作業も再開できます。下書きは送信されません。": "Switch chats in this app to Codex. Messages and tasks use your ChatGPT allowance. Enabled schedules and automatic tasks can resume. Your draft won’t be sent.",
   "お城で王様にターミナルの起動を申請してください。": "Ask the king at the castle before launching a terminal.",
   "お城で王様にこの会話の作業を申請してください。": "Ask the king at the castle for work access in this chat.",
   "許可の対象を確認してください。": "Check which tool and chat you selected.",

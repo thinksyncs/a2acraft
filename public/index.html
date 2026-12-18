@@ -246,7 +246,8 @@
           <button id="chat-navigation" type="button" class="text-btn" aria-label="すべての機能を開く" data-i18n-aria-label="shell.nav.openAll" aria-controls="workspace-menu" aria-expanded="false">☰</button>
           <strong id="chat-heading"><!--i18n:shell.nav.chat-->会話</strong><span id="chat-topic" hidden></span><span id="chat-status" role="status"></span>
           <button id="chat-connect" type="button" hidden aria-label="Codex未接続。接続設定を開く" data-i18n-aria-label="shell.connect.offlineSettings" title="Codex未接続。接続設定を開く" data-i18n-title="shell.connect.offlineSettings"><!--i18n:shell.connection.offline-->未接続</button>
-          <button id="chat-chatgpt-login" aria-controls="inline-cloud-choice" type="button" class="text-btn" hidden data-i18n="shell.connect.signIn">ChatGPTでログイン</button>
+          <button id="chat-chatgpt-login" aria-controls="inline-cloud-choice" type="button" class="reply-switch" hidden aria-label="ChatGPTでログイン" data-i18n-aria-label="shell.connect.signIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17a5 5 0 0 1-.1-10 7 7 0 0 1 13 2A4 4 0 0 1 18 17H6Z"/></svg><span class="reply-name">Codex</span><span id="chat-cloud-label" data-i18n="shell.connect.signIn">ChatGPTでログイン</span></button>
+          <button id="chat-switch-local" type="button" class="reply-switch" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H4zM2 20h20"/></svg><span data-i18n="shell.reply.toLocal">端末内 AI に戻る</span></button>
           <div id="chat-layout" class="segments" role="group" aria-label="会話の表示レイアウト" data-i18n-aria-label="shell.chat.layout"><button type="button" data-layout="1" aria-label="1×1表示" data-i18n-aria-label="shell.chat.onePane" title="1つの会話を表示" data-i18n-title="shell.chat.showOne">1×1</button><button type="button" data-layout="2" aria-label="1×2表示" data-i18n-aria-label="shell.chat.twoPanes" title="2つの会話を並べる" data-i18n-title="shell.chat.showTwo">1×2</button><button type="button" data-layout="4" aria-label="2×2表示" data-i18n-aria-label="shell.chat.fourPanes" title="4つの会話を並べる" data-i18n-title="shell.chat.showFour">2×2</button></div>
           <details id="chat-actions" class="chat-disclosure">
             <summary aria-label="会話のメニュー" data-i18n-aria-label="shell.chat.menu" title="履歴・共有・新しい会話" data-i18n-title="shell.chat.menuHint">⋯</summary>
@@ -303,10 +304,24 @@
           <small id="chat-demo-scope" hidden></small>
         </div>
         <form id="composer" class="composer">
+          <div id="codex-reply-controls" class="reply-strip" hidden>
+            <strong>Codex</strong>
+            <span id="codex-allowance" data-i18n="shell.reply.quota">ChatGPT の利用枠を使用</span>
+            <button id="chat-scope" type="button" aria-haspopup="dialog" aria-controls="royal-permissions"></button>
+          </div>
+          <div id="restore-local-draft" hidden>
+            <span data-i18n="shell.reply.draftNotice">切り替え前の下書きがあります。入力欄に戻しても送信されません。</span>
+            <button type="button" id="restore-draft-text" data-i18n="shell.reply.restore">下書きを戻す</button>
+            <button type="button" id="dismiss-draft-restore" data-i18n="shell.close">閉じる</button>
+          </div>
           <div id="local-chat-controls" hidden>
             <span id="local-chat-status" role="status"></span>
             <details id="local-chat-settings">
-              <summary><span data-i18n="shell.chat.localModel">端末のモデル</span> <strong id="local-chat-current"></strong></summary>
+              <summary aria-label="端末のモデル" data-i18n-aria-label="shell.chat.localModel" aria-describedby="reply-device reply-cost local-chat-current">
+                <strong id="reply-device" class="local-reply-source" data-i18n="shell.reply.local">端末内 AI</strong>
+                <span id="reply-cost" class="local-reply-cost" data-i18n="shell.reply.free">AI 利用料なし</span>
+                <span id="local-chat-current"></span>
+              </summary>
               <div class="local-chat-toolbar"><label id="local-chat-model-label" for="local-chat-model" data-i18n="shell.chat.model">モデル</label>
                 <select id="local-chat-model"></select><button class="outline" id="local-chat-reload" type="button" data-i18n="shell.chat.localReload">モデルを再読み込み</button>
               </div>

@@ -21,6 +21,7 @@ const sourceFiles = [
   "castle.js",
   "castle-permissions.js",
   "chat-surface.css",
+  "chat-reply.js",
   "character-appearance.js",
   "character-names.js",
   "connect-screen.css",

@@ -191,6 +191,84 @@ def exercise(browser, root, output, width, height, locale):
         return result
 
 
+def check_reply_controls(page, origin, output):
+    """Switch providers using the fixture account. Fail on any attempted send."""
+    output.mkdir(parents=True, exist_ok=True)
+    page.emulate_media(reduced_motion="reduce")
+    page.route("**/api/local/models", lambda route: route.fulfill(json={
+        "models": [{"name": MODEL, "label": "Qwen2.5 0.5B"}], "selectedModel": MODEL
+    }))
+    for path in ("send", "local/send", "login", "terminal/start"):
+        page.route("**/api/" + path, lambda route: route.abort())
+    requests, errors = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", lambda req: requests.append(req.url.split("/api/")[-1].split("?")[0])
+            if req.method == "POST" and "/api/" in req.url else None)
+    page.goto(origin + "/?desktop=1")
+    prompt = page.locator("#prompt")
+    expect(prompt).to_be_focused()
+    expect(page.locator("#local-chat-model")).to_have_value(MODEL)
+    english = page.evaluate("document.documentElement.lang.startsWith('en')")
+    welcome = page.locator('.empty[data-welcome="true"] small')
+    local = "Chat privately" if english else "端末内 AI"
+    expect(welcome).to_contain_text(local)
+    expect(page.locator("#reply-cost")).to_have_text("No AI fees" if english else "AI 利用料なし")
+    for selector in ("#reply-device", "#reply-cost", "#chat-open-history", "#chat-chatgpt-login", "#prompt"):
+        expect(page.locator(selector)).to_be_in_viewport(ratio=1)
+    snapshot(page, output, "local")
+    page.locator("#chat-open-history").click()
+    expect(page.locator("#history-dialog")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#history-dialog")).to_be_hidden()
+
+    draft = "Draft\n確認用\nThree"
+    prompt.fill(draft)
+    assert prompt.evaluate("el => el.clientHeight >= el.scrollHeight - 1")
+    login = page.locator("#chat-chatgpt-login")
+    login.click()
+    expect(page.locator("#inline-cloud-choice-cancel")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(login).to_be_focused()
+    expect(prompt).to_have_value(draft)
+    assert "connect" not in requests
+    login.click()
+    page.locator("#inline-cloud-choice-accept").click()
+    expect(page.locator("#codex-allowance")).to_have_text(
+        "Uses your ChatGPT allowance" if english else "ChatGPT の利用枠を使用")
+    expect(page.locator("#chat-try-sample")).to_be_hidden()
+    expect(welcome).to_contain_text("Ask Codex" if english else "Codex に相談")
+    expect(page.locator("#restore-draft-text")).to_be_visible()
+    expect(prompt).to_have_value("")
+    page.locator("#restore-draft-text").click()
+    expect(prompt).to_have_value(draft)
+    expect(prompt).to_be_focused()
+    scope = page.locator("#chat-scope")
+    expect(scope).to_have_attribute("data-work", "false")
+    expect(scope).to_be_in_viewport(ratio=1)
+    snapshot(page, output, "online")
+    scope.click()
+    expect(page.locator("#royal-back")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(scope).to_be_focused()
+    assert "castle/permit" not in requests
+    scope.click()
+    page.locator("#royal-confirm").click()
+    expect(scope).to_have_attribute("data-work", "true")
+    expect(welcome).to_contain_text("dedicated folder" if english else "専用フォルダ")
+    scope.click()
+    page.locator("#royal-confirm").click()
+    expect(scope).to_have_attribute("data-work", "false")
+    page.locator("#chat-switch-local").click()
+    expect(welcome).to_contain_text(local)
+    expect(page.locator("#reply-cost")).to_be_visible()
+    expect(prompt).to_have_value(draft)
+    expect(prompt).to_be_focused()
+    assert requests.count("connect") == 1 and requests.count("local-mode") == 1
+    assert requests.count("castle/permit") == 1 and requests.count("conversation-mode") == 2
+    assert not set(requests).intersection({"send", "local/send", "terminal/start", "login"})
+    assert not errors, errors
+
+
 def check_castle_permissions(page, origin, output):
     """Use only a fresh local chat. Never launch a shell or submit a prompt."""
     output.mkdir(parents=True, exist_ok=True)
@@ -266,6 +344,9 @@ if __name__ == "__main__":
                 for width, locale in [(390, "ja-JP"), (1024, "en-US")]:
                     check_fixture(browser, args.root.resolve(), args.output / ("castle-" + locale),
                                   None, check_castle_permissions, width=width, height=844, locale=locale)
+                for width, locale in [(390, "ja-JP"), (1024, "ja-JP"), (390, "en-US"), (1024, "en-US")]:
+                    check_fixture(browser, args.root.resolve(), args.output / f"reply-{locale}-{width}",
+                                  None, check_reply_controls, width=width, height=844, locale=locale)
                 for seed, test, name in [(switch_fixture, check_resident_switch, "resident-switch"),
                                           (history_fixture, check_conversation_history, "conversation-history"),
                                           (work_fixture, check_village_work, "village-work"),
