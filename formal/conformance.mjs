@@ -1,7 +1,7 @@
 // Compare the real runner to the model at the boundaries we can observe.
 // Only the dialogue, persistence and dispatch adapters are synthetic.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {compare} from './check.mjs';
 import {EncounterRunner} from '../encounter-runner.mjs';
 
 const proposal = ['contact', 'propose'];
@@ -61,20 +61,4 @@ async function observe(name) {
   return [phase, enabled, Boolean(row.task), saves, starts];
 }
 
-// Ask Quint for primitive values so output comparison needs no record parser.
-const fields = ['phase', 'enabled', 'agreed', 'saves', 'starts'];
-const queries = Object.values(cases).flatMap(trace => {
-  const steps = JSON.stringify(trace);
-  return [`${steps}.foldl(true, (ok, e) => ok and events.contains(e))`,
-    ...fields.map(field => `after(${steps}).${field}`)];
-});
-const output = execFileSync('quint', [
-  'repl', '-q', '--backend=typescript', '-r', 'encounters.qnt::encounters', ...queries,
-], {encoding: 'utf8', timeout: 30000});
-const results = output.trim().split(/\r?\n/).map(line => JSON.parse(line));
-assert.equal(results.length, queries.length);
-for (const [name, trace] of Object.entries(cases)) {
-  assert.equal(results.shift(), true, `Unknown event in ${name}`);
-  assert.deepEqual(await observe(name), results.splice(0, fields.length), trace.join(' → '));
-  console.log('ok', name);
-}
+await compare('encounters', ['phase', 'enabled', 'agreed', 'saves', 'starts'], cases, observe);

@@ -1,4 +1,4 @@
-name: Quint encounter checks
+name: Quint model checks
 
 on:
   pull_request:
@@ -7,23 +7,47 @@ on:
       - '.github/workflows/quint.yml'
       - 'formal/**'
       - 'docs/village-encounter-tasks.md'
+      - 'docs/resident-twin.md'
+      - 'agent-board-tools.mjs'
+      - 'codex-history.mjs'
+      - 'codex-launch.mjs'
+      - 'codex-workspace-policy.mjs'
+      - 'context-board.mjs'
+      - 'discovery-store.mjs'
       - 'encounter-runner.mjs'
+      - 'local-bundled.mjs'
+      - 'policy.mjs'
+      - 'project-codex.mjs'
+      - 'resident-*.mjs'
+      - 'schedules.mjs'
       - 'server.mjs'
       - 'todos.mjs'
       - 'work-quests.mjs'
       - 'local-store.mjs'
       - 'package*.json'
+      - 'public/app.js'
+      - 'public/character-appearance.js'
+      - 'public/conversation-affinity.js'
+      - 'public/discovery-*.js'
+      - 'public/send-delivery.js'
+      - 'public/world-dialogue.js'
       - 'public/village*.js'
       - 'public/i18n*.js'
       - 'public/handoff-document-url.js'
       - 'test/*encounter*.mjs'
+      - 'test/discovery-*.mjs'
+      - 'test/resident-*.mjs'
+      - 'test/village-team-send.test.mjs'
+      - 'test/village-party-control.test.mjs'
+      - 'test/policy.test.mjs'
+      - 'test/project-codex-permissions.test.mjs'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: quint-encounters-${{ github.event.pull_request.number || github.ref }}
+  group: quint-models-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -31,7 +55,7 @@ defaults:
     shell: /bin/sh -eu {0}
 
 jobs:
-  encounters:
+  models:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -64,8 +88,14 @@ jobs:
       - name: Install the locked model checker
         working-directory: formal
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Check reachable states and compare traces with EncounterRunner
+      - name: Check reachable states and compare five models with the application
         working-directory: formal
         run: npm test --script-shell=/bin/sh
-      - name: Test contact detection, dispatch and TODO persistence
-        run: node --test test/encounter-runner.test.mjs test/encounter-todo.test.mjs test/village-encounters.test.mjs
+      - name: Run focused regression tests
+        run: >-
+          node --test
+          test/encounter-runner.test.mjs test/encounter-todo.test.mjs test/village-encounters.test.mjs
+          test/village-team-send.test.mjs test/village-party-control.test.mjs
+          test/discovery-code.test.mjs test/discovery-store.test.mjs
+          test/resident-growth-provenance.test.mjs
+          test/policy.test.mjs test/project-codex-permissions.test.mjs
