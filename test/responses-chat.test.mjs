@@ -79,3 +79,27 @@ test('same delivery does not dispatch twice or change providers on replay',async
   await assert.rejects(deliverSend(chat,{...input,kind:'local'},execute));
   assert.equal(bodies.length,1);
 });
+
+test('server routes only explicit API sends and retains the on-device preference',async()=>{
+  const {session}=await import('../formal/session-fixture.mjs');
+  const {client,bodies}=mock();
+  const chat={id:'a',messages:[{role:'user',text:'private'}],migration:{sourceDigest:'digest'},localModel:'fixture'};
+  const input={text:'hello',model:client.model,requestId:'api-turn',confirmed:true};
+  const local=session([chat],{mode:'local',responsesChat:client,localInference:{reply:async()=>'local reply'}});
+  const cloud=session([chat],{mode:'responses',responsesChat:client});
+  await assert.rejects(local.submitLocalConversation(chat,input,true),/mode changed/);
+  await assert.rejects(cloud.submitLocalConversation(chat,input),/mode changed/);
+  await assert.rejects(cloud.submitLocalConversation(chat,{...input,confirmed:false},true),/rejected/);
+  await assert.rejects(cloud.submitLocalConversation(chat,{...input,attachmentIds:['x']},true));
+  assert.equal(bodies.length,0);
+  await cloud.submitLocalConversation(chat,input,true);
+  await cloud.submitLocalConversation(chat,input,true);
+  assert.equal(bodies.length,1);
+  assert.deepEqual(bodies[0].input,[{role:'user',content:'hello'}]);
+  assert.equal(chat.messages.at(-1).origin,'responses');
+  assert.equal(chat.localModel,'fixture');
+  assert.equal(chat.migration.shareApproved,undefined);
+  await local.submitLocalConversation(chat,{...input,model:'fixture',requestId:'local-turn',allowImportedContext:true,importRevision:'digest'});
+  assert.equal(chat.messages.at(-1).text,'local reply');
+  assert.equal(bodies.length,1);
+});
