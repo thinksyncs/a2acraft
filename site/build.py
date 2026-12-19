@@ -26,17 +26,17 @@ COPY = {
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
         "film_choice": "動画を選択", "short_label": "紹介編 · 0:40", "full_label": "操作編 · 1:12",
-        "demo_link": "動画", "trailer_title": "あのツール、どこに置いたっけ？",
-        "trailer_description": "青葉駅から夜の図書館へ送る本は3冊。リゼの建物から「返却便ボード」を開いて、1冊ずつ発送を記録します。",
-        "film_title": "リゼの建物に「返却便ボード」ができるまで",
-        "film_description": "お城でリゼとの会話にだけ作業を許可し、Codexに依頼。地図に「成果物を開く」と出たら、建物を1回クリック。発送を記録して、1冊分を取り消します。アプリは建物に残り、開くたびに発送済みの数がゼロに戻ります。",
-        "film_info": "日本語音声・字幕", "voice_credit": "VOICEVOX:四国めたん",
-        "other_audio": "英語版を見る", "scenes": "見たい場面から再生",
-        "japanese_captions": "日本語字幕", "english_captions": "英語字幕",
-        "permission": "お城で許可", "request": "Codexに依頼", "progress": "村で進捗を確認",
-        "complete": "完成の合図", "open": "リゼの建物を開く", "ship": "3冊を発送",
-        "undo": "1冊分を戻す", "reopen": "村からもう一度",
-        "source_note": "Mac版0.4.37の実機テストをもとに、サンプル会話で操作を再現し、待ち時間を短縮しました。「返却便ボード」はテストでCodexが作成し、実際に動作を確かめたアプリです。",
+        "demo_link": "動画", "trailer_title": "3冊のうち、何冊送った？",
+        "trailer_description": "青葉駅から夜の図書館へ送る本は3冊。ルナの建物から「星空返却便」を開き、1冊ずつ発送を記録します。",
+        "film_title": "Codexに頼んだ「星空返却便」が、ルナの建物に届くまで",
+        "film_description": "村で仕事の進み具合を確認。最初は建物にファイルが見当たりません。Codexに保存先を直してもらい、ルナの建物を選びます。3冊分の発送を記録してから1冊分を取り消すと、残りは1冊です。",
+        "film_info": "日本語の合成音声・字幕", "voice_credit": "VOICEVOX:四国めたん",
+        "other_audio": "英語版の実演を見る", "scenes": "見たい場面から再生",
+        "japanese_captions": "日本語版の字幕", "english_captions": "英語版の字幕",
+        "request": "Codexに依頼", "progress": "村で進捗を確認", "missing": "ファイルが見つからない",
+        "response": "保存先を修正", "complete": "建物が完成", "open": "ルナの建物を開く",
+        "ship": "3冊を発送", "undo": "1冊分を取り消す",
+        "source_note": "Mac版A2ACraft 0.4.37で、ログイン済みのCodexに依頼しました。サブフォルダのファイルが建物に表示されず、録画も一度中断。保存先を指定し直す場面から収録を再開しました。待ち時間を短縮し、画面を拡大しています。建物を選ぶ場面は、同じ成果物を再び開いたときの映像です。英語版は別の依頼です。",
         "night_link": "別の体験版で遊ぶ「夜の図書館」",
         "install_title": "Macにインストール",
         "unzip": "ダウンロードしたZIPファイルをダブルクリックして展開します。",
@@ -56,17 +56,17 @@ COPY = {
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
         "film_choice": "Choose a film", "short_label": "Overview · 0:40", "full_label": "Walkthrough · 1:12",
-        "demo_link": "Videos", "trailer_title": "Where’s that tool Codex made?",
-        "trailer_description": "Open Lise’s building to find the Dispatch Board. Use it to count three books as they leave Aoba Station for the library tonight.",
-        "film_title": "How the Dispatch Board came to Lise’s building",
-        "film_description": "At the castle, allow Codex to work in the folder for Lise’s chat. Ask Codex for a counter and track the job on the map. Then click her building to open the board and correct a miscount. The app stays in the village. Each time you open it, the count starts at zero.",
-        "film_info": "English narration and captions", "voice_credit": "Kokoro · af_heart",
-        "other_audio": "Watch in Japanese", "scenes": "Jump to a scene",
-        "japanese_captions": "Japanese captions", "english_captions": "English captions",
+        "demo_link": "Videos", "trailer_title": "How many books are still at the station?",
+        "trailer_description": "Three books are heading from Aoba Station to the library tonight. Open Toa’s building and use the Night Library Dispatch Board to count them as they leave.",
+        "film_title": "From a Codex request to a working dispatch board",
+        "film_description": "Grant access for Toa’s chat at the castle. Ask Codex to build a counter, follow the job on the map and select Toa’s building to open it. Count three books, undo the last one and see what’s left.",
+        "film_info": "English synthetic narration and captions", "voice_credit": "Kokoro · af_heart",
+        "other_audio": "Watch the Japanese session", "scenes": "Jump to a scene",
+        "japanese_captions": "Captions for the Japanese session", "english_captions": "Captions for the English session",
         "permission": "Grant access", "request": "Ask Codex", "progress": "Check the map",
-        "complete": "See the finished building", "open": "Open Lise’s building", "ship": "Send three books",
-        "undo": "Undo a shipment", "reopen": "Reopen the board",
-        "source_note": "We recreated our Mac test in the A2ACraft 0.4.37 interface with sample chats and shortened waits. Codex built the Dispatch Board during that test. We translated its controls and labels into English for this film.",
+        "response": "Get the reply", "complete": "See the finished building", "open": "Open Toa’s building",
+        "ship": "Send three books", "undo": "Undo a shipment",
+        "source_note": "We recorded an actual request to Codex in A2ACraft 0.4.37 for Mac. We cropped the view and shortened the wait. The close-up shows us returning to the same building to open the app again. The Japanese film follows a separate request.",
         "night_link": "Try a different demo at the night library",
         "install_title": "Install on your Mac",
         "unzip": "Double-click the downloaded ZIP file to extract the app.",
@@ -78,11 +78,15 @@ COPY = {
 }
 
 
-# The same edits and chapter boundaries are used for both languages.
-OVERVIEW = ((4, "request"), (10, "progress"), (16, "open"),
-            (21, "ship"), (28, "undo"), (33, "reopen"))
-WALKTHROUGH = ((10, "permission"), (17, "request"), (25, "progress"), (34, "complete"),
-               (41, "open"), (47, "ship"), (55, "undo"), (61, "reopen"))
+# Separate recordings. Luna corrects the save location, while Toa's job
+# finishes on the first request.
+OVERVIEW = ((4, "request"), (10, "progress"), (15, "response"),
+            (20, "open"), (24, "ship"), (31, "undo"))
+WALKTHROUGH = {
+    "ja": ((10, "request"), (17, "progress"), (26, "missing"), (33, "response")),
+    "en": ((5, "permission"), (10, "request"), (17, "progress"), (33, "response")),
+}
+OUTCOME = ((40, "complete"), (46, "open"), (56, "ship"), (66, "undo"))
 
 
 def chapters(timeline, url, strings):
@@ -132,18 +136,21 @@ def build(output, revision=None):
     shutil.copyfile(ROOT / "assets/mac/A2ACraft.iconset/icon_128x128.png", media / "icon.png")
     for name in ("poster-demo.jpg", "poster-en-harbor.jpg", "poster-ja-village.jpg", "poster-en-village.jpg"):
         shutil.copyfile(ROOT / "media" / name, media / name)
-    cache_key = revision[:12] if revision else "dispatch-1"
+    cache_key = revision[:12] if revision else "live-1"
     for lang, strings in COPY.items():
         # Distinct URLs for new players. Keep shared links from older editions usable.
-        trailer = f"a2acraft-{lang}-dispatch.mp4"
-        tour = f"a2acraft-{lang}-dispatch-tour.mp4"
-        poster = f"poster-{lang}-dispatch.jpg"
+        trailer = f"a2acraft-{lang}-live.mp4"
+        tour = f"a2acraft-{lang}-live-tour.mp4"
+        poster = f"poster-{lang}-live.jpg"
         legacy_tour = "a2acraft-demo-en.mp4" if lang == "en" else "a2acraft-demo.mp4"
-        for name in (trailer, tour, poster, f"poster-{lang}-moon.jpg"):
+        for name in (trailer, tour, poster, f"poster-{lang}-moon.jpg", f"poster-{lang}-dispatch.jpg",
+                     f"a2acraft-{lang}-dispatch.mp4", f"a2acraft-{lang}-dispatch-tour.mp4"):
             shutil.copyfile(ROOT / "media" / name, media / name)
         shutil.copyfile(ROOT / "media" / trailer, media / f"a2acraft-{lang}-village.mp4")
         shutil.copyfile(ROOT / "media" / tour, media / legacy_tour)
-        for source, aliases in (("dispatch", ("story",)), ("dispatch-tour", ("demo", "harbor"))):
+        for name in (f"dispatch-{lang}.vtt", f"dispatch-tour-{lang}.vtt"):
+            shutil.copyfile(SITE / name, media / name)
+        for source, aliases in (("live", ("story",)), ("live-tour", ("demo", "harbor"))):
             caption = SITE / f"{source}-{lang}.vtt"
             shutil.copyfile(caption, media / caption.name)
             for alias in aliases:
@@ -169,7 +176,8 @@ def build(output, revision=None):
                 prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
                 cache_key=cache_key, poster=poster, short_url=short_url, full_url=full_url,
                 short_chapters=chapters(OVERVIEW, short_url, strings),
-                full_chapters=chapters(WALKTHROUGH, full_url, strings),
+                full_chapters=chapters(WALKTHROUGH[lang] + OUTCOME, full_url, strings),
+                caption_label=escape(strings["japanese_captions" if lang == "ja" else "english_captions"]),
                 other_trailer=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#demo",
                 other_film=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#walkthrough",
                 **{key: escape(value) for key, value in strings.items()},

@@ -58,8 +58,7 @@
           <video id="trailer-player" controls playsinline preload="none" width="1280" height="720"
                  poster="${prefix}media/$poster?v=$cache_key" aria-labelledby="film">
             <source src="$short_url" type="video/mp4">
-            <track kind="captions" src="${prefix}media/dispatch-ja.vtt?v=$cache_key" srclang="ja" label="$japanese_captions">
-            <track kind="captions" src="${prefix}media/dispatch-en.vtt?v=$cache_key" srclang="en" label="$english_captions">
+            <track kind="captions" src="${prefix}media/live-${lang}.vtt?v=$cache_key" srclang="$lang" label="$caption_label">
             <a href="$short_url">$short_label (MP4)</a>
           </video>
           <div class="scene-links links" role="group" aria-label="$scenes">
@@ -73,8 +72,7 @@
           <video id="demo-player" controls playsinline preload="none" width="1280" height="720"
                  poster="${prefix}media/$poster?v=$cache_key" aria-labelledby="tour-title">
             <source src="$full_url" type="video/mp4">
-            <track kind="captions" src="${prefix}media/dispatch-tour-ja.vtt?v=$cache_key" srclang="ja" label="$japanese_captions">
-            <track kind="captions" src="${prefix}media/dispatch-tour-en.vtt?v=$cache_key" srclang="en" label="$english_captions">
+            <track kind="captions" src="${prefix}media/live-tour-${lang}.vtt?v=$cache_key" srclang="$lang" label="$caption_label">
             <a href="$full_url">$full_label (MP4)</a>
           </video>
           <div class="scene-links links" role="group" aria-label="$scenes">
@@ -88,10 +86,10 @@
           <div class="links">
             <a href="$short_url" download>$short_label (MP4)</a>
             <a href="$full_url" download>$full_label (MP4)</a>
-            <a href="${prefix}media/dispatch-ja.vtt?v=$cache_key" download>$short_label · $japanese_captions (VTT)</a>
-            <a href="${prefix}media/dispatch-en.vtt?v=$cache_key" download>$short_label · $english_captions (VTT)</a>
-            <a href="${prefix}media/dispatch-tour-ja.vtt?v=$cache_key" download>$full_label · $japanese_captions (VTT)</a>
-            <a href="${prefix}media/dispatch-tour-en.vtt?v=$cache_key" download>$full_label · $english_captions (VTT)</a>
+            <a href="${prefix}media/live-ja.vtt?v=$cache_key" download>$short_label · $japanese_captions (VTT)</a>
+            <a href="${prefix}media/live-en.vtt?v=$cache_key" download>$short_label · $english_captions (VTT)</a>
+            <a href="${prefix}media/live-tour-ja.vtt?v=$cache_key" download>$full_label · $japanese_captions (VTT)</a>
+            <a href="${prefix}media/live-tour-en.vtt?v=$cache_key" download>$full_label · $english_captions (VTT)</a>
           </div>
         </details>
         <p class="read-next links"><a href="${prefix}night/?lang=$lang">$night_link →</a></p>

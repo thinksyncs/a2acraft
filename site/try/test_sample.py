@@ -260,18 +260,18 @@ def exercise(browser, origin, lang, width, measure_only):
         expect(trailer).to_be_visible()
         expect(tour).to_be_hidden()
         revision = page.locator('meta[name="a2acraft-revision"]')
-        cache_key = revision.get_attribute("content")[:12] if revision.count() else "dispatch-1"
-        for player, edition in ((trailer, "dispatch"), (tour, "dispatch-tour")):
+        cache_key = revision.get_attribute("content")[:12] if revision.count() else "live-1"
+        for player, edition in ((trailer, "live"), (tour, "live-tour")):
             assert player.locator("source").get_attribute("src").endswith(f"/a2acraft-{lang}-{edition}.mp4?v={cache_key}")
-            expect(player.locator("track")).to_have_count(2)
-            for code in ("ja", "en"):
-                track = player.locator(f"track[srclang={code}]")
-                assert track.get_attribute("src").endswith(f"/{edition}-{code}.vtt?v={cache_key}")
-            assert player.get_attribute("poster").endswith(f"/poster-{lang}-dispatch.jpg?v={cache_key}")
+            # Each locale filmed a different job. Only its own subtitles match the footage.
+            expect(player.locator("track")).to_have_count(1)
+            track = player.locator(f"track[srclang={lang}]")
+            assert track.get_attribute("src").endswith(f"/{edition}-{lang}.vtt?v={cache_key}")
+            assert player.get_attribute("poster").endswith(f"/poster-{lang}-live.jpg?v={cache_key}")
             expect(player.locator("track[default]")).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         scenes = page.locator('[data-film="demo"] a[data-start]')
-        assert scenes.evaluate_all("links => links.map(a => +a.dataset.start)") == [4, 10, 16, 21, 28, 33]
+        assert scenes.evaluate_all("links => links.map(a => +a.dataset.start)") == [4, 10, 15, 20, 24, 31]
         if trailer.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
             trailer.evaluate("v => v.muted = true")
             scenes.nth(1).click()
@@ -282,7 +282,7 @@ def exercise(browser, origin, lang, width, measure_only):
             scenes.last.click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#trailer-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 33 && v.currentTime < 36;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 31 && v.currentTime < 34;
             }""", timeout=15000)
         page.locator('.film-switch a[href="#walkthrough"]').click()
         expect(tour).to_be_visible()
@@ -291,18 +291,19 @@ def exercise(browser, origin, lang, width, measure_only):
         expect(tour.locator("track[default]")).to_have_count(0)  # the film carries its own visible subtitles
         expect(page.locator(".read-next a")).to_have_attribute("href", re.compile(f"night/[?]lang={lang}$"))
         chapters = page.locator('#walkthrough a[data-start]')
-        assert chapters.evaluate_all("links => links.map(a => +a.dataset.start)") == [10, 17, 25, 34, 41, 47, 55, 61]
+        starts = [10, 17, 26, 33] if lang == "ja" else [5, 10, 17, 33]
+        assert chapters.evaluate_all("links => links.map(a => +a.dataset.start)") == starts + [40, 46, 56, 66]
         if tour.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
             tour.evaluate("v => v.muted = true")
-            chapters.nth(2).click()
+            chapters.nth(starts.index(17)).click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#demo-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 25 && v.currentTime < 28 && Math.abs(v.duration - 72) < .2;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 17 && v.currentTime < 20 && Math.abs(v.duration - 72) < .2;
             }""", timeout=20000)
-            chapters.nth(4).click()
+            chapters.nth(5).click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#demo-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 41 && v.currentTime < 44;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 46 && v.currentTime < 49;
             }""", timeout=15000)
             print(f"Verified chapter playback in both videos for {lang} at {width}px")
         page.reload()
@@ -312,10 +313,12 @@ def exercise(browser, origin, lang, width, measure_only):
         expect(tour).to_be_hidden()
         downloads = page.locator(".film-links a[download]")
         expect(downloads).to_have_count(6)
-        for offset, player in ((2, trailer), (4, tour)):
+        for offset, player, edition in ((2, trailer, "live"), (4, tour, "live-tour")):
             for index, code in enumerate(("ja", "en")):
                 href = downloads.nth(offset + index).get_attribute("href")
-                assert href == player.locator(f"track[srclang={code}]").get_attribute("src")
+                assert href.endswith(f"/{edition}-{code}.vtt?v={cache_key}")
+                if code == lang:
+                    assert href == player.locator("track").get_attribute("src")
         assert downloads.first.get_attribute("href") == trailer.locator("source").get_attribute("src")
         assert downloads.nth(1).get_attribute("href") == tour.locator("source").get_attribute("src")
         expect(downloads.first).to_be_hidden()
