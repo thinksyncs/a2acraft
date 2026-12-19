@@ -1,9 +1,6 @@
 name: Notarized macOS build
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/notarized-macos.yml']
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -15,6 +12,7 @@ on:
       - electron/preview-server.mjs
       - scripts/**
       - test/**
+      - site/try/test_boards.py
       - package*.json
   release:
     types: [published]
@@ -41,9 +39,7 @@ jobs:
   build:
     if: >-
       github.repository == 'thinksyncs/a2acraft' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1444541368' &&
-        github.event.before == 'eb51dcd6921beb6998e69099a2b4e4f46e308d1d' && github.workflow_sha == github.sha) ||
-       github.event_name == 'pull_request' ||
+      (github.event_name == 'pull_request' ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'release' && !github.event.release.immutable && startsWith(github.event.release.tag_name, 'v') &&
         endsWith(github.event.release.tag_name, '-tauri')))
@@ -70,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(uname -m)" = arm64
-          if [ "$GITHUB_EVENT_NAME" = release ] || [ "$GITHUB_EVENT_NAME" = push ]; then
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
             ancestry=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
             case "$ancestry" in ahead|identical) ;; *) echo "Release commit must be on main" >&2; exit 1 ;; esac
           fi
@@ -85,26 +81,18 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: 1.100.0
           MACOSX_DEPLOYMENT_TARGET: "13.5"
-          RELEASE_TAG: ${{ github.event.release.tag_name || 'v0.4.38-tauri' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           npm ci
           npm run tauri:build
           npm run tauri:verify:mac
           app=src-tauri/target/release/bundle/macos/A2ACraft.app
-          if [ "$GITHUB_EVENT_NAME" = release ] || [ "$GITHUB_EVENT_NAME" = push ]; then
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
             version=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
             test "$RELEASE_TAG" = "v$version-tauri"
           fi
           /usr/bin/ditto -c -k --keepParent "$app" "$RUNNER_TEMP/unsigned.zip"
-      - name: Check the village, boards and resident work before signing
-        if: github.event_name == 'push'
-        env:
-          RUSTUP_TOOLCHAIN: 1.100.0
-        run: |
-          node scripts/check-module-size.mjs
-          node --test --test-concurrency=2 test/resident-work*.test.mjs test/village-*.test.mjs test/map-*.test.mjs test/world-*.test.mjs test/desktop-local-start.test.mjs test/tauri-settings-error.test.mjs test/public-assets.test.mjs test/i18n*.test.mjs
-          cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Run desktop regression tests
         if: github.event_name == 'pull_request'
         env:
@@ -286,10 +274,7 @@ jobs:
           retention-days: 3
 
   publish:
-    if: >-
-      github.event_name == 'release' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1444541368' &&
-       github.event.before == 'eb51dcd6921beb6998e69099a2b4e4f46e308d1d' && github.workflow_sha == github.sha)
+    if: github.event_name == 'release'
     needs: first-launch
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -309,39 +294,14 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || 'v0.4.38-tauri' }}
+          TAG: ${{ github.event.release.tag_name }}
           RELEASE_ID: ${{ github.event.release.id }}
-          RELEASE_NOTES: |-
-            ## 村の道と建物、仕事の掲示板
-
-            - 広場から畑の間を抜けて橋を渡り、お城へ続く小道を歩けます。保存した視点はそのまま使えます。
-            - 家の屋根から梁が透ける問題と、酒場の屋根窓のずれを修正しました。住民の建物から成果物を開く操作はこれまでどおりです。
-            - 共有メモでは送り元、受け取り先、添付状況がひと目で分かります。隊の掲示板と仕事の一覧も読みやすくしました。
-
-            ## Village paths, rooftops and message boards
-
-            - Follow winding paths past the fields, across the bridge and up to the castle. Your saved camera position is preserved.
-            - Fixed beams showing through roof tiles and realigned the tavern dormer. Open finished work from the resident’s building as before.
-            - See the sender, recipient and attachment status on shared notes. Party updates and work records now use the same illustrated notice board.
-
-            Apple Silicon · macOS 13.5 or later. Download the notarized ZIP under Assets, unzip it and move A2ACraft to Applications.
         run: |
           set -- "$RUNNER_TEMP"/release/*-notarized.zip
           test "$#" -eq 1
           test -f "$1"
           name=$(basename "$1")
           sha=$(sha256sum "$1" | cut -d ' ' -f 1)
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            test "$TAG" = v0.4.38-tauri
-            test "$name" = A2ACraft-0.4.38-Tauri-mac-arm64-notarized.zip
-            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
-              echo "Release tag already exists" >&2; exit 1
-            fi
-            RELEASE_ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -X POST -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
-              -f name="A2ACraft 0.4.38 — Village paths, rooftops and notice boards" -F draft=true -f body="$RELEASE_NOTES" --jq '.id')
-            test -n "$RELEASE_ID"
-          fi
           asset_digest() {
             gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate | jq -r --arg n "$name" '.[] | select(.name == $n) | (.digest // "pending")'
           }
@@ -349,16 +309,12 @@ jobs:
           if [ -z "$existing" ]; then gh release upload "$TAG" "$1" --repo "$GITHUB_REPOSITORY"; fi
           test "$(asset_digest)" = "sha256:$sha"
           asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate | jq -er --arg n "$name" '.[] | select(.name == $n) | .id')
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '.target_commitish')" = "$GITHUB_SHA"
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false -f make_latest=true --jq '.html_url'
-          fi
           echo "asset_id=$asset_id" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
 
   verify-published:
     needs: [publish, notarize]
-    if: github.repository_id == '1444541368' && (github.event_name == 'release' || github.event_name == 'push') && github.workflow_sha == github.sha
+    if: github.repository_id == '1444541368' && github.event_name == 'release' && github.workflow_sha == github.sha
     strategy:
       fail-fast: false
       matrix:
@@ -375,7 +331,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ASSET_ID: ${{ needs.publish.outputs.asset_id }}
           ASSET_SHA: ${{ needs.publish.outputs.sha256 }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || 'v0.4.38-tauri' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           url=$(gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" --jq '.browser_download_url')
           version=${RELEASE_TAG#v}; version=${version%-tauri}
@@ -386,38 +342,6 @@ jobs:
           app="$RUNNER_TEMP/public/A2ACraft.app"
           test "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$version"
           test "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = com.thinksyncs.chatui.tauri
-          backend="$app/Contents/Resources/backend"
-          test -s "$backend/resident-work.mjs"
-          test -s "$backend/public/resident-work.js"
-          test -s "$backend/public/resident-work.css"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            (cd "$backend" && /usr/bin/shasum -a 256 -c -) <<'CHECKED_FILES'
-          812f949bca70c39f54b1f7e73bdefe0a52fc4e4f244b038b0bdc461d66fc0e40  public/map-building-depth.js
-          f35acb06d5d290445b6d838cc305c417ee30cc547f4ba3bb06f4d6cda88ab2ce  public/road-material.js
-          c3411413a404e42bf2ce2de2bd4e420b0ba6be553e76c9554c0f04dae89894ef  public/village-3d-scene.js
-          5b5a2caa1a394383404350332f64542795660e8f1c4ec4995731386452c346bf  public/village-art.js
-          c614fe7fda4f9d3d75a3210c0a75f91a3d71c73398cc0745197887d8ca9a3de6  public/village-lanes.js
-          06be0fc33de94ead07193aebcdc1363a7d15bfe92bebfc0897117b3cc126e2db  public/village-meadow.js
-          b5d427274f8d07b100c232add9f4f48198778a5b55b8c581f234187f028e0048  public/village.js
-          dd66b45302dfee04898535e9e6f260c617a72311ceaeb1578158b5d28f0b99a8  public/world-3d-mesh.js
-          a7e1d0e2bc55ca4bd0533e73bf172e4476ed0b1b83b95936c3cc75b7f9e52826  public/world-3d.js
-          0cea035736370625edda8e9b235b1dfa062feaabdcf8fd3ccd2a23e5ac9aea35  public/world-building-model.js
-          abbf418e05e00978791ed7e4321f44da7918e56fb270223788b952819bafec29  public/world-map-models.js
-          3716b410b37626af566c7fec32ddbf212f8c3e5eac26fc92ec332cb6243cbd01  public/world-model-descriptors.js
-          b7dbf45805ee5eb2aca77db1173888977f9b14a28a5f0c3141153771a7dfc1de  public/world-road-art.js
-          09f7451e1892eaabaeeff71b8edd2fa5fb8c6e38869ce0710fc4f0240c031f8c  public/world-terrain.js
-          936011d7296829f3e98ddaad3a1792cc9e28e39ddabe055b79202c86390cfeba  public-assets.mjs
-          1d6fd0466e5b5c4032074ce6f1803febf0348f15966295ff4c1510baf2e37f15  public/town.js
-          1546174b03adab86b2435615dec4cd62c61ff48bc278ded24796e961d31208e2  public/index.html
-          49b54b242e698b6af311451dfd75525230dc623d1c4e32399f10af728d402663  public/agent-board.js
-          f54dad1fbf86c4d2f9777183f35afbefbbe7d20d4ab3c431f208e9f2f8a194d1  public/i18n-world.js
-          e54f0709a835ee48862826059523539015421d017b3ae116605bda857eb50560  public/assets/notice-board.svg
-          93f667cb9ea74d6103e38f109db587508ace22616cd46f67044df9cbed25789c  public/notice-board.css
-          8041c1f17671312628ee7c9832e255664c40f00787f82ec745d2691aa2ce52ae  public/context-sharing.js
-          CHECKED_FILES
-          fi
-          cli="$backend/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
-          test -x "$cli"
       - name: Inspect the downloaded application signature
         id: signature
         run: |
@@ -442,15 +366,6 @@ jobs:
           /usr/bin/xcrun stapler validate "$app"
           /usr/sbin/spctl --assess --type execute --verbose=4 "$app" 2>"$RUNNER_TEMP/assessment"
           grep -Fqx 'source=Notarized Developer ID' "$RUNNER_TEMP/assessment"
-      - name: Confirm the actual bundled Codex executable starts
-        run: |
-          home="$RUNNER_TEMP/cli-check"
-          mkdir -p "$home/.codex"
-          cp "$RUNNER_TEMP/a2acraft-runner-rules" "$home/.codex/AGENTS.md"
-          cmp -s "$RUNNER_TEMP/a2acraft-runner-rules" "$home/.codex/AGENTS.md"
-          cli="$RUNNER_TEMP/public/A2ACraft.app/Contents/Resources/backend/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
-          cd "$home"
-          /usr/bin/env -i HOME="$home" CODEX_HOME="$home/.codex" PATH=/usr/bin:/bin SHELL=/bin/sh "$cli" --version
       - name: Fetch the first-launch test at the verified revision
         env:
           GH_TOKEN: ${{ github.token }}

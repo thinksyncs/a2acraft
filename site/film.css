@@ -122,6 +122,9 @@ video {
 .install li::marker { color: var(--gold); font-weight: 700; }
 .install p { color: var(--muted); font-size: .91rem; margin: .5rem 0; }
 .install .links { margin-top: .55rem; }
+.zip-hash { color: var(--muted); font-size: .88rem; margin-top: .5rem; }
+.zip-hash summary { cursor: pointer; padding-block: .7rem; min-height: 44px; }
+.zip-hash code { display: block; overflow-wrap: anywhere; user-select: all; color: var(--ink); }
 @media (max-width: 59rem) {
   #walkthrough .scene-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

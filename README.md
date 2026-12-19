@@ -36,7 +36,7 @@ When a successful Codex task saves a file, the building shows **Complete**. Choo
 
 The Mac app opens directly to a local chat. Choose **English** or **日本語** under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.
 
-[Download A2ACraft 0.4.37 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/download/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.37-tauri)
+[Download A2ACraft 0.4.38 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/download/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.38-tauri)
 
 The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled document and voice components require macOS 14 or later. Codex and the Node runtime are included.
 
@@ -45,7 +45,7 @@ The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled 
 3. Type your first message in the chat. To use online Codex, choose **Codex** and confirm the switch. If prompted, sign in through your browser and return to A2ACraft.
 4. To try file creation, start a new chat and select **Read-only · Ask the king**. Review the chat and folder scope, then choose **Ask the king for work access**. Ask Codex to create `hello.txt` containing `Hello from A2ACraft` and give you its path. Open that file in Finder and check the text.
 
-To verify the ZIP, compare its SHA-256 with the digest listed for `A2ACraft-0.4.37-Tauri-mac-arm64-notarized.zip` under **Assets** in the [0.4.37 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.37-tauri).
+To verify the ZIP, compare its SHA-256 with the digest listed for `A2ACraft-0.4.38-Tauri-mac-arm64-notarized.zip` under **Assets** in the [0.4.38 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.38-tauri).
 
 ## The idea
 

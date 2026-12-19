@@ -2,14 +2,14 @@
 
 [English](mac-first-start.en.md)
 
-Mac 用 ZIP は **Tauri 版 0.4.37** です。地図と会話の操作は Electron 版と共通です。保存先は版ごとに異なり、過去の会話や下書きを引き継ぐため、保存フォルダの名前には旧名の `chatui` や `chat-ui` が残っています。
+Mac 用 ZIP は **Tauri 版 0.4.38** です。地図と会話の操作は Electron 版と共通です。保存先は版ごとに異なり、過去の会話や下書きを引き継ぐため、保存フォルダの名前には旧名の `chatui` や `chat-ui` が残っています。
 
 起動中は風景と読み込み状況が表示されます。準備ができると、ローカルの会話画面が開きます。起動に失敗した場合は、案内で「再起動してやり直す」を選べます。「設定 → 言語」で **English** と **日本語** を選べます。選択は次回の起動にも引き継がれます。会話や下書き、取り込んだ履歴は元の言語で表示します。
 
 ## アプリを入れる
 
 1. Appleメニューの「このMacについて」で、お使いのMacを確認します。今回の確認版はApple Mシリーズの `arm64` が対象です。Intel Macは文書取り込み用部品が未対応のため、配布対象に含めません。
-2. [Mac 版の配布ページ](https://thinksyncs.github.io/a2acraft/download/)から公証済みの Tauri 版 0.4.37（ZIP）をダウンロードします。ZIPのSHA-256は[0.4.37のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.37-tauri)の **Assets** に、対応するmacOSのバージョンは[READMEの「Macで試す」](../README.ja.md#macで試す)に記載しています。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
+2. [Mac 版の配布ページ](https://thinksyncs.github.io/a2acraft/download/)から公証済みの Tauri 版 0.4.38（ZIP）をダウンロードします。ZIPのSHA-256は[0.4.38のリリース](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.38-tauri)の **Assets** に、対応するmacOSのバージョンは[READMEの「Macで試す」](../README.ja.md#macで試す)に記載しています。Finder で ZIP をダブルクリックし、展開された `A2ACraft.app` を「アプリケーション」へドラッグします。
 3. コピーしたアプリを開きます。利用する側でNode.jsやHomebrewを用意する必要はありません。
 
 ## 画面の読み取りを支援する

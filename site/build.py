@@ -10,8 +10,8 @@ from string import Template
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 REPO = "https://github.com/thinksyncs/a2acraft"
-PUBLISHED_MAC_VERSION = "0.4.37"
-PUBLISHED_MAC_SHA256 = "a44b9d2e3f5aa8189997a8df976e17607ac26fce54f5414910940a1334e53d13"
+PUBLISHED_MAC_VERSION = "0.4.38"
+PUBLISHED_MAC_SHA256 = "d6b9f20250ea76d2e1a4102616fd34f94fe086affc84c6efb2965fe08e4a81cd"
 RELEASE_URL = f"{REPO}/releases/tag/v{PUBLISHED_MAC_VERSION}-tauri"
 MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraft-{PUBLISHED_MAC_VERSION}-Tauri-mac-arm64-notarized.zip"
 COPY = {
@@ -24,6 +24,7 @@ COPY = {
         "film_downloads": "動画・字幕を保存",
         "try_sample": "ブラウザでルカと話す", "sample_hint": "ログイン不要",
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
+        "release_highlights": "村の小道と家の屋根を描き直し、共有メモと掲示板で仕事の状況を追いやすくしました。",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
         "film_choice": "動画を選択", "short_label": "紹介編 · 0:40", "full_label": "操作編 · 1:12",
         "demo_link": "動画", "trailer_title": "3冊のうち、何冊送った？",
@@ -53,6 +54,7 @@ COPY = {
         "language_choice": "Display language",
         "film_downloads": "Save videos and captions",
         "try_sample": "Talk to Luca in your browser", "sample_hint": "No sign-in needed",
+        "release_highlights": "Explore winding paths and restored rooftops. Follow work on the redesigned boards and see which shared notes are waiting to be sent.",
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
         "film_choice": "Choose a film", "short_label": "Overview · 0:40", "full_label": "Walkthrough · 1:12",
@@ -173,7 +175,7 @@ def build(output, revision=None):
             short_url = f"{media_url}{trailer}?v={cache_key}"
             full_url = f"{media_url}{tour}?v={cache_key}"
             html = template.substitute(
-                lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
+                lang=lang, version=PUBLISHED_MAC_VERSION, mac_sha256=PUBLISHED_MAC_SHA256, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
                 prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
                 cache_key=cache_key, poster=poster, short_url=short_url, full_url=full_url,
                 short_chapters=chapters(OVERVIEW, short_url, strings),
