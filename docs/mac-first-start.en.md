@@ -2,11 +2,11 @@
 
 [日本語](mac-first-start.md)
 
-Download the notarized Tauri 0.4.36 ZIP for Apple Silicon from the [Mac download page](https://thinksyncs.github.io/a2acraft/en/download/). The ZIP’s SHA-256 is listed under **Assets** in the [0.4.36 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.36-tauri). See the [README](../README.md#try-a2acraft-on-mac) for supported macOS versions. In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it from there.
+Download the notarized Tauri 0.4.37 ZIP for Apple Silicon from the [Mac download page](https://thinksyncs.github.io/a2acraft/en/download/). The ZIP’s SHA-256 is listed under **Assets** in the [0.4.37 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.37-tauri). See the [README](../README.md#try-a2acraft-on-mac) for supported macOS versions. In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it from there.
 
 ## Choose your language
 
-The app opens to a local chat in your preferred supported language. Choose **English** or **日本語** in **Settings → Language**. The choice is saved for the next launch. Your conversations, imported messages, project names, and unsent drafts keep their original text.
+The startup scene shows progress until your local chat is ready. If startup fails, choose **Restart and Retry** in the dialog. Choose **English** or **日本語** in **Settings → Language**. The choice is saved for the next launch. Your conversations, imported messages, project names, and unsent drafts keep their original text.
 
 ## Talk to Codex and create a file
 
@@ -24,8 +24,8 @@ To see the village before installing, [watch the demo](https://thinksyncs.github
 
 1. Open a new individual chat, choose Codex and grant work access for that chat at the castle.
 2. Ask “Create Moonlit Library in this chat’s folder as one offline index.html. Let me reserve a book, open a station locker, read the first page and return the book. No external dependencies.”
-3. After the work finishes, go to **Village**, select that resident’s building and choose **Open work**. Select **Open app** for index.html.
-4. Reserve a book. Check its title at pickup and on the first page. Return it, go back to the building and open the app again.
+3. After the work finishes, go to **Village** and select the resident’s building marked **Open work**. If the new index.html is the only file listed, the app opens immediately. If you see a list, choose **Open app** next to index.html.
+4. Reserve a book. Check its title at pickup and on the first page, then return it. Choose **Back to files** to inspect the source or **Back to building** to see the original conversation and task details.
 
 The viewer runs self-contained HTML in an isolated frame with restricted network access. Closing it resets the session. Text and images are also supported. The limit is 2 MiB per file.
 
