@@ -187,6 +187,7 @@ pub fn start(
         .env("CHAT_UI_DATA_DIR", data_dir.join("data"))
         .env("CHAT_UI_PRACTICE", if practice { "1" } else { "0" })
         .env_remove("OPENAI_API_KEY")
+        .env_remove("A2ACRAFT_OPENAI_API_KEY")
         .env_remove("CODEX_API_KEY")
         .env_remove("ELECTRON_RUN_AS_NODE")
         .env_remove("NODE_OPTIONS")
@@ -238,6 +239,12 @@ pub fn start(
     }
     let (control, receive, exit) = spawn_controls(command)?;
     let ready = receive_ready(receive)?;
+    #[cfg(target_os = "macos")]
+    if !practice && !demo && launch_mode == "normal" && !cfg!(debug_assertions) {
+        if let Some(key) = crate::responses_key::read() {
+            control.request("replaceResponsesCredential", Value::String(key))?;
+        }
+    }
     let port = ready["port"]
         .as_u64()
         .filter(|p| *p > 0 && *p <= 65535)
