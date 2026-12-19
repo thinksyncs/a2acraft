@@ -20,7 +20,7 @@ import {assignCharacterNames} from './character-names.js';
 import {initActivity,newestInbox} from './activity.js';
 import {initBirthNotice} from './birth-notice.js';
 import {createLocalChatControls} from './local-chat.js';
-import {initChatReply} from './chat-reply.js';
+import {initChatReply,bindReplyProvider} from './chat-reply.js';
 import {initHistory} from './history.js';
 import {findAnchoredMessage} from './conversation-history.js';
 import {initConnectionReadiness} from './connection-readiness.js';
@@ -435,7 +435,7 @@ function updateChatIdentity(chat=chats.find(item=>item.id===selected)) {
     renderChatParticipant(addresseeChip,own&&!recordOnly?{...recipient,name:worldText('{name}の作業会話',{name:recipient.name})}:recipient);
     addresseeChip.classList.toggle('own-work',own&&!recordOnly);
     const simulated=demo&&(isVillageExample(chat.id)||Boolean(encounter)||own);
-    const source=simulated?worldText('伝言受付（デモ）'):demo?'Codex（DEMO）':state.executionMode==='local'?chatText('端末内AI'):'Codex';
+    const source=simulated?worldText('伝言受付（デモ）'):demo?'Codex（DEMO）':apiMode()?'Responses API':state.executionMode==='local'?chatText('端末内AI'):'Codex';
     setText('#chat-reply-source',recordOnly?'':worldText('応答 · {source}',{source}));
     $('#chat-demo-scope').hidden=!simulated||recordOnly;
     setText('#chat-demo-scope',worldText('デモでは自由な入力を伝言としてこの会話に保存します。'));
@@ -573,6 +573,9 @@ function updateBirthCamera(next,reason){
   if(origin.view!=='town')switchView(origin.view,restoreFocus);
   else{if(origin.section!==currentTownSection)townSection(origin.section);restoreFocus();}
 }
+function apiMode(){return !demo&&state.executionMode==='responses';}
+function apiCopy(ja,en){return getLocale()==='en'?en:ja;}
+function apiCost(){return apiCopy('GPT-4.1 · API従量課金 · テキストのみ','GPT-4.1 · API billing · Text only');}
 const localChat=createLocalChatControls({api,onChange:()=>updateComposer()});
 const renderChatReply=initChatReply({
   readDraft:()=>({id:selected, actor:draftRole?.actorId, squad:draftRole?.squadId, owner:draftRole?.owner,
@@ -584,6 +587,23 @@ const renderChatReply=initChatReply({
     if(await switchToLocal()){
       if(view==='chat')$('#prompt').focus({preventScroll:true});
     }
+  }
+});
+bindReplyProvider($('#reply-provider'),{
+  current:()=>state.executionMode,local:switchToLocal,online:()=>connect(false),
+  responses:async()=>{
+  const accepted=await confirmCloudAction(
+    apiCopy('Responses API に切り替えますか？','Switch to Responses API?'),
+    apiCopy('アプリ全体の通常の会話が対象です。送信時に入力文と、起動後の同じ会話のAPI履歴（最大6往復）をOpenAIに送ります。無料枠を使い切ると有料残高を消費する場合があります。端末内AIやCodexの履歴、添付、下書きは切り替え時に送信しません。',
+    'Applies to ordinary chats across the app. Each send shares your text and up to six previous API exchanges in this chat since launch with OpenAI. Paid credits may be used after free credits run out. Switching sends nothing. Local and Codex history and attachments are excluded.'),
+    apiCopy('APIに切り替える','Switch to API'));
+  if(!accepted||connectionBusy||pendingSends.size)return;
+  connectionBusy=true;
+  try{
+    state=await api('responses/mode',{confirmed:true});
+    offlineBrowsing=true;connectionRequested=false;connectionError='';pendingLocalStart=null;
+  }catch(error){toast(error.message);}
+  finally{connectionBusy=false;updateState();}
   }
 });
 const history=initHistory({api,getDemo:()=>demo,isLocal:()=>state.executionMode!=='online',getPersistenceError:()=>state.persistenceError,onRetrySave:async()=>{await api('history/save');state.persistenceError=null;updateState();history.render();},onImported:result=>{
@@ -1072,9 +1092,9 @@ function updateState() {
   $('#usage-detail').innerHTML = '<div class="quota-windows">' + quotaHtml() + '</div>';
   setText('#plan-caption', state.account?.type === 'chatgpt' ? (state.account.planType || 'ChatGPT').toUpperCase() + ' · ' + (demo ? 'SAMPLE' : 'CONNECTED') : chatText('ChatGPTログイン待ち'));
   $('#connection-dot').classList.toggle('mint', state.connected);
-  setText('#connection-text', demo ? 'DEMO MODE' : state.executionMode==='local' ? 'LOCAL' : state.connected ? 'APP SERVER ONLINE' : 'DISCONNECTED');
+  setText('#connection-text', demo ? 'DEMO MODE' : apiMode() ? 'RESPONSES API' : state.executionMode==='local' ? 'LOCAL' : state.connected ? 'APP SERVER ONLINE' : 'DISCONNECTED');
   setText('#quota-updated', state.updatedAt ? chatText('{when} 更新', {when:new Date(state.updatedAt).toLocaleTimeString(getLocale(),{hour:'2-digit',minute:'2-digit'})}) : chatText('未取得'));
-  const localMode=!demo&&state.executionMode==='local';
+  const localMode=!demo&&(apiMode()||state.executionMode==='local');
   $('#settings-local-mode').hidden=demo||state.executionMode!=='online';
   $('#settings-local-mode').disabled=booting||connectionBusy;
   const offline=offlineBrowsing&&!demo&&(localMode||!state.connected||state.account?.type!=='chatgpt');
@@ -1085,7 +1105,7 @@ function updateState() {
   const blockingNotice=state.persistenceError||backendError()||(!routineSignIn&&!localMode?policyReason:'');
   $('#chat-connect').hidden=!offline||localMode;
   $('#notice').dataset.kind=blockingNotice?'error':offline?'offline':'policy';
-  setText('#notice',chatError(blockingNotice||(localMode?chatText('ローカルモード · AI利用料なし'):offline?chatText('Codexは未接続です。送信するにはCodexに接続してください。'):policyReason)));
+  setText('#notice',chatError(blockingNotice||(apiMode()?apiCost():localMode?chatText('ローカルモード · AI利用料なし'):offline?chatText('Codexは未接続です。送信するにはCodexに接続してください。'):policyReason)));
   history.render();
   setText('#connect-btn', demo ? 'DEMO ONLINE' : localMode ? chatText('Codex を使う') : state.connected ? (state.account?.type === 'chatgpt' ? 'CODEX ONLINE ✓' : chatText('ChatGPTでログイン ↗')) : chatText('Codexに接続 ↗'));
   setText('#auth-pill', state.account?.type === 'chatgpt' ? chatText('ChatGPT認証済み') : state.connected ? chatText('未ログイン') : chatText('未接続'));
@@ -1128,14 +1148,14 @@ function streamingMessage(chat) {
   return lastAssistant > lastPrompt ? chat.messages[lastAssistant] : null;
 }
 function renderWelcome(empty,chat,residentView) {
-  const local=state.executionMode==='local';
+  const local=state.executionMode==='responses'||state.executionMode==='local';
   const welcome=!demo && (local || state.executionMode==='online') && chats.length===1 &&
     !chat.messages?.length && !chat.residentTwin && !chat.migration && !chat.project &&
     !residentView && !active(chat) && !chat.error;
   empty.dataset.mode=state.executionMode;
   empty.dataset.work=String(chat.workMode==='work');
   empty.dataset.welcome=String(welcome);
-  const detail=local ? '端末内 AI で相談できます。\nファイルの作成や編集は Codex に任せられます。'
+  const detail=state.executionMode==='responses'?apiCost():local ? '端末内 AI で相談できます。\nファイルの作成や編集は Codex に任せられます。'
     : chat.workMode==='work' ? 'Codex がこの会話の専用フォルダで作業します。'
     : 'Codex に相談できます。\nファイル作成の許可はお城で申請できます。';
   empty.querySelector('p').textContent=welcome?chatText('今日は何を進めますか？'):chatText('この会話へ入力できます');
@@ -1185,7 +1205,7 @@ function updatePanel(chat, index) {
     notice.querySelector('p').textContent = chat.migration ? (chat.migration.method==='local'?chatText('Codexから移行した会話です。送信すると元の履歴を複製して続けます。'):chatText('ファイルから移行した会話です。最初の送信で過去の本文を新しい会話に渡します。添付の実体・ツール結果は引き継ぎません。'))+chatText(' 作業場所はこのアプリ専用のフォルダです。元のプロジェクトは開きません。') : chat.threadRecovery ? chatText('履歴を引き継いだ新しい接続で続けています。元の会話は保持しています。') : '';
   }
   const localMode = !demo && state.executionMode === 'local';
-  element.querySelector('.panel-model').textContent = (localMode ? chat.localModel : chat.model) || chatText('モデル未選択');
+  element.querySelector('.panel-model').textContent = (state.executionMode==='responses'?'gpt-4.1':localMode ? chat.localModel : chat.model) || chatText('モデル未選択');
   const list = element.querySelector('.messages');
   // A focusable region lets keyboard and assistive-technology users reach the
   // scrollable history. Imported transcripts must not become live announcements.
@@ -1230,7 +1250,7 @@ function updatePanel(chat, index) {
   }
   for (const [id, node] of panel.messages) if (!ids.has(id)) { node.remove(); panel.messages.delete(id); }
   panel.visibleMessageCount = visibleCount;
-  element.querySelector('.panel-count').textContent = (demo ? 'DEMO' : localMode ? chatText('端末内AI') : 'CODEX PLAN') + ' · ' + messageCount(visibleCount);
+  element.querySelector('.panel-count').textContent = (demo ? 'DEMO' : state.executionMode==='responses'?'Responses API':localMode ? chatText('端末内AI') : 'CODEX PLAN') + ' · ' + messageCount(visibleCount);
   if (visibleCount) list.querySelector('.empty')?.remove();
   else if (!list.querySelector('.empty')) {
     const empty = document.createElement('div'); empty.className = 'empty';
@@ -1306,15 +1326,15 @@ function renderChats() {
   updateComposer(); persist(); contextSharing.render();workspaceTabs.render();town.render();history.render();village.render();
 }
 function updateHud() {
-  setText('#town-connection-status',demo?chatText('デモ'):serverUnavailable?chatText('再接続が必要です'):state.executionMode==='local'?chatText('ローカルモード · AI利用料なし'):state.connected&&state.account?.type==='chatgpt'?chatText('Codex 接続済み'):chatText('Codex 未接続'));
+  setText('#town-connection-status',demo?chatText('デモ'):serverUnavailable?chatText('再接続が必要です'):apiMode()?apiCost():state.executionMode==='local'?chatText('ローカルモード · AI利用料なし'):state.connected&&state.account?.type==='chatgpt'?chatText('Codex 接続済み'):chatText('Codex 未接続'));
   updateAccountActions();
   const chatLogin = $('#chat-chatgpt-login'), townLogin = $('#town-chatgpt-login');
   chatLogin.disabled = townLogin.disabled = booting || connectionBusy || serverUnavailable || Boolean(connectionReadiness?.busy) || chats.some(active);
   const activeChats = chats.filter(active), chat = chats.find(chat => chat.id === selected);
   const running = active(chat) ? chat : activeChats[0];
   setText('#hud-active', String(activeChats.length));
-  setText('#hud-model', state.executionMode==='local' ? localChat.model||'LOCAL' : $('#model').selectedOptions[0]?.textContent||'MODEL PENDING');
-  setText('#hud-effort', state.executionMode==='local'?'LOCAL':$('#effort').value.toUpperCase());
+  setText('#hud-model', apiMode()?'GPT-4.1':state.executionMode==='local' ? localChat.model||'LOCAL' : $('#model').selectedOptions[0]?.textContent||'MODEL PENDING');
+  setText('#hud-effort', apiMode()?'API':state.executionMode==='local'?'LOCAL':$('#effort').value.toUpperCase());
   setText('#mission-title', running?.title || chat?.title || chatText('会話未選択'));
   setText('#mission-state', running ? (chatText(statusLabels[running.status] || running.status)).toUpperCase() : chatText('READY · 入力待ち'));
   activityView.render();
@@ -1434,6 +1454,10 @@ function updateComposer() {
   updateTownDraftLink();
   const discard=$('#discard-village-draft');discard.hidden=!drafts[selected];discard.textContent=getLocale()==='en'?'Discard this draft':'この下書きを破棄';
   updateConversationMode(chat);
+  if(apiMode()){
+    $('#conversation-mode').disabled=true;
+    setText('#conversation-mode-note',apiCost());
+  }
   const project=state.projects?.items.find(p=>p.id===chat?.project?.id),question=project?.events.find(e=>e.conversationId===chat?.id&&e.kind!=='progress'&&e.status==='open');
   // A project asks for input only when it actually has an open question.
   // Normal chat keeps its composer; autonomous work shows its record instead.
@@ -1456,15 +1480,21 @@ function updateComposer() {
   }
   updateChatIdentity(chat);
   setText('#chat-status',demo?chatText('デモ'):chat?(chatText(statusLabels[chat.status]||chat.status)):'');
-  setText('#chat-information',chat?((state.executionMode==='local'?chat.localModel:chat.model)||chatText('モデル未選択'))+' · '+messageCount(panels.get(chat.id)?.visibleMessageCount??chat.messages.length)+' · '+chatText('会話ごとに下書きを保存'):chatText('履歴を選ぶか、新しい会話を作成してください。'));
+  setText('#chat-information',chat?((apiMode()?'gpt-4.1':state.executionMode==='local'?chat.localModel:chat.model)||chatText('モデル未選択'))+' · '+messageCount(panels.get(chat.id)?.visibleMessageCount??chat.messages.length)+' · '+chatText('会話ごとに下書きを保存'):chatText('履歴を選ぶか、新しい会話を作成してください。'));
   $('#chat-share').disabled=!chat;
-  const local=!demo&&state.executionMode==='local';
+  const responses=apiMode(),local=responses||(!demo&&state.executionMode==='local');
+  const provider=$('#reply-provider');
+  $('#reply-provider-row').hidden=Boolean(demo||state.practice||!chat||chat.project);
+  provider.value=state.executionMode;
+  provider.disabled=Boolean(booting||connectionBusy||connectionReadiness?.busy||serverUnavailable||pendingSends.size||state.sharedExecutionBusy||chats.some(active));
+  $('#responses-cost').hidden=!responses;
+  setText('#responses-cost',responses?apiCost():'');
   const files=attachments.get(selected),model=state.models.find(item=>item.model===(steering?chat?.model:$('#model').value));
   const unsupportedImage=files.some(file=>file.kind==='image')&&Array.isArray(model?.inputModalities)&&!model.inputModalities.includes('image');
   sendBlocked = normalSendUnavailable(chat,steering) || (!$('#prompt').value.trim() && !files.length) || attachments.busy(selected) || unsupportedImage;
-  localChat.render({visible:local&&!chat?.project&&!$('#workspace').hidden&&view==='chat',
+  localChat.render({visible:local&&!responses&&!chat?.project&&!$('#workspace').hidden&&view==='chat',
     chat,locked:pendingSends.has(selected)||active(chat)});
-  if(local)sendBlocked=!localChat.model||!chat||state.sharedExecutionBusy||!$('#prompt').value.trim()||files.length>0||attachments.busy(selected)||pendingSends.has(selected)||active(chat)||serverUnavailable;
+  if(local)sendBlocked=(!responses&&!localChat.model)||!chat||state.sharedExecutionBusy||!$('#prompt').value.trim()||files.length>0||attachments.busy(selected)||pendingSends.has(selected)||active(chat)||serverUnavailable;
   if(chat?.project)sendBlocked=local||demo||!question||serverUnavailable||$('#workspace').hidden||pendingSends.has(selected)||!$('#prompt').value.trim()||files.length>0;
   else if(state.projects?.activeCount)sendBlocked=true;
   if(connectionReadiness?.busy)sendBlocked=true;
@@ -1478,9 +1508,9 @@ function updateComposer() {
   if(chat?.project){setText('#send-hint',demo?question?chatText('会話内の選択肢から回答を選んでください'):chatText('作業の記録'):question?chatText('回答を送信すると、条件を確認して自動で再開します'):chatText('作業の記録です。必要な判断があるときだけ確認します'));$('#send-btn').textContent=chatText('回答 ↑');$('#send-btn').setAttribute('aria-label',chatText('相談への回答を送信'));}
   $('#composer-options').hidden=local;
   if(local&&!chat?.project){
-    const label=chatText('この端末で送信');
+    const label=responses?apiCopy('APIで送信','Send via API'):chatText('この端末で送信');
     $('#send-btn').textContent=label;$('#send-btn').setAttribute('aria-label',label);
-    setText('#send-hint',files.length?chatText('ローカルの会話はテキスト専用です。添付を外して送信してください。'):chatText('返信は選んだモデルがこの端末で生成します。'));
+    setText('#send-hint',responses?(files.length?apiCopy('添付を外してください','Remove attachments'):apiCost()):files.length?chatText('ローカルの会話はテキスト専用です。添付を外して送信してください。'):chatText('返信は選んだモデルがこの端末で生成します。'));
   }
   $('#prompt').placeholder = !local&&steering ? chatText('追加の指示…') : chatText('メッセージを入力…');
   $('#prompt').readOnly = Boolean(chat?.project && (demo || !question));
@@ -1979,9 +2009,9 @@ $('#composer').onsubmit = async event => {
     }
     catch(error){toast(error.message);}finally{pendingSends.delete(id);updateComposer();}return;
   }
-  return sendConversationTurn(projectChat,$('#prompt').value.trim(),{controller:chatController(),localModel:!demo&&state.executionMode==='local'?localChat.model:null});
+  return sendConversationTurn(projectChat,$('#prompt').value.trim(),{controller:chatController(),responses:state.executionMode==='responses',localModel:state.executionMode==='responses'?'gpt-4.1':!demo&&state.executionMode==='local'?localChat.model:null});
 };
-async function sendConversationTurn(chat,text,{mapSquadId,localModel,controller}={}) {
+async function sendConversationTurn(chat,text,{mapSquadId,localModel,controller,responses=false}={}) {
   const fromMap=mapSquadId!==undefined;
   const submittedDrafts=drafts,submittedRequests=sendRequests,submittedRole=draftRole;
   const id=chat.id,isSteer=!fromMap&&chat.status==='running',expectedTurnId=chat.turnId;
@@ -1989,7 +2019,7 @@ async function sendConversationTurn(chat,text,{mapSquadId,localModel,controller}
   const whitespace=originalText!==text&&originalText.trim()===text?{draftWhitespace:[originalText.match(/^\s*/u)[0],originalText.match(/\s*$/u)[0]]}:{};
   const local=Boolean(localModel);
   const senderContext=controller?.conversationId?{senderId:controller.conversationId}:{};
-  const shareImported=!demo&&!isSteer&&chat.migration&&(local ? !chat.residentTwin : chat.migration.shareApproved!==true);
+  const shareImported=!responses&&!demo&&!isSteer&&chat.migration&&(local ? !chat.residentTwin : chat.migration.shareApproved!==true);
   const importedContextVersion=shareImported?(chat.migration.sourceDigest||String(chat.migration.importedAt??'')):null;
   if(shareImported){
     const confirmed=local?await confirmCloudAction('この会話を端末のモデルで続けますか？',
@@ -2004,7 +2034,7 @@ async function sendConversationTurn(chat,text,{mapSquadId,localModel,controller}
   const demoVisit=demo&&(fromMap||residentVisit||controller?.conversationId===id||isVillageExample(id));
   const model=localModel||$('#model').value,effort=local?null:$('#effort').value,previousStatus=chat.status,files=fromMap||local?[]:attachments.take(id);
   const mapContext=fromMap?{mapSquadId}:residentVisit?{residentVisit}:{};
-  const requestId=demo&&!files.length?null:requestForSend(submittedRequests,id,{...mapContext,...senderContext,...whitespace,...(submittedRole?{draftRole:submittedRole}:{}),text,model,effort,attachmentIds:files.map(file=>file.id),kind:local?'local':isSteer?'steer':'send',expectedTurnId:isSteer?expectedTurnId:null});
+  const requestId=demo&&!files.length?null:requestForSend(submittedRequests,id,{...mapContext,...senderContext,...whitespace,...(submittedRole?{draftRole:submittedRole}:{}),text,model,effort,attachmentIds:files.map(file=>file.id),kind:responses?'responses':local?'local':isSteer?'steer':'send',expectedTurnId:isSteer?expectedTurnId:null});
   let dispatched=false;pendingSends.add(id);
   submittedDrafts[id] = ''; if(selected===id&&drafts===submittedDrafts)$('#prompt').value=''; persist(); chat.error = null;
   if(!isSteer&&!demoVisit)chat.status='starting';
@@ -2032,7 +2062,8 @@ async function sendConversationTurn(chat,text,{mapSquadId,localModel,controller}
     await desktopDrafts?.flush();
     dispatched=true;
     const permission=shareImported?{allowImportedContext:true,importedContextVersion}:{};
-    if(local)await api('local/send',{id,text,model,requestId,...senderContext,...(shareImported?{allowImportedContext:true,importRevision:importedContextVersion}:{})});
+    if(responses)await api('responses/send',{id,text,model,requestId,confirmed:true,...senderContext});
+    else if(local)await api('local/send',{id,text,model,requestId,...senderContext,...(shareImported?{allowImportedContext:true,importRevision:importedContextVersion}:{})});
     else await api(isSteer ? 'steer' : 'send',{id,text,...permission,...mapContext,...senderContext,attachmentIds:files.map(file=>file.id),expectedTurnId:isSteer?expectedTurnId:null,model,effort,requestId});
     delete submittedRequests[id];persist();
   } catch (error) {
@@ -2122,7 +2153,7 @@ function subscribeEvents() {
     if (pendingLocalStart) {
       const destination = pendingLocalStart;
       pendingLocalStart = null;
-      if (state.executionMode === 'local') openInitialView(destination);
+      if (state.executionMode === 'local'||state.executionMode === 'responses') openInitialView(destination);
     }
     updateState();
   });
@@ -2197,7 +2228,7 @@ async function startApp() {
     if (!demo) {
       const destination=new URLSearchParams(location.search).get('view');
       if (destination === 'chat' || destination === 'village') openInitialView(destination);
-      else if (nativeLocalStart && state.executionMode === 'local') openInitialView('chat');
+      else if (nativeLocalStart && (state.executionMode === 'local'||state.executionMode === 'responses')) openInitialView('chat');
     }
   } catch (error) {
     connectionError = error.displayReason || error.message;

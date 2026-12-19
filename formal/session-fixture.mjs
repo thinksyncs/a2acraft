@@ -18,23 +18,29 @@ const functions = [
   section('const historyDigest=', '// Cloud execution'),
   section('function requireOnline()', 'const clients='),
   section('async function interrupt(c)', '\n'),
+  section('async function submitLocalConversation(', 'async function submitConversation('),
   section('async function submitConversation(c,b)', '\n}\nasync function send(') + '\n}',
   section('async function send(c,text,model,', '\n}\n') + '\n}',
 ].join('\n');
 
-export function session(conversations = []) {
+export function session(conversations = [], providers = {}) {
   const calls = [];
   const noop = () => {};
   const basic = {reserve: () => [], release: noop, input: () => []};
-  const api = runInNewContext(functions + '\n({importHistories, submitConversation, send, interrupt, persistResidentDialogue})', {
+  const api = runInNewContext(functions + '\n({importHistories, submitLocalConversation, submitConversation, send, interrupt, persistResidentDialogue})', {
+    AbortController, activeLocalTurns: new Map(), executionRevision: 0, closing: false, practice: false,
+    responsesChat: providers.responsesChat, localInference: providers.localInference,
+    residentTwin: {interrupt: noop}, senderAttribution: noop, sharedExecutionBusy: () => false,
+    bundledModel: {name:'fixture'}, codexUnavailable: () => 'Codex disabled',
     Buffer, createHash, randomUUID, conversations, writing: Promise.resolve(), deliverSend,
     groupsFor: () => ({revision: 0}), groupMetadata: () => ({}),
     newConversation: title => ({title, id: randomUUID()}),
     assignCharacterNames: noop, writeConversations: noop, emit: noop, broadcast: noop, queueActivitySync: noop,
     mkdir: noop, writeFile: noop, path: {join: () => 'fixture'}, data: '', durableConversations: [],
-    state: {executionMode: 'online', connected: true, models: [{model: 'fixture'}]},
+    state: {executionMode: providers.mode || 'online', connected: true, models: [{model: 'fixture'}]},
     projects: null, parties: {currentId: 'none'}, hasScheduledRun: () => false,
     scheduledStarting: false, generationWaiter: null, teamsWaiter: null, startingTodo: false,
+    residentWork: {begin: noop},
     residentTurnContext: () => ({}), assertBoardAvailable: noop, assertMapChatRecipient: noop,
     conversationWorkspaces: {snapshot: () => ({turn: {}})}, changed: noop,
     prepareImportedHistoryInput: () => [], attachments: basic, contextBoard: basic,
