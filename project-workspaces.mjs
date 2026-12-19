@@ -48,6 +48,15 @@ function githubSlug(remote){
  return match?.[1]||null;
 }
 const safeFile=name=>!/(^|\/)(?:\.env(?:\.(?!example$|sample$|template$)[^/]+)?|id_rsa|id_ed25519|credentials(?:\.json)?|auth\.json)$|\.(?:pem|p12|pfx|key)$/i.test(name);
+const commitOid=/^[0-9a-f]{40}$/;
+const patchDigest=/^[0-9a-f]{64}$/;
+
+export function projectPullRequestBody({commit,digest}={}){
+ const details=[];
+ if(commit!==undefined){if(typeof commit!=='string'||!commitOid.test(commit))throw Error('公開するコミットを確認できません。');details.push('- Commit: `'+commit+'`');}
+ if(digest!==undefined){if(typeof digest!=='string'||!patchDigest.test(digest))throw Error('公開する差分のダイジェストを確認できません。');details.push('- Patch SHA-256: `'+digest+'`');}
+ return ['## 概要','','A2ACraftが検証済みの変更を公開しました。','変更内容と検証結果は、A2ACraft内の対応する作業記録で確認してください。',...(details.length?['','## 公開情報','',...details]:[]),''].join('\n');
+}
 
 export function guardProjectPaths(files){
  if(files.some(name=>!safeFile(name)))throw Error('認証情報に使われる名前のファイルが変更に含まれています。コミット対象を確認してください。');
@@ -147,7 +156,7 @@ export class ProjectWorkspaces{
   if(existing.length){if(existing[0].state==='CLOSED')throw Error('この作業のPRは閉じられています。公開状態を確認してください。');if(!existing[0].url?.startsWith('https://github.com/'+repo.github+'/pull/'))throw Error('PRのURLを確認できません。');return existing[0].url;}
   await this.git(cwd,['push',remote,branch+':refs/heads/'+branch],{signal});
   const body=path.join(this.directory(project.id),'pr-'+repo.id+'.md');
-  await writeFile(body,'## 目的\n\n'+project.goal+'\n\n## 変更と確認\n\n'+job.output+'\n\n## 実行した確認\n\n'+(job.checks||[]).map(check=>'- `'+check.command.replaceAll('`',"'")+'` — exit '+check.exitCode).join('\n')+'\n',{mode:0o600});
+  await writeFile(body,projectPullRequestBody(),{mode:0o600});
   const url=await this.command(this.gh,['pr','create','--repo',repo.github,'--base',repo.base,'--head',branch,'--title',project.name.slice(0,100),'--body-file',body],cwd,{signal});
   const match=/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/.exec(url);
   if(!match||!match[0].startsWith('https://github.com/'+repo.github+'/pull/'))throw Error('PRの作成結果を確認できません。再確認で既存PRを照合します。');
