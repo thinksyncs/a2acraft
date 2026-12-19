@@ -378,7 +378,7 @@ jobs:
         run: scripts/verify-macos-first-launch.sh "$RUNNER_TEMP/public/A2ACraft.app"
 
   notice-boards:
-    if: github.repository == 'thinksyncs/a2acraft' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.before == 'af50422b5eaa9059386f26c0ba60178a9738fab3' && github.workflow_sha == github.sha))
+    if: github.repository == 'thinksyncs/a2acraft' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.before == 'bb9eecc511fa67c4904a2637c11f0b668759a4a3' && github.workflow_sha == github.sha))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

@@ -31,6 +31,18 @@ def check_boards(browser):
                 _exercise(context, html, styles, lang, width)
 
 
+def _check_painted_title(panel):
+    # Visible DOM text can still render blank when no installed font has the glyphs.
+    title = panel.locator("header h2")
+    expect(title).to_be_visible()
+    title.evaluate("() => document.fonts.ready")
+    painted = title.screenshot(animations="disabled")
+    blank = title.screenshot(animations="disabled", style="""
+        header h2, header h2 * { color:transparent!important; text-shadow:none!important; }
+    """)
+    assert painted != blank, "Board heading is blank"
+
+
 def _exercise(context, html, styles, lang, width):
     errors, served = [], set()
 
@@ -93,6 +105,7 @@ def _exercise(context, html, styles, lang, width):
     page.evaluate("document.fonts.ready")
     page.wait_for_function("url => performance.getEntriesByName(url).length > 0", arg=ORIGIN + ART)
     assert ART in served
+    _check_painted_title(board)
     assert board.locator("header").evaluate("""(el, art) => {
         const css = getComputedStyle(el, '::before');
         return css.backgroundImage.includes(art) && parseFloat(css.width) > 0 && css.display !== 'none';
@@ -148,6 +161,7 @@ def _shared_notes(page, lang, width):
     expect(panel.locator("#context-board-close")).to_be_focused()
     expect(toggle).to_have_attribute("aria-expanded", "true")
     expect(panel).to_be_visible()
+    _check_painted_title(panel)
     pending = panel.locator('.context-record[data-state="pending"]')
     attached = panel.locator('.context-record[data-state="attached"]')
     expect(pending).to_be_visible()
