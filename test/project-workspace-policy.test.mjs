@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {githubHelpMessage,normalizedRepositoryRemote,projectCommandEnvironment,projectGithubExecutable,ProjectWorkspaces} from '../project-workspaces.mjs';
+import {githubHelpMessage,normalizedRepositoryRemote,projectCommandEnvironment,projectGitExecutable,projectGithubExecutable,ProjectWorkspaces} from '../project-workspaces.mjs';
 
 test('Project commands discard inherited Git/SSH overrides and disable external SSH transport',()=>{
  const source={PATH:'/usr/bin:/bin',GH_TOKEN:'fixture-only',GIT_CONFIG_COUNT:'1',GIT_CONFIG_KEY_0:'core.sshCommand',GIT_CONFIG_VALUE_0:'unexpected-command',GIT_CONFIG_PARAMETERS:'unexpected',GIT_CONFIG:'/tmp/untrusted-config',GIT_DIR:'/tmp/other-repo',GIT_WORK_TREE:'/tmp/other-worktree',GIT_SSH_COMMAND:'unexpected-command',SSH_AUTH_SOCK:'/tmp/agent',GCM_INTERACTIVE:'always',NODE_OPTIONS:'--require untrusted',BASH_ENV:'/tmp/startup'};
@@ -21,20 +21,50 @@ test('Known GitHub remotes become HTTPS; other SSH transports and credentials ar
 });
 
 test('Finder-launched projects resolve the current PATH before standard Apple Silicon and Intel installations',()=>{
- const available=new Set(['/custom/gh','/opt/homebrew/bin/gh','/usr/local/bin/gh']);
- const resolve=(searchPath,platform='darwin')=>projectGithubExecutable(undefined,platform,searchPath,file=>available.has(file));
+ const available=new Set(['/custom/gh','/opt/homebrew/bin/gh','/usr/local/bin/gh','/usr/bin/gh','/custom configured path/gh']);
+ const resolve=(searchPath,platform='darwin')=>projectGithubExecutable(undefined,platform,searchPath,file=>available.has(file),file=>file);
  assert.equal(resolve('/usr/bin:/custom:/bin'),'/custom/gh');
  assert.equal(resolve('/usr/bin:/bin'),'/opt/homebrew/bin/gh');
  available.delete('/opt/homebrew/bin/gh');available.add('local/gh');
  assert.equal(resolve('local::/usr/bin:/bin'),'/usr/local/bin/gh');
- assert.equal(resolve('/usr/bin:/bin','linux'),'gh');
- assert.equal(projectGithubExecutable('/custom configured path/gh','darwin'),'/custom configured path/gh');
+ assert.equal(resolve('/usr/bin:/bin','linux'),'/usr/bin/gh');
+ assert.equal(projectGithubExecutable('/custom configured path/gh','darwin','',file=>available.has(file),file=>file),'/custom configured path/gh');
+ assert.equal(projectGithubExecutable('relative/gh','darwin','',()=>true,file=>file),null);
+});
+
+test('Windows project tools and PATH exclude checkout-controlled executable locations',()=>{
+ const managed='C:\\app\\data\\project-workspaces',git='C:\\Program Files\\Git\\cmd\\git.exe',gh='C:\\Program Files\\GitHub CLI\\gh.exe';
+ const checkoutGit=managed+'\\project-1\\git.exe',checkoutGh=managed+'\\project-1\\gh.exe';
+ const searchPath=['.',managed+'\\project-1','C:\\Program Files\\Git\\cmd','C:\\Program Files\\GitHub CLI'].join(';');
+ const available=new Set([git,gh,checkoutGit,checkoutGh].map(file=>file.toLowerCase())),canExecute=file=>available.has(file.toLowerCase()),canonicalize=file=>file;
+ assert.equal(projectGitExecutable(undefined,'win32',searchPath,canExecute,canonicalize,[managed]),git);
+ assert.equal(projectGithubExecutable(undefined,'win32',searchPath,canExecute,canonicalize,[managed]),gh);
+ assert.equal(projectGitExecutable(checkoutGit,'win32',searchPath,canExecute,canonicalize,[managed]),null);
+ assert.equal(projectGithubExecutable(checkoutGh,'win32',searchPath,canExecute,canonicalize,[managed]),null);
+ assert.equal(projectGithubExecutable('gh.exe','win32',searchPath,canExecute,canonicalize,[managed]),null);
+ const env=projectCommandEnvironment({Path:searchPath,SAFE_VALUE:'kept'},'win32',[managed]);
+ assert.equal(env.PATH,'C:\\Program Files\\Git\\cmd;C:\\Program Files\\GitHub CLI');
+ assert.equal(env.Path,undefined);assert.equal(env.SAFE_VALUE,'kept');
+});
+
+test('Project workspaces cache host tools and reject checkout executables at the command boundary',async t=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'village-tools-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const data=path.join(dir,'data'),tools=path.join(dir,'tools'),git=path.join(tools,'git'),gh=path.join(tools,'gh');
+ await mkdir(data,{recursive:true});await mkdir(tools);await writeFile(git,'host git\n',{mode:0o700});await writeFile(gh,'host gh\n',{mode:0o700});
+ const ws=new ProjectWorkspaces(data,{git,gh}),checkout=path.join(ws.directory('project-1'),'repos','r1');
+ await mkdir(checkout,{recursive:true});await writeFile(path.join(checkout,'git'),'checkout git\n',{mode:0o700});await writeFile(path.join(checkout,'gh'),'checkout gh\n',{mode:0o700});
+ const calls=[];ws.command=async(file,args,cwd)=>{calls.push({file,args,cwd});return '';};
+ await ws.git(checkout,['status']);assert.equal(calls[0].file,git);assert.equal(calls[0].cwd,checkout);assert.equal(ws.gh,gh);
+ const guarded=new ProjectWorkspaces(data,{git,gh});
+ await assert.rejects(guarded.command('git',[],checkout),{code:'unsafe-executable'});
+ await assert.rejects(guarded.command(path.join(checkout,'git'),[],checkout),{code:'unsafe-executable'});
 });
 
 test('private GitHub HTTPS clones and pushes use the same explicitly configured CLI as API requests',async t=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'village-helper-'));t.after(()=>rm(dir,{recursive:true,force:true}));
- const gh=path.join(dir,"gh fixture 'with spaces'"),ws=new ProjectWorkspaces(dir,{gh});
+ const gh=path.join(dir,"gh fixture 'with spaces'");
  await writeFile(gh,"#!/bin/sh\nprintf '%s\\n' \"$@\" > called\ncat > credential-request\nprintf 'username=fixture\\npassword=fixture-only\\n'\n",{mode:0o700});
+ const ws=new ProjectWorkspaces(dir,{gh});
  // Feed the Git credential protocol locally. Neither Git nor the fixture contacts a host.
  assert.match(await ws.git(dir,['-c',"alias.readcredential=!printf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill",'readcredential']),/username=fixture/);
  assert.equal(await readFile(path.join(dir,'called'),'utf8'),'auth\ngit-credential\nget\n');
@@ -47,9 +77,10 @@ test('private GitHub HTTPS clones and pushes use the same explicitly configured 
 
 test('missing CLI and expired sign-in give a retry path without exposing provider diagnostics',async t=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'village-cli-'));t.after(()=>rm(dir,{recursive:true,force:true}));
- const gh=path.join(dir,'gh'),ws=new ProjectWorkspaces(dir,{gh});
- await assert.rejects(ws.command(ws.gh,['api','user'],dir),error=>githubHelpMessage(error)===error.message&&error.message.includes('https://cli.github.com/'));
- await assert.rejects(ws.git(dir,['-c',"alias.readcredential=!printf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill",'readcredential']),{code:'github-cli-missing'});
+ const gh=path.join(dir,'gh'),missing=new ProjectWorkspaces(dir,{gh});
+ await assert.rejects(async()=>missing.gh,error=>githubHelpMessage(error)===error.message&&error.message.includes('https://cli.github.com/'));
+ await assert.rejects(missing.git(dir,['-c',"alias.readcredential=!printf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill",'readcredential']),{code:'github-cli-missing'});
  await writeFile(gh,"#!/bin/sh\nprintf 'HTTP 401: Bad credentials (fixture diagnostic)\\n' >&2\nexit 1\n",{mode:0o700});
+ const ws=new ProjectWorkspaces(dir,{gh});
  await assert.rejects(ws.command(ws.gh,['api','user'],dir),error=>error.code==='github-login-required'&&error.message.includes('gh auth login')&&!error.message.includes('fixture diagnostic'));
 });
