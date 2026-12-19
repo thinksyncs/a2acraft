@@ -88,6 +88,7 @@ if (stateOnly) {
     console.log(JSON.stringify({type:'ready',origin:server.origin,port:Number(new URL(server.origin).port)}));
   }
 } else {
+  if (process.platform === 'darwin') process.env.A2ACRAFT_DESKTOP_RESPONSES_KEYCHAIN = '1';
   await import('./backend-bootstrap.mjs');
   if (process.exitCode) {
     controls.close();

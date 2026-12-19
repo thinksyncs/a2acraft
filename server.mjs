@@ -63,7 +63,10 @@ import {createRequire} from 'node:module';
 // Fixed identifiers only: never emit paths, saved content or provider output.
 function startupStage(stage){if(process.connected)process.send({type:'startup-progress',stage},()=>{});}
 startupStage('storage');
-const responsesChat=createResponsesChat(process.env.A2ACRAFT_OPENAI_API_KEY);
+const responsesChat=createResponsesChat(process.env.A2ACRAFT_OPENAI_API_KEY, undefined, {
+  macKeychain: process.env.A2ACRAFT_DESKTOP_RESPONSES_KEYCHAIN === '1'
+});
+delete process.env.A2ACRAFT_DESKTOP_RESPONSES_KEYCHAIN;
 delete process.env.A2ACRAFT_OPENAI_API_KEY;
 const root=path.dirname(fileURLToPath(import.meta.url)), requestedData=process.env.CHAT_UI_DATA_DIR?path.resolve(process.env.CHAT_UI_DATA_DIR):path.join(root,'.data');
 await mkdir(requestedData,{recursive:true,mode:0o700});

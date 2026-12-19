@@ -20,6 +20,8 @@ Yui can never get to the library before it closes. Ren knows the station lockers
 
 No team is required. The strip above the message shows who will reply. **On-device AI** uses no paid AI service. Select **Open chat history** to resume work or choose **Codex** and review the confirmation to use your ChatGPT allowance. Switching applies to the app. It does not submit a draft. In Codex, select **Read-only · Ask the king** to review file and command access for just this chat. Select **Use on-device AI** to return.
 
+**Responses API (upcoming Mac release; not in the 0.4.38 download):** In the packaged app, choose **View → Set Responses API Key…**, enter your OpenAI API key and select **Save**. The key is stored in the macOS login Keychain. Use the same menu to replace or remove it. Then select **Responses API** in the chat and review the confirmation. This sends text to OpenAI using your API project’s credits or billing, not your ChatGPT allowance. This mode does not run commands or edit files.
+
 See the [acceptance criteria and Google integration research (Japanese)](docs/chat-experience.ja.md).
 
 ## Use a resident’s work in their building

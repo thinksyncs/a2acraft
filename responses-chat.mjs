@@ -1,6 +1,6 @@
 // Only pairs committed in this process are eligible for subsequent API calls.
 // Never infer cloud consent from imported messages, origin tags or Codex grants.
-export function createResponsesChat(key, request=globalThis.fetch) {
+export function createResponsesChat(key, request=globalThis.fetch, { macKeychain=false }={}) {
   let history=new WeakMap();
   let lifetime=new AbortController();
   const model='gpt-4.1';
@@ -12,7 +12,7 @@ export function createResponsesChat(key, request=globalThis.fetch) {
     previous.abort();
   }
   function check() {
-    if (!key?.trim()) throw Error('Set A2ACRAFT_OPENAI_API_KEY and restart A2ACraft.');
+    if (!key?.trim()) throw Error(macKeychain ? 'Set a key in View → Set Responses API Key… (表示 → Responses APIキーを設定…). Check that your login Keychain is unlocked.' : 'Set A2ACRAFT_OPENAI_API_KEY and restart A2ACraft.');
   }
   async function reply(chat,text,signal) {
     check();

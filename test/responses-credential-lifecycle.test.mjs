@@ -43,3 +43,8 @@ test('desktop setter validates the private control-channel value and exposes no 
  assert.equal(setDesktopResponsesCredential(null),true);
  assert.deepEqual(calls,['sk-fixture-only',null]);
 });
+
+test('Mac app guides credential setup through the native menu without consulting the provider',()=>{
+ const api=createResponsesChat(undefined,()=>assert.fail('provider must not be called'),{macKeychain:true});
+ assert.throws(api.check,error=>error.message.includes('View → Set Responses API Key')&&!error.message.includes('A2ACRAFT_OPENAI_API_KEY'));
+});
