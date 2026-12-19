@@ -223,7 +223,8 @@ pub(crate) fn handle(app: &AppHandle, event: MenuEvent) {
         #[cfg(target_os = "macos")]
         "responses-key" => {
             let Some(state) = app.try_state::<Desktop>() else { return; };
-            if !state.normal_profile || state.smoke || cfg!(debug_assertions) { return; }
+            // Smoke mode exists only in debug builds, all of which are disabled here.
+            if !state.normal_profile || cfg!(debug_assertions) { return; }
             configure_responses_key(app);
             return;
         }
