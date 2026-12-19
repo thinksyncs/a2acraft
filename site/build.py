@@ -17,30 +17,27 @@ MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraf
 COPY = {
     "ja": {
         "title": "A2ACraft | Mac版ダウンロード",
-        "headline": "会話が出会うと、村が変わる。",
-        "summary": "一つの会話が、一人の住民に。Codexに仕事を頼んで、村で進み具合を見守りましょう。完成したHTMLアプリは、住民の建物から開いて使えます。",
-        "navigation": "ナビゲーション", "video_label": "二人の会話から「月夜文庫」を作るまでの操作を見る",
+        "headline": "Codexの仕事を、村でたどる。",
+        "summary": "一つの会話が、一人の住民に。Codexに頼んだ仕事の進み具合は、村の地図でわかります。完成したHTMLアプリは、その住民の建物から開いて使えます。",
+        "navigation": "ナビゲーション", "watch": "紹介動画を見る",
         "language_choice": "表示言語",
-        "film_downloads": "動画・字幕を保存", "download": "動画を保存（MP4）",
+        "film_downloads": "動画・字幕を保存",
         "try_sample": "ブラウザでルカと話す", "sample_hint": "ログイン不要",
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
-        "film_choice": "紹介動画を選択", "short_label": "1分の紹介", "full_label": "1分50秒の操作編",
-        "trailer_title": "夜の駅に、図書館を。",
-        "trailer_description": "仕事帰りのユイは、いつも閉館に間に合わない。別の会話でレンが見つけたのは、夜の駅の空きロッカー。二人が出会うと、村に何が生まれる？",
-        "caption_language": "日本語", "ja_track_label": "日本語", "caption_label": "日本語字幕",
+        "film_choice": "動画を選択", "short_label": "紹介編 · 0:40", "full_label": "操作編 · 1:12",
+        "demo_link": "動画", "trailer_title": "あのツール、どこに置いたっけ？",
+        "trailer_description": "青葉駅から夜の図書館へ送る本は3冊。リゼの建物から「返却便ボード」を開いて、1冊ずつ発送を記録します。",
+        "film_title": "リゼの建物に「返却便ボード」ができるまで",
+        "film_description": "お城でリゼとの会話にだけ作業を許可し、Codexに依頼。地図に「成果物を開く」と出たら、建物を1回クリック。発送を記録して、1冊分を取り消します。アプリは建物に残り、開くたびに発送済みの数がゼロに戻ります。",
+        "film_info": "日本語音声・字幕", "voice_credit": "VOICEVOX:四国めたん",
+        "other_audio": "英語版を見る", "scenes": "見たい場面から再生",
         "japanese_captions": "日本語字幕", "english_captions": "英語字幕",
-        "trailer_info": "日本語ナレーション・字幕", "trailer_scenes": "見たい場面から再生",
-        "first_chats": "ユイとレン", "third_resident": "三人目が誕生", "idea_scene": "駅を図書館に",
-        "request_scene": "Codexに依頼", "new_building": "村に一棟", "locker_scene": "3番の扉",
-        "demo_link": "デモ動画", "film_title": "二つの会話から「月夜文庫」を作るまで",
-        "film_description": "住民の対話を始め、二人の発言をたどり、新しい住民の会話でCodexに試作を依頼します。最後は完成した試作品で本を選んで、最初のページまで。",
-        "film_info": "1分50秒 · 日本語ナレーション・字幕", "voice_credit": "VOICEVOX:四国めたん",
-        "other_audio": "英語音声で見る", "scenes": "見たい場面から再生",
-        "work_permission": "作業を許可", "sample_scene": "試作品を動かす",
-        "prototype": "月夜文庫を試す",
-        "prototype_note": "好きな本を選んで、駅の扉を開けてみよう。ログイン不要。",
-        "source_note": "A2ACraft 0.4.35のElectron版をサンプル会話で収録。住民の誕生はアプリの動作です。Codexへの依頼と応答は再現で、建物は会話から推定した開発状況を示します。「月夜文庫」はブラウザで動く試作品です。",
+        "permission": "お城で許可", "request": "Codexに依頼", "progress": "村で進捗を確認",
+        "complete": "完成の合図", "open": "リゼの建物を開く", "ship": "3冊を発送",
+        "undo": "1冊分を戻す", "reopen": "村からもう一度",
+        "source_note": "Mac版0.4.37の実機テストをもとに、サンプル会話で操作を再現し、待ち時間を短縮しました。「返却便ボード」はテストでCodexが作成し、実際に動作を確かめたアプリです。",
+        "night_link": "別の体験版で遊ぶ「夜の図書館」",
         "install_title": "Macにインストール",
         "unzip": "ダウンロードしたZIPファイルをダブルクリックして展開します。",
         "move": "A2ACraft.app を「アプリケーション」フォルダにドラッグします。",
@@ -50,30 +47,27 @@ COPY = {
     },
     "en": {
         "title": "A2ACraft | Download for Mac",
-        "headline": "What happens when your chats meet?",
+        "headline": "See what Codex is building in your village.",
         "summary": "Each chat becomes a villager. Give Codex a job, follow its progress on the map, then open the finished HTML app right from that villager’s building.",
-        "navigation": "Navigation", "video_label": "Follow two conversations through to a working Moonlit Library prototype",
+        "navigation": "Navigation", "watch": "Watch the film",
         "language_choice": "Display language",
-        "film_downloads": "Save video or captions", "download": "Save video (MP4)",
+        "film_downloads": "Save videos and captions",
         "try_sample": "Talk to Luca in your browser", "sample_hint": "No sign-in needed",
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
-        "film_choice": "Choose a video", "short_label": "1 min trailer", "full_label": "1:50 walkthrough",
-        "trailer_title": "A library at the station, after dark.",
-        "trailer_description": "Yui gets home too late for the library. In another chat, Ren notices empty lockers at the station. What happens when their conversations meet?",
-        "caption_language": "English", "ja_track_label": "Japanese", "caption_label": "English captions",
-        "japanese_captions": "Japanese captions", "english_captions": "English captions",
-        "trailer_info": "English narration and captions", "trailer_scenes": "Jump to a scene",
-        "first_chats": "Yui and Ren", "third_resident": "A third villager", "idea_scene": "The idea",
-        "request_scene": "Ask Codex", "new_building": "A new building", "locker_scene": "Locker three",
-        "demo_link": "Demo", "film_title": "How two chats became Moonlit Library",
-        "film_description": "Let two villagers talk, trace their original remarks and ask Codex for a prototype in the new chat. Then choose a book and open it at the station.",
-        "film_info": "1:50 · English narration and captions", "voice_credit": "Kokoro · af_heart",
+        "film_choice": "Choose a film", "short_label": "Overview · 0:40", "full_label": "Walkthrough · 1:12",
+        "demo_link": "Videos", "trailer_title": "Where’s that tool Codex made?",
+        "trailer_description": "Open Lise’s building to find the Dispatch Board. Use it to count three books as they leave Aoba Station for the library tonight.",
+        "film_title": "How the Dispatch Board came to Lise’s building",
+        "film_description": "At the castle, allow Codex to work in the folder for Lise’s chat. Ask Codex for a counter and track the job on the map. Then click her building to open the board and correct a miscount. The app stays in the village. Each time you open it, the count starts at zero.",
+        "film_info": "English narration and captions", "voice_credit": "Kokoro · af_heart",
         "other_audio": "Watch in Japanese", "scenes": "Jump to a scene",
-        "work_permission": "Grant work access", "sample_scene": "Try the prototype",
-        "prototype": "Try Moonlit Library",
-        "prototype_note": "Choose a book and open your locker. No sign-in needed.",
-        "source_note": "Recorded in A2ACraft 0.4.35 for Electron with sample chats. The app created the new villager. The Codex exchange is simulated. Buildings show progress inferred from chat messages. Moonlit Library is a working browser prototype.",
+        "japanese_captions": "Japanese captions", "english_captions": "English captions",
+        "permission": "Grant access", "request": "Ask Codex", "progress": "Check the map",
+        "complete": "See the finished building", "open": "Open Lise’s building", "ship": "Send three books",
+        "undo": "Undo a shipment", "reopen": "Reopen the board",
+        "source_note": "We recreated our Mac test in the A2ACraft 0.4.37 interface with sample chats and shortened waits. Codex built the Dispatch Board during that test. We translated its controls and labels into English for this film.",
+        "night_link": "Try a different demo at the night library",
         "install_title": "Install on your Mac",
         "unzip": "Double-click the downloaded ZIP file to extract the app.",
         "move": "Drag A2ACraft.app into your Applications folder.",
@@ -82,6 +76,23 @@ COPY = {
         "verified": "Notarized by Apple. First launch tested on macOS 15 and 26.",
     },
 }
+
+
+# The same edits and chapter boundaries are used for both languages.
+OVERVIEW = ((4, "request"), (10, "progress"), (16, "open"),
+            (21, "ship"), (28, "undo"), (33, "reopen"))
+WALKTHROUGH = ((10, "permission"), (17, "request"), (25, "progress"), (34, "complete"),
+               (41, "open"), (47, "ship"), (55, "undo"), (61, "reopen"))
+
+
+def chapters(timeline, url, strings):
+    links = []
+    for start, key in timeline:
+        minutes, seconds = divmod(start, 60)
+        links.append(f'<a href="{url}#t={start}" data-start="{start}">'
+                     f'<time datetime="PT{start}S">{minutes}:{seconds:02d}</time> '
+                     f'{escape(strings[key])}</a>')
+    return '\n            '.join(links)
 
 
 def build(output, revision=None):
@@ -121,16 +132,22 @@ def build(output, revision=None):
     shutil.copyfile(ROOT / "assets/mac/A2ACraft.iconset/icon_128x128.png", media / "icon.png")
     for name in ("poster-demo.jpg", "poster-en-harbor.jpg", "poster-ja-village.jpg", "poster-en-village.jpg"):
         shutil.copyfile(ROOT / "media" / name, media / name)
+    cache_key = revision[:12] if revision else "dispatch-1"
     for lang, strings in COPY.items():
-        # Keep shared video and caption URLs working across editions.
-        tour_file = "a2acraft-demo-en.mp4" if lang == "en" else "a2acraft-demo.mp4"
-        poster = f"poster-{lang}-moon.jpg"
-        shutil.copyfile(ROOT / "media" / poster, media / poster)
-        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-moon.mp4", media / f"a2acraft-{lang}-village.mp4")
-        shutil.copyfile(ROOT / "media" / f"a2acraft-{lang}-moon-tour.mp4", media / tour_file)
-        shutil.copyfile(SITE / f"moon-{lang}.vtt", media / f"story-{lang}.vtt")
-        shutil.copyfile(SITE / f"moon-tour-{lang}.vtt", media / f"demo-{lang}.vtt")
-        shutil.copyfile(SITE / f"moon-tour-{lang}.vtt", media / f"harbor-{lang}.vtt")
+        # Distinct URLs for new players. Keep shared links from older editions usable.
+        trailer = f"a2acraft-{lang}-dispatch.mp4"
+        tour = f"a2acraft-{lang}-dispatch-tour.mp4"
+        poster = f"poster-{lang}-dispatch.jpg"
+        legacy_tour = "a2acraft-demo-en.mp4" if lang == "en" else "a2acraft-demo.mp4"
+        for name in (trailer, tour, poster, f"poster-{lang}-moon.jpg"):
+            shutil.copyfile(ROOT / "media" / name, media / name)
+        shutil.copyfile(ROOT / "media" / trailer, media / f"a2acraft-{lang}-village.mp4")
+        shutil.copyfile(ROOT / "media" / tour, media / legacy_tour)
+        for source, aliases in (("dispatch", ("story",)), ("dispatch-tour", ("demo", "harbor"))):
+            caption = SITE / f"{source}-{lang}.vtt"
+            shutil.copyfile(caption, media / caption.name)
+            for alias in aliases:
+                shutil.copyfile(caption, media / f"{alias}-{lang}.vtt")
         # Both the original landing URL and the shareable download URL work under a Pages project path.
         language_dir = "en/" if lang == "en" else ""
         for route in ("", "download/"):
@@ -144,11 +161,15 @@ def build(output, revision=None):
                     language_links.append(f'<span lang="{code}" aria-current="page">{name}</span>')
                 else:
                     language_links.append(f'<a href="{prefix}{path}{route}" lang="{code}" hreflang="{code}">{name}</a>')
+            media_url = f"{prefix}media/"
+            short_url = f"{media_url}{trailer}?v={cache_key}"
+            full_url = f"{media_url}{tour}?v={cache_key}"
             html = template.substitute(
                 lang=lang, version=PUBLISHED_MAC_VERSION, release_url=RELEASE_URL, mac_download=MAC_DOWNLOAD,
                 prefix=prefix, language_links=" ".join(language_links), language_dir=language_dir,
-                film_file=f"{tour_file}?v=moon-1", tour_poster=poster,
-                caption_set="harbor" if lang == "en" else "demo",
+                cache_key=cache_key, poster=poster, short_url=short_url, full_url=full_url,
+                short_chapters=chapters(OVERVIEW, short_url, strings),
+                full_chapters=chapters(WALKTHROUGH, full_url, strings),
                 other_trailer=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#demo",
                 other_film=f"{prefix}{'en/' if lang == 'ja' else ''}{route}#walkthrough",
                 **{key: escape(value) for key, value in strings.items()},

@@ -19,27 +19,55 @@ window.addEventListener('hashchange', () => {
   if (location.hash === '#walkthrough' || location.hash === '#demo') demo.scrollIntoView();
 });
 
-for (const link of document.querySelectorAll('.scene-links a[data-start]')) {
-  link.addEventListener('click', event => {
-    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
-        event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    const film = link.closest('[data-film]').querySelector('video');
-    const start = Number(link.dataset.start);
-    // With preload="none", the timeline may not exist on the first click.
-    // Keep play() inside the user gesture and apply only the latest requested seek.
-    if (film.readyState === HTMLMediaElement.HAVE_NOTHING) {
-      film.onloadedmetadata = () => {
+function plainClick(event) {
+  return !event.defaultPrevented && event.button === 0 && !event.ctrlKey &&
+    !event.metaKey && !event.shiftKey && !event.altKey;
+}
+
+function playFilm(film) {
+  film.focus({preventScroll: true});
+  film.scrollIntoView({block: 'center'});
+  film.play().catch(() => {
+    // Leave the controls available if the browser requires another gesture.
+  });
+}
+
+document.querySelector('.play-film').addEventListener('click', event => {
+  if (!plainClick(event)) return;
+  event.preventDefault();
+  if (location.hash !== '#demo') history.pushState(null, '', '#demo');
+  selectFilm();
+  playFilm(document.querySelector('#trailer-player'));
+});
+
+for (const panel of demo.querySelectorAll('[data-film]')) {
+  const film = panel.querySelector('video');
+  const links = Array.from(panel.querySelectorAll('.scene-links a[data-start]'));
+  let active;
+  film.addEventListener('timeupdate', () => {
+    let current;
+    for (const link of links) {
+      if (Number(link.dataset.start) <= film.currentTime) current = link;
+    }
+    if (active === current) return;
+    if (active) active.removeAttribute('aria-current');
+    if (current) current.setAttribute('aria-current', 'time');
+    active = current;
+  });
+  for (const link of links) {
+    link.addEventListener('click', event => {
+      if (!plainClick(event)) return;
+      event.preventDefault();
+      const start = Number(link.dataset.start);
+      // Keep play() inside the user gesture, even before the timeline exists.
+      // Repeated clicks during loading should seek only to the latest request.
+      const seek = () => {
         film.onloadedmetadata = null;
         film.currentTime = start;
       };
-    } else {
-      film.onloadedmetadata = null;
-      film.currentTime = start;
-    }
-    film.focus();
-    film.play().catch(() => {
-      // If the browser needs another gesture, leave the controls at the selected scene.
+      if (film.readyState === HTMLMediaElement.HAVE_NOTHING) film.onloadedmetadata = seek;
+      else seek();
+      playFilm(film);
     });
-  });
+  }
 }

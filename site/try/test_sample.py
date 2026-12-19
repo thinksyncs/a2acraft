@@ -259,31 +259,30 @@ def exercise(browser, origin, lang, width, measure_only):
         trailer, tour = page.locator("#trailer-player"), page.locator("#demo-player")
         expect(trailer).to_be_visible()
         expect(tour).to_be_hidden()
-        assert trailer.locator("source").get_attribute("src").endswith(f"/a2acraft-{lang}-village.mp4?v=moon-1")
-        expect(trailer.locator("track")).to_have_attribute("srclang", lang)
-        assert trailer.locator("track").get_attribute("src").endswith(f"/story-{lang}.vtt?v=moon-1")
-        if lang == "en":
-            assert tour.locator("source").get_attribute("src").endswith("/a2acraft-demo-en.mp4?v=moon-1")
-            assert tour.locator(f"track[srclang={lang}]").get_attribute("src").endswith("/harbor-en.vtt?v=moon-1")
-        else:
-            assert tour.locator(f"track[srclang={lang}]").get_attribute("src").endswith("/demo-ja.vtt?v=moon-1")
-            assert tour.locator("source").get_attribute("src").endswith("/a2acraft-demo.mp4?v=moon-1")
-        for player in (trailer, tour):
-            assert player.get_attribute("poster").endswith(f"/poster-{lang}-moon.jpg")
+        revision = page.locator('meta[name="a2acraft-revision"]')
+        cache_key = revision.get_attribute("content")[:12] if revision.count() else "dispatch-1"
+        for player, edition in ((trailer, "dispatch"), (tour, "dispatch-tour")):
+            assert player.locator("source").get_attribute("src").endswith(f"/a2acraft-{lang}-{edition}.mp4?v={cache_key}")
+            expect(player.locator("track")).to_have_count(2)
+            for code in ("ja", "en"):
+                track = player.locator(f"track[srclang={code}]")
+                assert track.get_attribute("src").endswith(f"/{edition}-{code}.vtt?v={cache_key}")
+            assert player.get_attribute("poster").endswith(f"/poster-{lang}-dispatch.jpg?v={cache_key}")
+            expect(player.locator("track[default]")).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         scenes = page.locator('[data-film="demo"] a[data-start]')
-        assert scenes.evaluate_all("links => links.map(a => +a.dataset.start)") == [9.5, 22.5, 30, 35, 46.3, 52.5]
+        assert scenes.evaluate_all("links => links.map(a => +a.dataset.start)") == [4, 10, 16, 21, 28, 33]
         if trailer.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
             trailer.evaluate("v => v.muted = true")
             scenes.nth(1).click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#trailer-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 22.5 && v.currentTime < 25.5 && Math.abs(v.duration - 60) < .1;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 10 && v.currentTime < 13 && Math.abs(v.duration - 40) < .1;
             }""", timeout=15000)
             scenes.last.click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#trailer-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 52.5 && v.currentTime < 55.5;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 33 && v.currentTime < 36;
             }""", timeout=15000)
         page.locator('.film-switch a[href="#walkthrough"]').click()
         expect(tour).to_be_visible()
@@ -292,14 +291,19 @@ def exercise(browser, origin, lang, width, measure_only):
         expect(tour.locator("track[default]")).to_have_count(0)  # the film carries its own visible subtitles
         expect(page.locator(".read-next a")).to_have_attribute("href", re.compile(f"night/[?]lang={lang}$"))
         chapters = page.locator('#walkthrough a[data-start]')
-        assert chapters.evaluate_all("links => links.map(a => +a.dataset.start)") == [18, 34, 62, 67.8, 88.3, 92]
+        assert chapters.evaluate_all("links => links.map(a => +a.dataset.start)") == [10, 17, 25, 34, 41, 47, 55, 61]
         if tour.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
             tour.evaluate("v => v.muted = true")
             chapters.nth(2).click()
             page.wait_for_function("""() => {
                 const v = document.querySelector('#demo-player');
-                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 62 && v.currentTime < 65 && Math.abs(v.duration - 110) < .2;
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 25 && v.currentTime < 28 && Math.abs(v.duration - 72) < .2;
             }""", timeout=20000)
+            chapters.nth(4).click()
+            page.wait_for_function("""() => {
+                const v = document.querySelector('#demo-player');
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 41 && v.currentTime < 44;
+            }""", timeout=15000)
             print(f"Verified chapter playback in both videos for {lang} at {width}px")
         page.reload()
         expect(tour).to_be_visible()
@@ -307,8 +311,11 @@ def exercise(browser, origin, lang, width, measure_only):
         expect(trailer).to_be_visible()
         expect(tour).to_be_hidden()
         downloads = page.locator(".film-links a[download]")
-        expect(downloads).to_have_count(5)
-        assert downloads.nth(2).get_attribute("href") == trailer.locator("track").get_attribute("src")
+        expect(downloads).to_have_count(6)
+        for offset, player in ((2, trailer), (4, tour)):
+            for index, code in enumerate(("ja", "en")):
+                href = downloads.nth(offset + index).get_attribute("href")
+                assert href == player.locator(f"track[srclang={code}]").get_attribute("src")
         assert downloads.first.get_attribute("href") == trailer.locator("source").get_attribute("src")
         assert downloads.nth(1).get_attribute("href") == tour.locator("source").get_attribute("src")
         expect(downloads.first).to_be_hidden()
