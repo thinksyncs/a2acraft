@@ -137,6 +137,9 @@ video {
   .install { border-inline-start: 0; padding: 1.5rem 0 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 40rem) {
+  /* The film is already the first action on the mobile hero. */
+  .demo-link { display: none; }
+  .languages { border-inline-start: 0; }
   .wrap { width: calc(100% - 2rem); }
   .hero .wrap { grid-template-columns: 1fr; }
   .play-film { grid-row: 1; margin-block: 2rem 1rem; font-size: .92rem; }
