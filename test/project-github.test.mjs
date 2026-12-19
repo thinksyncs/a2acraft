@@ -24,14 +24,10 @@ function github(head=first, state='success', {permission='WRITE', base='main', p
 
 async function fixture(t, initial=github()) {
   const dir=await mkdtemp(path.join(os.tmpdir(),'a2-pr-observation-'));
-  const backend={result:initial,requests:[],readError:false,putError:false,appliedOnError:false};
+  const backend={result:initial,requests:[],readError:false};
   const workspaces={githubApi:async(id,args)=>{
     assert.equal(id,input.id);backend.requests.push(args);
-    if(args.includes('PUT')){
-      assert.deepEqual(args,['--method','PUT','repos/example/demo/pulls/8/merge','-f','sha='+backend.result.data.repository.pullRequest.headRefOid,'-f','merge_method=merge']);
-      if(!backend.putError || backend.appliedOnError)backend.result=github(backend.result.data.repository.pullRequest.headRefOid,'success',{prState:'MERGED'});
-      if(backend.putError)throw Error('test timeout');return {merged:true,sha:merged};
-    }
+    if(args.includes('PUT'))assert.fail('application credentials must not issue direct pull request merges');
     assert.equal(args[0],'graphql');assert.ok(args.includes('number=8')&&args.includes('owner=example')&&args.includes('repo=demo'));
     if(backend.readError)throw Error('HTTP 403 test-sensitive-token');return structuredClone(backend.result);
   }};
@@ -65,31 +61,12 @@ test('head-specific checks fail, change head, disconnect and recover without rev
   assert.equal(pr().github.stale,false);assert.equal(pr().github.canMerge,true);
 });
 
-test('a newly discovered head cannot be merged by a prior approval',async t=>{
+test('application merge requests are handed off to GitHub without using application credentials',async t=>{
   const {backend,service,pr}=await fixture(t);await service.refreshPullRequest(input);
   backend.result=github(second);
-  await assert.rejects(service.mergePullRequest({...input,headSha:first}),/コミットが更新/);
-  assert.equal(pr().github.headSha,second);assert.equal(backend.requests.some(args=>args.includes('PUT')),false);
-});
-
-test('simultaneous merge requests issue one SHA-bound PUT and recover confirmed state after a restart',async t=>{
-  const {backend,service,pr,dir,workspaces}=await fixture(t);await service.refreshPullRequest(input);
-  await Promise.all([service.mergePullRequest({...input,headSha:first}),service.mergePullRequest({...input,headSha:first})]);
-  assert.equal(pr().github.state,'merged');assert.equal(pr().github.mergeSha,merged);assert.equal(pr().mergeAttempt.status,'confirmed');
-  const reopened=await new ProjectService(dir,{workspaces}).load();
-  await reopened.mergePullRequest({...input,headSha:first});assert.equal(backend.requests.filter(args=>args.includes('PUT')).length,1);await reopened.close();
-});
-
-test('a dropped write response is reconciled against the provider instead of sending the merge a second time',async t=>{
-  const {backend,service,pr}=await fixture(t);await service.refreshPullRequest(input);
-  backend.putError=true;backend.appliedOnError=true;await service.mergePullRequest({...input,headSha:first});
-  assert.equal(pr().mergeAttempt.status,'confirmed');assert.equal(backend.requests.filter(args=>args.includes('PUT')).length,1);
-});
-
-test('unconfirmed merges remain open with an explicit attempt state, local success is never inferred',async t=>{
-  const {backend,service,pr}=await fixture(t);await service.refreshPullRequest(input);
-  backend.putError=true;await assert.rejects(service.mergePullRequest({...input,headSha:first}));
-  assert.equal(pr().github.state,'open');assert.equal(pr().mergeAttempt.status,'unconfirmed');assert.equal(pr().github.mergeSha,null);
+  await assert.rejects(service.mergePullRequest({...input,headSha:first}),/GitHubのPR画面/);
+  assert.equal(pr().github.headSha,first);assert.equal(pr().mergeAttempt,undefined);
+  assert.equal(backend.requests.some(args=>args.includes('PUT')),false);
 });
 
 test('draft, read-only, retargeted, closed, mismatched or absent/skipped-only checks never permit a merge',()=>{
