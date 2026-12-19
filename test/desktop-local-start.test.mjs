@@ -54,6 +54,55 @@ test('fresh native startup opens the hydrated initial local chat without sign-in
   assert.equal(launch.loading.size, 0);
 });
 
+test('native launch stays covered until the restored workspace or a recoverable error has rendered', async () => {
+  for (const failed of [false, true]) {
+    const events = [];
+    const launch = startup({
+      desktop: {isTauri: true, startupReady() {
+        assert.equal(launch.context.booting, false);
+        assert.equal(launch.loading.size, 0);
+        events.push('ready');
+      }},
+      updateState() { events.push('render'); },
+      chats: [{id:'first', messages:[]}],
+    });
+    assert.deepEqual(events, []);
+    if (failed) launch.fail(Error('local storage failed')); else launch.finish();
+    await launch.ready;
+    assert.deepEqual(events.slice(-2), ['render', 'ready']);
+    assert.equal(launch.context.connectionError, failed ? 'local storage failed' : '');
+  }
+});
+
+test('the Tauri startup handoff waits for a paint and never hangs on a hidden window', async () => {
+  const bridge = await readFile(new URL('../src-tauri/bridge.js', import.meta.url), 'utf8');
+  for (const mode of ['visible', 'hidden', 'stalled']) {
+    const frames = [], actions = [];
+    let timeout;
+    const window = {__TAURI__: {core: {invoke: async (_, {action}) => actions.push(action)}}};
+    window.top = window;
+    vm.runInNewContext(bridge, {
+      location: new URL('http://127.0.0.1:12345/?desktop=1'), window, document:{hidden:mode === 'hidden'},
+      __CHAT_UI_PLATFORM__:'darwin', __CHAT_UI_VERSION__:'test', __CHAT_UI_PRACTICE__:false,
+      requestAnimationFrame: cb => frames.push(cb),
+      setTimeout(cb) {timeout = cb; return 1;}, clearTimeout() {},
+    });
+    assert.deepEqual(actions, []);
+    window.desktop.startupReady();
+    if (mode === 'visible') {
+      frames.shift()();
+      assert.deepEqual(actions, []);
+      frames.shift()();
+    } else if (mode === 'stalled') {
+      timeout();
+      while (frames.length) frames.shift()();
+    }
+    assert.deepEqual(actions, ['startupReady']);
+    timeout();
+    assert.deepEqual(actions, ['startupReady']);
+  }
+});
+
 test('local native startup restores the selected conversation or draft', async () => {
   for (const [draft, messages] of [['saved text', []], ['', [{role:'user', text:'saved message'}]]]) {
     const launch = startup({selected:'saved', chats:[{id:'first',messages:[]},{id:'saved',messages}], drafts:{saved:draft}});

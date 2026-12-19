@@ -22,6 +22,20 @@ if (window.top === window && location.protocol === "http:" && location.hostname 
     setLocale: lang => invoke('settingsSetLanguage', lang), useLocale: lang => invoke('useLanguage', lang),
     getUiState: () => invoke('uiRead'), saveUiState: state => invoke('uiSave', state),
     getMapState: mode => invoke('mapRead', mode), saveMapState: state => invoke('mapSave', state),
+    startupReady() {
+      // Give the hydrated UI a frame to paint. A minimized or occluded window
+      // can suspend animation frames indefinitely, even after layout is ready.
+      let sent = false;
+      const ready = () => {
+        if (sent) return;
+        sent = true;
+        clearTimeout(fallback);
+        invoke('startupReady').catch(() => {});
+      };
+      const fallback = setTimeout(ready, 1000);
+      if (document.hidden) ready();
+      else requestAnimationFrame(() => requestAnimationFrame(ready));
+    },
     selectCodexPath: () => invoke('settingsChooseCodex'), resetCodexPath: () => invoke('settingsResetCodex'),
     selectWorkDirectory: () => invoke('settingsChooseWorkspace'), setWorkDirectory: dir => invoke('settingsSetWorkspace', dir),
     onBeforeClose(callback) {

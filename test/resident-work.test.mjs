@@ -78,14 +78,69 @@ test('workspace evidence builds a site without claiming that the app passed test
   const rows = await work.list(a);
   assert.deepEqual(rows.filter(r=>r.fromWork).map(r=>r.name),['index.html']);
   const [site] = projectVillage([a]).projects;
-  assert.equal(site.stage,'building');
+  assert.equal(site.stage,'complete');
+  assert.equal(site.source,'workspace');
+  assert.deepEqual(a.activity.workRevisions, [rows.find(r=>r.fromWork).version]);
   assert.equal(site.evidence[0].kind,'workspace');
+  assert.equal(projectVillage([a]).stats.stages.complete,1);
+  assert.equal(projectVillage([a],[{conversationId:a.id,kind:'software',stage:'testing'}]).projects[0].stage,'testing');
   assert.equal(projectVillage([a],[{conversationId:a.id,kind:'resident',stage:'auto'}]).projects.length,0);
   await start(false);
   a.activity = {id:'newer'};
   await writeFile(path.join(root,'index.html'),'Replaced');
   assert.equal(await work.finish(a),false);
   assert.equal((await work.list(a)).some(r=>r.fromWork),false);
+});
+
+test('failed, interrupted and unchanged work never completes the building from old files',async t=>{
+  const {work,workspaces,chats:[chat],root}=await fixture(t);
+  const target=path.join(root,'index.html');
+  chat.activity={id:'first'};
+  await work.begin(chat,workspaces.snapshot(chat));
+  await writeFile(target,'first delivery');
+  chat.status='completed';
+  assert.ok(await work.finish(chat));
+  const revisions=chat.workRevisions;
+  for(const status of ['starting','running','stopping','failed','cancelled']){
+    chat.status=status;
+    assert.notEqual(projectVillage([chat]).projects[0].stage,'complete');
+  }
+  chat.activity={id:'second'};
+  chat.status='completed';
+  await work.begin(chat,workspaces.snapshot(chat));
+  await work.finish(chat);
+  assert.deepEqual(chat.workRevisions,revisions);
+  assert.deepEqual(chat.activity.workRevisions,[]);
+  assert.notEqual(projectVillage([chat]).projects[0].stage,'complete');
+  chat.activity={id:'third'};
+  await work.begin(chat,workspaces.snapshot(chat));
+  await writeFile(target,'another delivery');
+  await work.finish(chat);
+  assert.notDeepEqual(chat.activity.workRevisions,revisions);
+  assert.equal(projectVillage([chat]).projects[0].stage,'complete');
+});
+
+test('0.4.36 history only credits the matching revision inside the completed activity',async t=>{
+  const {work,chats:[chat],root}=await fixture(t);
+  const file=path.join(root,'index.html');
+  await writeFile(file,'previous delivery');
+  const [{version,modified}]=await work.list(chat);
+  chat.status='completed'; chat.workRevisions=[version];
+  const recent={startedAt:modified-500,completedAt:modified+500};
+  chat.activity={...recent};
+  assert.ok(await work.restoreActivity(chat));
+  assert.equal(projectVillage([chat]).projects[0].stage,'complete');
+  assert.equal(await work.restoreActivity(chat),false);
+  chat.activity={...recent,startedAt:modified+1};
+  await work.restoreActivity(chat);
+  assert.deepEqual(chat.activity.workRevisions,[]);
+  chat.activity={...recent};
+  await writeFile(file,'updated outside the app');
+  await work.restoreActivity(chat);
+  assert.deepEqual(chat.activity.workRevisions,[]);
+  chat.activity={...recent};
+  delete chat.workPermitFor;
+  assert.equal(await work.restoreActivity(chat),false);
 });
 
 test('server indexes real files from the assigned turn directory and reopens them after restart', async t => {

@@ -106,6 +106,8 @@ export class ResidentWork {
   // A file's existence alone says nothing about whether it runs.
   async begin(chat, scope) {
     this.#before.delete(chat);
+    // An empty set distinguishes a new turn without a delivery from a pre-0.4.37 record.
+    if (chat.activity) chat.activity.workRevisions = [];
     if (!permitted(chat) || scope.thread.sandbox !== 'workspace-write') return;
     const files = await inventory(this.workspaces.directory, chat.id).catch(() => null);
     if (files) this.#before.set(chat, {activity: chat.activity, files: new Set(files.map(f => f.version))});
@@ -113,13 +115,32 @@ export class ResidentWork {
   async finish(chat) {
     const before = this.#before.get(chat);
     this.#before.delete(chat);
-    if (!before || chat.status !== 'completed' || !permitted(chat)) return false;
+    if (!before || chat.status !== 'completed' || chat.error || !permitted(chat)) return false;
     const files = await inventory(this.workspaces.directory, chat.id);
-    if (before.activity !== chat.activity || !permitted(chat) || this.findChat(chat.id) !== chat) return false;
+    if (before.activity !== chat.activity || chat.status !== 'completed' || chat.error ||
+        !permitted(chat) || this.findChat(chat.id) !== chat) return false;
     const previous = new Set(Array.isArray(chat.workRevisions) ? chat.workRevisions : []);
     const next = files.map(f => f.version).filter(v => previous.has(v) || !before.files.has(v));
-    if (JSON.stringify(next) === JSON.stringify(chat.workRevisions || [])) return false;
+    const delivered = next.filter(v => !before.files.has(v));
+    if (chat.activity) chat.activity.workRevisions = delivered;
+    if (!delivered.length && JSON.stringify(next) === JSON.stringify(chat.workRevisions || [])) return false;
     chat.workRevisions = next;
+    return true;
+  }
+  // 0.4.36 recorded only the cumulative revisions. Recover the last turn from
+  // matching metadata, without opening files or inferring ownership from names.
+  async restoreActivity(chat) {
+    const activity = chat?.activity;
+    if (!permitted(chat) || chat.status !== 'completed' || chat.error ||
+        !Array.isArray(chat.workRevisions) || !chat.workRevisions.length ||
+        !activity || Object.hasOwn(activity, 'workRevisions') ||
+        !Number.isSafeInteger(activity.startedAt) || !Number.isSafeInteger(activity.completedAt) ||
+        activity.startedAt > activity.completedAt) return false;
+    const files = await this.list(chat);
+    if (activity !== chat.activity || chat.status !== 'completed' || chat.error ||
+        Object.hasOwn(activity, 'workRevisions')) return false;
+    activity.workRevisions = files.filter(f => f.fromWork && f.modified >= activity.startedAt &&
+      f.modified <= activity.completedAt).map(f => f.version);
     return true;
   }
   #allowed(chat) {

@@ -203,7 +203,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  questControl.setAttribute('aria-describedby',questControlNote.id);questActions.append(questControl);
  const questCycle=make('nav',undefined,'village-peek-cycle');setWorldLabel(questCycle,'確認するパーティを切り替える','aria-label');
  const questPrevious=button('village-quest-prev',worldBinding('‹ 前の隊'),()=>cycleSquad(-1));const questNext=button('village-quest-next',worldBinding('次の隊 ›'),()=>cycleSquad(1));const questLocate=button('village-quest-locate',worldBinding('隊の場所へ'),()=>locateSquad());questCycle.append(questPrevious,questLocate,questNext);questFooter.append(questActions,questControlNote,questCycle);questPeek.append(peekHeading,questBody,questFooter);
- const note=make('p',worldBinding('建物の段階は会話からの推定です。'),'village-explanation');
+ const note=make('p',worldBinding('建物の段階は会話や作業の記録に基づきます。'),'village-explanation');
  const wayfinding=make('nav',undefined,'village-wayfinding');setWorldLabel(wayfinding,'道の先へ','aria-label');
  for(const place of VILLAGE_PLACES){const guide=button('village-travel-'+place.id,place.shortName,()=>travelTo(place.id),'village-waypoint');guide.dataset.destination=place.id;setWorldLabel(guide,place.shortLabel);guide.setAttribute('aria-label',worldText("{name}へ向かう",{name:place.name}));wayfinding.append(guide);}
  const journey=make('p',undefined,'village-journey');journey.id='village-journey';journey.setAttribute('role','status');journey.hidden=true;
@@ -243,15 +243,23 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  kind.onchange=()=>{if(kind.value==='resident')stage.value='auto';stage.disabled=kind.value==='resident'||busy;};
  let previousFocus=null;
  function overrides(){return demo?demoOverrides:getState()?.village?.overrides||[];}
- function openResident(id){
+ function openResident(id,work){
   if(!getRecordIdentity(id))return;
   closeSpeech(false);
   selected=id;previousFocus=document.activeElement;centerResident(id);error.hidden=true;feedback.hidden=true;evidence.open=false;refreshDetail(true);detail.showModal();close.focus();syncAnimation();draw();
+  // Keep the building beneath its viewer so Back returns to the original record.
+  if(work&&visible&&!disposed&&!openArtifacts.hidden)onOpenArtifacts(id,work);
+ }
+ function permitsWork(chat){
+  return !demo&&typeof onOpenArtifacts==='function'&&chat?.workMode==='work'&&chat.workPermitFor===chat.id&&!chat.project;
+ }
+ function hasWork(chat){
+  return permitsWork(chat)&&Array.isArray(chat.workRevisions)&&chat.workRevisions.length>0;
  }
  function updateDetailWork(chat){
   detailWork.textContent=twinWorkStatus(chat,getState());
   // The building's estimated stage and manual edits never grant file access.
-  const available=!demo&&typeof onOpenArtifacts==='function'&&chat?.workMode==='work'&&chat.workPermitFor===chat.id&&!chat.project;
+  const available=permitsWork(chat);
   openArtifacts.hidden=!available;
   openChat.className=available?'outline':'primary';
  }
@@ -266,7 +274,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
    worldText('装備 · {items}',{items:equipment.join(' · ')||worldText('なし')})].filter(Boolean).join(' · ');
   updateDetailWork(chat);
   renderConversationDetails(detailContent,chat);
-  detailStage.textContent=project?(project.source==='manual'?worldText('自分で指定した進み具合'):worldText('会話からの推定'))+' · '+project.stageLabel:worldText('この会話は、村で暮らす住民です。');detailStage.dataset.stage=project?.stage||'resident';
+  detailStage.textContent=project?(project.source==='workspace'?worldText('今回の作業で更新'):project.source==='manual'?worldText('自分で指定した進み具合'):worldText('会話からの推定'))+' · '+project.stageLabel:worldText('この会話は、村で暮らす住民です。');detailStage.dataset.stage=project?.stage||'resident';
   evidence.hidden=!project;evidenceList.replaceChildren(...(project?.evidence||[]).map(item=>make('li',item.text)));
   if(project&&!evidenceList.children.length)evidenceList.append(make('li',project.source==='manual'?worldText('村の見え方を自分で指定しています。'):worldText('ソフトづくりの会話として、建物の場所を用意しました。')));
   if(resetFields){const value=overrides().find(item=>item.conversationId===selected);kind.value=value?.kind||'auto';stage.value=value?.stage||'auto';}
@@ -428,7 +436,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   for(const chat of chats){
    if(!chat||typeof chat.id!=='string'||seen.has(chat.id))continue;
    activeIds.add(chat.id);const messages=Array.isArray(chat.messages)?chat.messages:[],last=messages.at(-1),override=settings.get(chat.id);
-   const key=JSON.stringify([chat.title,chat.characterName,chat.status,chat.error,chat.updatedAt,chat.workMode,chat.workPermitFor,chat.workRevisions,messages.length,last?.id,last?.text?.length,last?.text?.slice(-240),override?.kind,override?.stage,chat.threadId,delegationCacheKey(chat.delegation)]);
+   const key=JSON.stringify([chat.title,chat.characterName,chat.status,chat.error,chat.updatedAt,chat.workMode,chat.workPermitFor,chat.workRevisions,chat.activity?.id,chat.activity?.workRevisions,chat.project?.id,messages.length,last?.id,last?.text?.length,last?.text?.slice(-240),override?.kind,override?.stage,chat.threadId,delegationCacheKey(chat.delegation)]);
    let entry=chatCache.get(chat.id);
    // Bulk state snapshots can replace objects without changing their contents.
    // Compare strings cheaply, and only run transcript analysis for changed chats.
@@ -520,18 +528,22 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   populationNote.textContent=projection.residents.length>RESIDENT_LIMIT?worldText("この景色には{count}人。全{total}人の会話は、村の名簿で探せます。", {count:shownResidents.length,total:projection.residents.length}):projection.projects.length?worldText('ソフトづくりの会話ごとに1棟。建物を選ぶと、元の会話と進み具合が分かります。'):worldText('ソフトづくりの会話が増えると、この村に建設現場が生まれます。');
   populationNote.classList.toggle('village-cap-note',projection.residents.length>RESIDENT_LIMIT);
   const focused=sites.contains(document.activeElement)?document.activeElement.dataset.villageProject:null;
-  sites.replaceChildren(...projectSlots.map(project=>{const control=button('',undefined,event=>{
+  sites.replaceChildren(...projectSlots.map(project=>{
+   const owner=chatCache.get(project.conversationId)?.chat;
+   const work=hasWork(owner)?{activityId:owner.activity?.id}:null;
+   const control=button('',undefined,event=>{
     if(event.detail && document.elementsFromPoint){
      const atPoint=document.elementsFromPoint(event.clientX,event.clientY).filter(node=>node.classList.contains('village-building'));
      if(showConversationCluster(atPoint.map(node=>node.dataset.villageProject)))return;
     }
-    openResident(project.conversationId);
+    openResident(project.conversationId,work);
    },'village-building');control.dataset.villageProject=project.conversationId;control.dataset.stage=project.stage;control.setAttribute('aria-label',project.title+' · '+project.stageLabel+worldText(' · 会話と建物を確認'));control.title=project.title;control.onfocus=()=>{if(control.matches(':focus-visible'))centerResident(project.conversationId);};const tag=make('span',shortLabels[project.stage],'village-building-tag');
-    const owner=chatCache.get(project.conversationId)?.chat;
-    if(owner?.workMode==='work'&&owner.workPermitFor===project.conversationId&&owner.workRevisions?.length){
+    if(work){
      control.dataset.hasWork='true';
      tag.textContent=worldText('成果物を開く');
-     control.setAttribute('aria-label',[owner.characterName||project.title,project.stageLabel,tag.textContent].join(' · '));
+     control.title=[owner.characterName||project.title,project.stageLabel,tag.textContent].join(' · ');
+     control.setAttribute('aria-label',control.title);
+     control.setAttribute('aria-haspopup','dialog');
     }tag.setAttribute('aria-hidden','true');control.append(tag);return control;}));overlaySignature='';
   if(focused)Array.from(sites.children).find(item=>item.dataset.villageProject===focused)?.focus({preventScroll:true});
   syncVisitedSite();syncQuestSites();draw();syncAnimation();
@@ -570,7 +582,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  // building reachable and frame the actual door for a completed work order.
  function landingSite(id){
   const chat=chatCache.get(id)?.chat;
-  return chat?.workMode==='work'&&chat.workPermitFor===id&&chat.workRevisions?.length
+  return hasWork(chat)
    ?projectSlots.find(project=>project.conversationId===id):null;
  }
  function syncVisitedSite(){
@@ -1034,7 +1046,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   residentList.replaceChildren(...matches.slice(0,listLimit).map(resident=>{
    const row=make('div',undefined,'village-resident-row');row.setAttribute('role','listitem');const control=button('',undefined,()=>openSpeech(resident.conversationId),'village-resident');control.dataset.villageResident=resident.conversationId;control.dataset.villageTalk=resident.conversationId;control.setAttribute('aria-label',worldText("{name}に話しかける", {name:resident.name}));const nearby=projectFor(resident);control.dataset.gatheringProject=nearby?.conversationId||'';
    const portrait=characterPortrait(resident.conversationId,'village-resident-portrait');
-   const copy=make('span',undefined,'village-resident-copy');copy.append(make('strong',resident.name),make('span',resident.title));const project=projectById.get(resident.conversationId);copy.append(make('small',project?project.stageLabel+' · '+(project.source==='manual'?worldText('自分で指定'):worldText('会話から推定')):nearby?worldText("「{title}」のそば", {title:nearby.title}):worldText("{count}件のメッセージ", {count:resident.messageCount})));
+   const copy=make('span',undefined,'village-resident-copy');copy.append(make('strong',resident.name),make('span',resident.title));const project=projectById.get(resident.conversationId);copy.append(make('small',project?project.stageLabel+' · '+(project.source==='workspace'?worldText('今回の作業で更新'):project.source==='manual'?worldText('自分で指定'):worldText('会話から推定')):nearby?worldText("「{title}」のそば", {title:nearby.title}):worldText("{count}件のメッセージ", {count:resident.messageCount})));
    const railActivity=rail.get(resident.conversationId);if(railActivity){const railLabel=make('small',undefined,'village-rail-label');updateRailLabel(railLabel,resident.conversationId);copy.append(railLabel);}
    const delegates=delegationSummary(resident.delegation);if(delegates){copy.append(make('small',delegates,'village-native-delegates'));control.setAttribute('aria-label',worldText("{name}に話しかける · {details}", {name:resident.name,details:delegates}));row.dataset.nativeSubagents=String(resident.delegation.total);}
    control.append(portrait,copy);const records=button('',worldBinding('住民の記録'),()=>openResident(resident.conversationId),'village-resident-talk');records.dataset.villageRecord=resident.conversationId;records.setAttribute('aria-label',worldText("{name}の住民の記録を開く", {name:resident.name}));

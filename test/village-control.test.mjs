@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setImmediate as flushViewer } from "node:timers/promises";
 import { initVillage } from "../public/village.js";
+import { createResidentWork } from "../public/resident-work.js";
 import { villageIsland, village3DScene } from "../public/village-3d-scene.js";
 import { villageRiverWater, villageBridge } from "../public/world-terrain.js";
 import { VILLAGE_WORLD } from "../public/village-world.js";
@@ -45,6 +47,7 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, search, buil
     getClientRects() { return [this.getBoundingClientRect()]; }
     getBoundingClientRect() { return {width:1000,height:640,left:0,top:0,right:1000,bottom:640}; }
     append(...items) { for (const item of items) { item.parentElement=this; this.children.push(item); } }
+    get childElementCount() { return this.children.length; }
     add(item) { this.append(item); }
     replaceChildren(...items) { this.children=[]; this.append(...items); }
     setAttribute(key,value) { this.attributes.set(key,value); }
@@ -59,7 +62,10 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, search, buil
     close() { this.open=false;this.dispatch("close"); }
     focus() { document.activeElement=this; }
     contains(node) { return node===this||this.children.some(child=>child.contains?.(node)); }
-    matches(selector) { return selector[0]==="#" ? this.id===selector.slice(1) : selector===this.tagName; }
+    matches(selector) {
+      if(selector.endsWith('[open]'))return this.open&&this.matches(selector.slice(0,-6));
+      return selector[0]==="#" ? this.id===selector.slice(1) : selector===this.tagName;
+    }
     querySelectorAll(selector) { return this.children.flatMap(child=>[...(child.matches?.(selector)?[child]:[]),...(child.querySelectorAll?.(selector)||[])]); }
     querySelector(selector) { return this.querySelectorAll(selector)[0]||null; }
     remove() { if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(node=>node!==this); }
@@ -144,6 +150,101 @@ test('a building opens its own work without switching chats and rechecks permiss
   f.element('village-detail-close').click();
   action.click();
   assert.deepEqual(visits,['a']);
+});
+
+function workBuilding(t,desktop={isTauri:true}) {
+  const version='a'.repeat(64), preview='/api/resident-work/view/12345678-abcd-1234-1234-abcdef012345';
+  const chat={id:'library',characterName:'Aria',title:'Library',status:'completed',workMode:'work',workPermitFor:'library',
+    workRevisions:[version],activity:{id:'latest',workRevisions:[version]},messages:[{role:'user',text:'Books'}]};
+  const file={name:'index.html',kind:'app',version,fromWork:true,size:720,modified:100};
+  const calls=[], replies={
+    'resident-work/list':()=>({files:[file]}),
+    'resident-work/open':()=>({preview}),
+  };
+  let viewer;
+  const f=fixture(t,{extraChats:[chat],meetingOptions:{onOpenArtifacts:(...args)=>viewer.open(...args)}});
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'window');
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{desktop}});
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,'window',previous);else delete globalThis.window;});
+  viewer=createResidentWork({getChat:id=>f.chats.find(c=>c.id===id),api:async (route,data)=>{
+    calls.push([route,data]);return replies[route]();
+  }});
+  const site=f.root.querySelectorAll('button').find(button=>button.dataset.villageProject===chat.id);
+  return {...f,chat,file,calls,replies,preview,site,viewer,dialog:f.element('resident-work')};
+}
+
+test('one click on the marked building opens the current app, with files and the original record one step away',async t=>{
+  const f=workBuilding(t);
+  assert.equal(f.site.dataset.hasWork,'true');
+  assert.match(f.site.getAttribute('aria-label'),/Aria · 完成 · 成果物を開く/);
+  f.site.click();
+  await flushViewer();
+  assert.deepEqual(f.calls,[
+    ['resident-work/list',{id:f.chat.id}],
+    ['resident-work/open',{id:f.chat.id,version:f.file.version,source:false}],
+  ]);
+  const frame=f.dialog.querySelector('iframe');
+  assert.equal(frame.src,f.preview);
+  assert.equal(frame.getAttribute('sandbox'),'allow-scripts');
+  assert.equal(frame.referrerPolicy,'no-referrer');
+  assert.equal(f.element('village-detail-stage').textContent,'今回の作業で更新 · 完成');
+  f.element('resident-work-back').click();
+  await flushViewer();
+  assert.equal(f.dialog.querySelector('iframe'),null);
+  assert.equal(f.dialog.querySelectorAll('li').length,1);
+  assert.equal(f.calls.length,3,'back never opens the app a second time');
+  f.element('resident-work-close').click();
+  assert.equal(f.dialog.open,false);
+  assert.equal(f.element('village-detail').open,true);
+  f.element('village-open-artifacts').click();
+  await flushViewer();
+  assert.equal(f.dialog.querySelectorAll('li').length,1,'manual browsing still offers the source and file list');
+  assert.deepEqual(f.openedChats,[]);
+});
+
+test('a changed, ambiguous or older file requires explicit selection',async t=>{
+  const f=workBuilding(t);
+  for(const files of [[f.file,{...f.file,name:'copy.html'}],[{...f.file,fromWork:false}],
+                      [{...f.file,version:'b'.repeat(64)}],[{...f.file,name:'notes.md',kind:'text'}]]){
+    f.replies['resident-work/list']=()=>({files});
+    f.site.click();
+    await flushViewer();
+    assert.equal(f.dialog.querySelectorAll('li').length,files.length);
+    f.element('resident-work-close').click();
+    f.element('village-detail-close').click();
+  }
+  f.replies['resident-work/list']=()=>({files:[f.file]});
+  for(const patch of [{status:'failed'}, {status:'completed',activity:{id:'latest',workRevisions:[]}},
+                      {activity:{id:'new-task',workRevisions:[f.file.version]}}]){
+    Object.assign(f.chat,patch);
+    f.site.click();
+    await flushViewer();
+    assert.equal(f.dialog.querySelectorAll('li').length,1);
+    f.element('resident-work-close').click();
+    f.element('village-detail-close').click();
+  }
+  assert.ok(f.calls.every(([route])=>route==='resident-work/list'));
+});
+
+test('a browser never runs an app just by visiting a building',async t=>{
+  const f=workBuilding(t,null);
+  f.site.click();
+  await flushViewer();
+  assert.equal(f.dialog.querySelectorAll('li').length,1);
+  assert.deepEqual(f.calls,[['resident-work/list',{id:f.chat.id}]]);
+});
+
+test('revocation during direct open discards the pending document',async t=>{
+  const f=workBuilding(t,{isElectron:true});
+  let finish;
+  f.replies['resident-work/open']=()=>new Promise(resolve=>{finish=resolve;});
+  f.site.click();
+  await flushViewer();
+  f.chat.workMode='chat';
+  finish({preview:f.preview});
+  await flushViewer();
+  assert.equal(f.dialog.open,false);
+  assert.equal(f.dialog.querySelector('iframe'),null);
 });
 
 test('a resident record opens the correct work even without an estimated software building', t => {

@@ -1602,5 +1602,19 @@ if (supervised && process.stdin.readableEnded) {
  await shutdown();
 } else {
  if (supervised) { process.stdin.once('end',shutdown);process.stdin.resume(); }
+ // Upgrade existing deliveries after startup, without delaying the first window
+ // or changing the order of the user's conversations.
+ server.once('listening', () => setImmediate(async () => {
+  let dirty=false;
+  for (const chat of conversations.slice()) {
+   if (closing) return;
+   if (!chat.workRevisions?.length) continue;
+   if (await residentWork.restoreActivity(chat).catch(()=>false)) {
+    dirty=true;
+    broadcast('conversation',chat);
+   }
+  }
+  if (dirty && !closing) await save().catch(()=>{});
+ }));
  server.listen(requestedPort,'127.0.0.1',()=>{port=server.address().port;origin=`http://127.0.0.1:${port}`;if(supervised)console.log(JSON.stringify({type:'ready',port,origin}));console.log(`Personal Chat UI: ${origin}  |  Demo: ${origin}/?demo=1`);process.send?.({type:'ready',port,origin});});
 }

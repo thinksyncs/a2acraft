@@ -213,7 +213,7 @@ async fn desktop_request(
         if !sample_recorder::is_sample_url(&url, &state.origin) { return Err("Not the sample village".into()); }
         match action.as_str() {
             "sampleFrame" | "sampleDone" => return sample_recorder::request(window,action,value).await,
-            "windowState" | "useLanguage" | "settingsRead" | "uiRead" | "uiSave" | "mapRead" | "mapSave" | "flushRegistered" | "flushComplete" | "close" => {}
+            "windowState" | "useLanguage" | "settingsRead" | "uiRead" | "uiSave" | "mapRead" | "mapSave" | "flushRegistered" | "flushComplete" | "startupReady" | "close" => {}
             _ => return Err("Unavailable in a fictional recording".into()),
         }
     }
@@ -316,7 +316,9 @@ async fn desktop_request(
         "settingsRead" => {}
         "flushRegistered" => {
             state.close.lock().map_err(|e| e.to_string())?.registered = true;
-            // Only the real application installs the renderer's draft-save listener.
+            let _ = state.startup_events.send(StartupStage::SaveListenerReady);
+        }
+        "startupReady" => {
             let _ = state.startup_events.send(StartupStage::RendererReady);
         }
         "flushComplete" => {
@@ -380,15 +382,22 @@ enum StartupStage {
     BootstrapLoaded,
     AppNavigation,
     AppDocumentLoaded,
+    SaveListenerReady,
     RendererReady,
 }
 
 fn await_renderer(events: mpsc::Receiver<StartupStage>) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut last = StartupStage::LaunchRequested;
+    let mut save_ready = false;
+    let mut screen_ready = false;
     while let Ok(stage) = events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
         eprintln!("A2ACraft startup: {stage:?}");
-        if stage == StartupStage::RendererReady { return Ok(()); }
+        // Registration happens before the saved state and first view are loaded.
+        // The two IPC callbacks may arrive in either order.
+        save_ready |= stage == StartupStage::SaveListenerReady;
+        screen_ready |= stage == StartupStage::RendererReady;
+        if save_ready && screen_ready { return Ok(()); }
         last = last.max(stage);
     }
     Err(format!("{} ({last:?})", label("アプリ画面の起動を確認できませんでした。", "The app screen did not become ready.")))
@@ -420,15 +429,40 @@ mod startup_tests {
     }
 
     #[test]
-    fn finished_app_document_needs_the_renderer_registration() {
-        let (sent, events) = mpsc::channel();
-        sent.send(StartupStage::AppDocumentLoaded).unwrap();
-        drop(sent);
-        assert!(await_renderer(events).unwrap_err().contains("AppDocumentLoaded"));
+    fn startup_waits_for_both_the_save_listener_and_the_first_view() {
+        use StartupStage::*;
+        for stage in [AppDocumentLoaded, SaveListenerReady, RendererReady] {
+            let (sent, events) = mpsc::channel();
+            sent.send(stage).unwrap();
+            sent.send(stage).unwrap();
+            drop(sent);
+            assert!(await_renderer(events).unwrap_err().contains(&format!("{stage:?}")));
+        }
+        for stages in [[SaveListenerReady, RendererReady], [RendererReady, SaveListenerReady]] {
+            let (sent, events) = mpsc::channel();
+            for stage in stages { sent.send(stage).unwrap(); }
+            assert!(await_renderer(events).is_ok());
+        }
+    }
+}
 
-        let (sent, events) = mpsc::channel();
-        sent.send(StartupStage::RendererReady).unwrap();
-        assert!(await_renderer(events).is_ok());
+#[cfg(target_os = "macos")]
+fn startup_cover(window: &WebviewWindow, status: Option<&'static str>) -> Result<(), String> {
+    use std::ffi::{c_char, c_void, CString};
+    extern "C" {
+        fn a2acraft_startup_cover(view: *mut c_void, status: *const c_char) -> bool;
+    }
+    let status = status.map(CString::new).transpose().map_err(|e| e.to_string())?;
+    let (sent, result) = mpsc::sync_channel(1);
+    window.with_webview(move |webview| {
+        let text = status.as_ref().map_or(std::ptr::null(), |value| value.as_ptr());
+        // The borrowed AppKit objects and status text only live for this call.
+        let applied = unsafe { a2acraft_startup_cover(webview.inner().cast(), text) };
+        let _ = sent.try_send(applied);
+    }).map_err(|e| e.to_string())?;
+    match result.recv_timeout(Duration::from_secs(10)) {
+        Ok(true) => Ok(()),
+        _ => Err(label("起動画面を表示できませんでした。", "Could not display the startup screen.").into()),
     }
 }
 
@@ -490,6 +524,15 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         activations.listen(move || reveal_main(&handle));
     }
     let settings = read_profile_settings(&data_dir, practice.then_some(base_dir.as_path()))?;
+    #[cfg(target_os = "macos")]
+    if settings["uiLanguage"].as_str().is_none() {
+        extern "C" { fn a2acraft_prefers_japanese() -> bool; }
+        // No renderer is available yet to negotiate the system language.
+        if unsafe { a2acraft_prefers_japanese() } {
+            language::select("ja");
+            desktop_menu::translate(app)?;
+        }
+    }
     if let Some(lang) = settings["uiLanguage"].as_str() {
         language::select(lang);
         desktop_menu::translate(app)?;
@@ -557,7 +600,7 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
             })
             .inner_size(1280., 800.)
             .min_inner_size(920., 620.)
-            .visible(true)
+            .visible(!cfg!(target_os = "macos"))
             .incognito(true)
             .disable_drag_drop_handler()
             .initialization_script(script)
@@ -602,6 +645,12 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
             .on_download(|_, _| false)
             .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
             .build()?;
+    #[cfg(target_os = "macos")]
+    {
+        startup_cover(&window, Some(label("保存した会話と地図を読み込んでいます…", "Loading your saved chats and map…")))?;
+        window.show()?;
+        let _ = window.set_focus();
+    }
     let (backend, origin, credential, backend_exit) = backend::start(app, &data_dir, &settings, practice, demo, launch_mode)?;
     app.manage(Desktop {
         bridge_key,
@@ -625,6 +674,8 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     )?;
     crate::desktop_menu::restore_preferences(&window)?;
     #[cfg(target_os = "macos")]
+    startup_cover(&window, Some(label("作業画面を開いています…", "Opening your workspace…")))?;
+    #[cfg(target_os = "macos")]
     request_launch_session(&window, &Url::parse(&format!("{origin}{}", policy::SESSION_START_PATH))?, credential)?;
     #[cfg(not(target_os = "macos"))]
     {
@@ -632,6 +683,8 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         window.navigate(Url::parse(&format!("{origin}/{query}"))?)?;
     }
     await_renderer(wait_startup)?;
+    #[cfg(target_os = "macos")]
+    startup_cover(&window, None)?;
     #[cfg(target_os = "macos")]
     if recording { sample_recorder::start(&window)?; }
     std::thread::spawn(move || {
@@ -709,13 +762,24 @@ fn main() {
                     sample_recorder::stop(&handle, "startup");
                     let message: String = error.to_string().chars().take(240).collect();
                     eprintln!("A2ACraft startup failed: {message}");
+                    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogResult};
+                    let retry = label("再起動してやり直す", "Restart and Retry");
                     let handle_on_dismiss = handle.clone();
                     handle
                         .dialog()
                         .message(message)
                         .title(label("A2ACraft を起動できませんでした", "A2ACraft could not start"))
                         .kind(tauri_plugin_dialog::MessageDialogKind::Error)
-                        .show(move |_| handle_on_dismiss.exit(1));
+                        .buttons(MessageDialogButtons::OkCancelCustom(
+                            retry.into(), label("終了", "Quit").into(),
+                        ))
+                        .show_with_result(move |result| {
+                            if matches!(result, MessageDialogResult::Custom(s) if s == retry) {
+                                lifecycle::retry_startup(&handle_on_dismiss);
+                            } else {
+                                handle_on_dismiss.exit(1);
+                            }
+                        });
                 }
             });
             Ok(())

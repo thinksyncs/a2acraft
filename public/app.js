@@ -355,7 +355,7 @@ onLocaleChange(() => {
   if(subagentSample)chats=withAgentDelegationSample(chats,{enabled:true});
 });
 const workViewer=createResidentWork({api,getChat:id=>chats.find(chat=>chat.id===id)});
-const village=initVillage({api,demo,onOpenArtifacts:id=>workViewer.open(id),onResidentVisitChange:updateBirthCamera,isVillageReady:()=>historyLoaded,getWorkOffline:()=>serverUnavailable,onOpenWorkChat:openWorkConversation,onOpenWorkProject:(id,jobId)=>projects.openWork(id,jobId),encounterActions:{
+const village=initVillage({api,demo,onOpenArtifacts:workViewer.open,onResidentVisitChange:updateBirthCamera,isVillageReady:()=>historyLoaded,getWorkOffline:()=>serverUnavailable,onOpenWorkChat:openWorkConversation,onOpenWorkProject:(id,jobId)=>projects.openWork(id,jobId),encounterActions:{
   connected:()=>!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'&&!state.login&&state.policy?.ok,
   model:()=>$('#model').value,receive:receiveEncounters,openTodo:id=>switchView('todos',()=>todoView.open(id)),
 },initiative:{blocked:villageIdeaBlock,start:acceptVillageIdea},getState:villageState,getChats:()=>chats,onState:applyVillageState,onOpenChat:openResidentChat,onOpenQuest:openVillageQuest,onOpenTwin:()=>residentTwin.open(),onOpenHistory:()=>history.open({fromVillage:true}),onNavigate:visitVillageFacility,onOpenBoard:()=>projects.openBoard(),
@@ -2207,6 +2207,7 @@ async function startApp() {
     booting = false;
     $('#connect-screen').removeAttribute('data-booting');
     updateState();
+    desktop?.startupReady?.();
   }
 }
 void startApp();

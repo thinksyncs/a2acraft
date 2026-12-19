@@ -289,15 +289,20 @@ export function projectVillage(chats,overrides=[]){
     const created = chat.workMode === 'work' && chat.workPermitFor === chat.id && !chat.project &&
       Array.isArray(chat.workRevisions) && chat.workRevisions.length > 0;
     if(override?.kind!=='resident'&&(override?.kind==='software'||manualStage||development||created)){
-      const estimated=estimatedProgress(inspected),stage=manualStage||(created && estimated.stage==='planned'?'building':estimated.stage);
+      const delivered=created && status==='completed' && !chat.error &&
+        Array.isArray(chat.activity?.workRevisions) &&
+        chat.activity.workRevisions.some(version=>chat.workRevisions.includes(version));
+      const estimated=estimatedProgress(inspected);
+      const stage=manualStage||(delivered?'complete':created && estimated.stage==='planned'?'building':estimated.stage);
       const stageLabel=VILLAGE_STAGES.find(value=>value.id===stage).label;
       const evidence=manualStage?[{kind:'manual',text:worldText('建物の進み具合を手動で設定しています。')}]:estimated.evidence.length?estimated.evidence:[{kind:'planning',text:development||worldText('進み具合を示す記述がないため、構想として表示しています。')}];
       if (created && !manualStage) {
         if (!estimated.evidence.length && !development) evidence.length = 0;
-        evidence.unshift({kind:'workspace',text:worldText('この会話の作業でファイルが更新されました。')});
+        evidence.unshift({kind:'workspace',text:delivered?
+          worldText('今回の作業で成果物が保存されました。'):worldText('この会話の作業でファイルが更新されました。')});
       }
       resident.projectId='project:'+chat.id;
-      projects.push({id:resident.projectId,conversationId:chat.id,title,stage,stageLabel,source:manualStage?'manual':'estimated',evidence,seed,activity,topicKeywords:projectKeywords});
+      projects.push({id:resident.projectId,conversationId:chat.id,title,stage,stageLabel,source:manualStage?'manual':delivered?'workspace':'estimated',evidence,seed,activity,topicKeywords:projectKeywords});
       stats.stages[stage]++;
     }
     residents.push(resident);if(activity==='working')stats.working++;

@@ -44,3 +44,10 @@
   content:""; position:absolute; right:2px; top:2px; width:8px; height:8px;
   transform:rotate(45deg); background:#ffdf91; border:1px solid #553e20; box-shadow:0 0 8px #fabc4c;
 }
+/* At overview scale keep the compact diamond. Show the action when it fits. */
+.history-village .village-building[data-has-work] { container-type:inline-size }
+@container (min-width:96px) {
+  .history-village .village-building[data-has-work] .village-building-tag {
+    opacity:1; background:#142d2dec; border-color:#ebcb8b; color:#fff0c6;
+  }
+}

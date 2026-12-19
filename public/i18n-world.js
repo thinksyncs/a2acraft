@@ -1,6 +1,8 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "今回の作業で更新": "Updated during this task",
+  "今回の作業で成果物が保存されました。": "This task saved a new or updated file.",
   "この会話の作業でファイルが更新されました。": "Files changed during work in this conversation.",
   "王様にツールの許可を求める": "Ask the king for tool access",
   "一度だけ起動する": "Allow one launch",
@@ -333,7 +335,7 @@ const english = {
   "‹ 前の隊": "‹ Previous party",
   "次の隊 ›": "Next party ›",
   "隊の場所へ": "Locate party",
-  "建物の段階は会話からの推定です。": "Building stages are estimated from each chat.",
+  "建物の段階は会話や作業の記録に基づきます。": "Building stages reflect conversations and work records.",
   "道の先へ": "Destinations",
   "この会話を開く →": "Open chat →",
   "成果物を開く": "Open work",

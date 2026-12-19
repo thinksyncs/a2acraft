@@ -15,6 +15,18 @@ function action(text, click, primary = false) {
 }
 const allow = chat => chat?.workMode === 'work' && chat.workPermitFor === chat.id && !chat.project;
 
+// Only the building's explicit “Open work” action may skip the chooser.
+// Revisions in chat.workRevisions can belong to much older tasks.
+function currentApp(chat, files, activityId) {
+  if (!activityId || chat.status !== 'completed' || chat.error ||
+      chat.activity?.id !== activityId || files.length !== 1) return;
+  const [file] = files;
+  if (file.kind !== 'app' || file.fromWork !== true || !/\.html?$/i.test(file.name) ||
+      !/^[a-f0-9]{64}$/.test(file.version)) return;
+  const matches = versions => Array.isArray(versions) && versions.length === 1 && versions[0] === file.version;
+  if (matches(chat.workRevisions) && matches(chat.activity.workRevisions)) return file;
+}
+
 // This dialog belongs to the selected building. Destroy the previous document
 // on every transition, including Escape, permission changes and late replies.
 export function createResidentWork({api, getChat}) {
@@ -57,7 +69,7 @@ export function createResidentWork({api, getChat}) {
     p.setAttribute('role', 'status');
     return p;
   }
-  async function show(file, source = false) {
+  async function show(file, source = false, activityId) {
     refreshAccess();
     if (!id || !dialog.open) return;
     abort();
@@ -78,6 +90,11 @@ export function createResidentWork({api, getChat}) {
       if (current.signal.aborted) return;
       refreshAccess();
       if (!id || !dialog.open) return;
+      if (activityId && interactive) {
+        const app = currentApp(getChat(id), file ? [file] : reply.files, activityId);
+        if (!file && app) return show(app, false, activityId);
+        if (file && !app) return show(); // A newer turn arrived while opening.
+      }
       panel.replaceChildren();
       if (!file) {
         const list = make('ul');
@@ -133,12 +150,12 @@ export function createResidentWork({api, getChat}) {
   }
   return {
     refreshAccess,
-    open(chatId) {
+    open(chatId, {activityId} = {}) {
       if (!allow(getChat(chatId))) return;
       id = chatId;
       close.textContent = label('建物に戻る', 'Back to building');
       if (!dialog.open) dialog.showModal();
-      void show();
+      void show(null, false, activityId);
     },
   };
 }
