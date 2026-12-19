@@ -1,4 +1,5 @@
 // Invoked only by the Rust desktop host, over private stdin/stdout pipes.
+import {setDesktopResponsesCredential} from './responses-chat.mjs';
 import {handleDesktopLaunch} from './desktop-launch.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -42,6 +43,10 @@ const ui = createUiStateStore(jsonFile('ui-state.json'));
 const map = createMapStateStore(jsonFile('map-state.json'));
 const controls = createInterface({input:process.stdin, terminal:false});
 const handlers = {
+  replaceResponsesCredential: value => {
+    if (demo || stateOnly) throw Error('Responses credential is unavailable.');
+    return setDesktopResponsesCredential(value);
+  },
   uiRead: () => ui.read(),
   uiSave: value => ui.save(value),
   mapRead: value => map.read(value?.demo === demo ? demo : null),

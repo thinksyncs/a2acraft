@@ -1,16 +1,24 @@
 // Only pairs committed in this process are eligible for subsequent API calls.
 // Never infer cloud consent from imported messages, origin tags or Codex grants.
 export function createResponsesChat(key, request=globalThis.fetch) {
-  const history=new WeakMap();
+  let history=new WeakMap();
+  let lifetime=new AbortController();
   const model='gpt-4.1';
-  const ready=Boolean(key?.trim());
+  function replaceCredential(next) {
+    const previous=lifetime;
+    key=typeof next==='string'?next.trim():undefined;
+    history=new WeakMap();
+    lifetime=new AbortController();
+    previous.abort();
+  }
   function check() {
-    if (!ready) throw Error('Set A2ACRAFT_OPENAI_API_KEY and restart A2ACraft.');
+    if (!key?.trim()) throw Error('Set A2ACRAFT_OPENAI_API_KEY and restart A2ACraft.');
   }
   async function reply(chat,text,signal) {
     check();
+    const active=lifetime.signal;
     const input=[...(history.get(chat)||[]),{role:'user',content:text}];
-    const combined=AbortSignal.any([signal,AbortSignal.timeout(90000)]);
+    const combined=AbortSignal.any([signal,active,AbortSignal.timeout(90000)]);
     let data;
     try {
       combined.throwIfAborted();
@@ -24,6 +32,7 @@ export function createResponsesChat(key, request=globalThis.fetch) {
       combined.throwIfAborted();
     } catch(error) {
       signal.throwIfAborted();
+      if (active.aborted) throw Error('Responses API key changed. Retry if a key is configured.');
       if (error instanceof ResponseError) throw error;
       throw Error(combined.aborted?'Responses API timeout':'Responses API connection failed');
     }
@@ -33,15 +42,25 @@ export function createResponsesChat(key, request=globalThis.fetch) {
         .filter(value=>typeof value==='string').join('\n').trim();
     if (!answer) throw Error('Responses API returned no complete reply.');
     return {answer,commit(){
+      if (active.aborted) return;
       const turns=[...input,{role:'assistant',content:answer}].slice(-12);
       while (turns.reduce((n,t)=>n+t.content.length,0)>24000) turns.splice(0,2);
       history.set(chat,turns);
     }};
   }
-  return {model,check,reply};
+  return {model,check,reply,replaceCredential};
 }
 class ResponseError extends Error {
   constructor(status) {
     super('Responses API HTTP '+status+(status===401?' · Check API key.':status===429?' · Check rate limits and API credits.':''));
   }
+}
+
+// Private control channel in the packaged Tauri process; not an HTTP handler.
+let desktopCredentialSetter;
+export function bindDesktopResponsesCredential(setter) { desktopCredentialSetter=setter; }
+export function setDesktopResponsesCredential(value) {
+  if ((value!==null&&(typeof value!=='string'||!/^sk-[!-~]{5,1021}$/.test(value)))||!desktopCredentialSetter)
+    throw Error('Responses credential is unavailable.');
+  return desktopCredentialSetter(value);
 }

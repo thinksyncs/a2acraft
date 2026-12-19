@@ -4,15 +4,17 @@ fn main() {
         println!("cargo:rerun-if-changed=src/sample_snapshot.m");
         println!("cargo:rerun-if-changed=src/session_request.m");
         println!("cargo:rerun-if-changed=src/startup_cover.m");
+        println!("cargo:rerun-if-changed=src/responses_key.m");
         cc::Build::new()
             .file("src/browser_login.m")
             .file("src/sample_snapshot.m")
             .file("src/session_request.m")
             .file("src/startup_cover.m")
+            .file("src/responses_key.m")
             .flag("-fobjc-arc")
             .flag("-fblocks")
             .compile("a2acraft_sample_snapshot");
-        for framework in ["WebKit", "AppKit", "CoreGraphics", "ImageIO"] {
+        for framework in ["WebKit", "AppKit", "CoreGraphics", "ImageIO", "Security"] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
     }

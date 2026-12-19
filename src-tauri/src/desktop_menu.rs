@@ -21,6 +21,7 @@ struct Controls {
 
 fn title(id: &str) -> Option<&'static str> {
     Some(match id {
+        "responses-key" => label("Responses APIキーを設定…", "Set Responses API Key…"),
         "view" => label("表示", "View"),
         "window" => label("ウィンドウ", "Window"),
         "saved-reload" => label("画面を再読み込み", "Save and Reload"),
@@ -92,6 +93,9 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     ] {
         view.append(&MenuItem::with_id(app, id, title, true, Some(key))?)?;
     }
+
+    #[cfg(target_os = "macos")]
+    view.append(&MenuItem::with_id(app, "responses-key", title("responses-key").unwrap(), true, None::<&str>)?)?;
 
     let reading = CheckMenuItem::with_id(
         app,
@@ -216,6 +220,13 @@ pub(crate) fn handle(app: &AppHandle, event: MenuEvent) {
     };
     let action = event.id().as_ref();
     let result = match action {
+        #[cfg(target_os = "macos")]
+        "responses-key" => {
+            let Some(state) = app.try_state::<Desktop>() else { return; };
+            if !state.normal_profile || state.smoke || cfg!(debug_assertions) { return; }
+            configure_responses_key(app);
+            return;
+        }
         "recover-window" => reveal(&window),
         "diagnose-window" => { window_diagnostics::show(window); return; }
         "saved-reload" if app.try_state::<Desktop>().is_some() => {
@@ -235,4 +246,32 @@ pub(crate) fn handle(app: &AppHandle, event: MenuEvent) {
             .title("A2ACraft")
             .show(|_| {});
     }
+}
+
+#[cfg(target_os = "macos")]
+fn configure_responses_key(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(state) = handle.try_state::<Desktop>() else { return; };
+        let japanese = label("ja", "en") == "ja";
+        let result = (|| {
+            let action = crate::responses_key::configure(japanese)?;
+            if action == 0 { return Ok::<_, String>(()); }
+            let key = if action == 2 { serde_json::Value::Null } else {
+                crate::responses_key::read().map(serde_json::Value::String).unwrap_or(serde_json::Value::Null)
+            };
+            let saved_but_unreadable = action == 1 && key.is_null();
+            if state.request("replaceResponsesCredential", key).is_err() {
+                // Never leave a stale usable credential in an unresponsive backend.
+                state.backend.lock().unwrap_or_else(|e| e.into_inner()).take();
+                return Err("Restart A2ACraft.".into());
+            }
+            if saved_but_unreadable { return Err("Cannot read the saved key.".into()); }
+            Ok(())
+        })();
+        if result.is_err() {
+            handle.dialog().message(label("APIキーを適用できませんでした。設定を確認してアプリを再起動してください。", "Could not apply the API key. Check the setting and restart A2ACraft."))
+                .title("A2ACraft").show(|_| {});
+        }
+    });
 }

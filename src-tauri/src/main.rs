@@ -18,6 +18,8 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 mod backend;
+#[cfg(target_os = "macos")]
+mod responses_key;
 mod desktop_menu;
 mod language;
 use language::label;

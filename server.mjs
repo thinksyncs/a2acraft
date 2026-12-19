@@ -6,7 +6,7 @@ import {readFile,writeFile,mkdir,rename,realpath} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {randomUUID,timingSafeEqual,createHash} from 'node:crypto';
-import {createResponsesChat} from './responses-chat.mjs';
+import {createResponsesChat,bindDesktopResponsesCredential} from './responses-chat.mjs';
 import {checkPlan} from './policy.mjs';
 import {deliverSend} from './send-delivery.mjs';
 import {buildResidentContext} from './public/resident-companions.js';
@@ -545,6 +545,14 @@ function assertMapChatRecipient(squadId,conversation){
  if(!squad||squad.activityId||teamChatRecipient(squad,conversations)!==conversation)throw Error('隊の状態または担当者が変わりました。地図で隊を選び直してください。');
  if(conversation.project||conversation.workMode==='work')throw Error('地図では会話モードの担当者にだけ送信できます。');
 }
+bindDesktopResponsesCredential(async key=>{
+ const runs=[...activeLocalTurns.values()].filter(run=>run.cloud);
+ responsesChat.replaceCredential(key);
+ for(const run of runs) if(!run.saving) run.controller.abort();
+ // Wait for a commit already being written before acknowledging key removal.
+ await Promise.allSettled(runs.filter(run=>run.saving).map(run=>run.task));
+ return true;
+});
 async function submitLocalConversation(c,b,cloud=false){
  if(cloud&&(practice||b.model!==responsesChat.model||b.confirmed!==true))throw Error('Responses API request rejected.');
  const mode=cloud?'responses':'local';
@@ -558,7 +566,7 @@ async function submitLocalConversation(c,b,cloud=false){
   if(!cloud&&c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
    throw Error('取り込んだ会話をこの端末のモデルに渡すには、内容を確認してください。');
   if(activeLocalTurns.has(c.id)||conversationActive(c)||sharedExecutionBusy())throw Error('実行中の処理が完了してから送信してください。');
-  const run={id:c.id,controller:new AbortController(),saving:false};
+  const run={id:c.id,controller:new AbortController(),saving:false,cloud};
   executionRevision++;activeLocalTurns.set(c.id,run);
   run.task=(async()=>{
    c.status='starting';c.error=null;c.turnId=null;c.activity={id:randomUUID(),startedAt:Date.now(),completedAt:null};
