@@ -535,3 +535,12 @@ body[data-view="chat"] #chat-view:has(.empty[data-welcome=true]) {
 body[data-view="chat"]:not([data-town-tools="open"]) #toast {
   top:calc(var(--app-top, 0px) + 62px);bottom:auto;pointer-events:none;
 }
+
+#reply-provider-row:not([hidden]) {
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;
+  grid-column:1/-1;padding:6px 12px;border-bottom:1px solid #b0bdad38;
+}
+#reply-provider { color:#f0ecd9;background:#202a2b;border:1px solid #829793;
+  border-radius:7px;min-height:32px;padding:3px 8px;font:500 13px var(--chat-ui); }
+#reply-provider:focus-visible { outline:2px solid #e2c892;outline-offset:2px; }
+#responses-cost { color:#efd39b;font:500 12px/1.4 var(--chat-ui); }

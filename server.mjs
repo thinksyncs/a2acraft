@@ -6,6 +6,7 @@ import {readFile,writeFile,mkdir,rename,realpath} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {randomUUID,timingSafeEqual,createHash} from 'node:crypto';
+import {createResponsesChat} from './responses-chat.mjs';
 import {checkPlan} from './policy.mjs';
 import {deliverSend} from './send-delivery.mjs';
 import {buildResidentContext} from './public/resident-companions.js';
@@ -62,6 +63,8 @@ import {createRequire} from 'node:module';
 // Fixed identifiers only: never emit paths, saved content or provider output.
 function startupStage(stage){if(process.connected)process.send({type:'startup-progress',stage},()=>{});}
 startupStage('storage');
+const responsesChat=createResponsesChat(process.env.A2ACRAFT_OPENAI_API_KEY);
+delete process.env.A2ACRAFT_OPENAI_API_KEY;
 const root=path.dirname(fileURLToPath(import.meta.url)), requestedData=process.env.CHAT_UI_DATA_DIR?path.resolve(process.env.CHAT_UI_DATA_DIR):path.join(root,'.data');
 await mkdir(requestedData,{recursive:true,mode:0o700});
 const data=await realpath(requestedData),workspace=resolveWorkspaceDirectory(data,process.env.CHAT_UI_WORKSPACE_DIR);
@@ -243,16 +246,17 @@ function importHistories(histories,method,{archived=false,locale='ja'}={}){
 // connection opened to read local history never grants permission to run a model.
 const state={practice,executionMode:'local',connected:false,account:null,limits:null,models:[],updatedAt:null,error:null,login:null};
 let executionRevision=0;
+const codexUnavailable=()=>state.executionMode==='responses'?'Responses API · Codex features are disabled.':localModeReason;
 const localModeReason='ローカルモードではクラウドAIを実行しません。オンラインで実行するには接続設定で切り替えてください。';
 const localRpcMethods=new Set([
  'initialize','config/read','configRequirements/read','thread/list','thread/read','thread/turns/list','thread/items/list',
  'account/read','account/rateLimits/read','account/login/start','account/login/cancel','account/logout','model/list','turn/interrupt'
 ]);
 function modelPolicy(){
- return state.executionMode==='online'?checkPlan(state.account,state.limits):{ok:false,reason:localModeReason};
+ return state.executionMode==='online'?checkPlan(state.account,state.limits):{ok:false,reason:codexUnavailable()};
 }
 function requireOnline(){
- if(state.executionMode!=='online')throw Error(localModeReason);
+ if(state.executionMode!=='online')throw Error(codexUnavailable());
 }
 function conversationActive(chat){return ['starting','running','stopping'].includes(chat.status);}
 // A turn may finish streaming before the reply to turn/start and its delivery receipt are saved.
@@ -330,7 +334,7 @@ function skillInput(skills){return skills.map(({name,path})=>({type:'skill',name
 function consumeShot(c,skills){if(skills.some(skill=>skill.singleUse&&skill.id===c.armedSkillId))c.armedSkillId=null;}
 function rpc(method,params={}){return new Promise((resolve,reject)=>{
  // Check immediately before dispatch as mode may change across any earlier await.
- if(state.executionMode!=='online'&&!localRpcMethods.has(method))return reject(Error(localModeReason));
+ if(state.executionMode!=='online'&&!localRpcMethods.has(method))return reject(Error(codexUnavailable()));
  if(!proc?.stdin?.writable)return reject(Error('Codexに接続していません。'));
  const original=params;
  if(['thread/start','thread/resume','thread/fork'].includes(method))params=threadPermissionRequest(params,codexRequirements);
@@ -541,15 +545,17 @@ function assertMapChatRecipient(squadId,conversation){
  if(!squad||squad.activityId||teamChatRecipient(squad,conversations)!==conversation)throw Error('隊の状態または担当者が変わりました。地図で隊を選び直してください。');
  if(conversation.project||conversation.workMode==='work')throw Error('地図では会話モードの担当者にだけ送信できます。');
 }
-async function submitLocalConversation(c,b){
+async function submitLocalConversation(c,b,cloud=false){
+ if(cloud&&(practice||b.model!==responsesChat.model||b.confirmed!==true))throw Error('Responses API request rejected.');
+ const mode=cloud?'responses':'local';
  if(typeof b.text!=='string'||!b.text.trim()||b.text.length>8000||typeof b.model!=='string'||typeof b.requestId!=='string')throw Error('ローカル送信のモデル・本文・送信IDを確認してください。');
  if(c.project||b.attachmentIds?.length||b.residentVisit||b.mapSquadId!==undefined)throw Error('ローカルAIは選んだ会話の本文に対応しています。');
  const text=b.text.trim();
- return deliverSend(c,{kind:'local',requestId:b.requestId,model:b.model,text,senderId:b.senderId},async receipt=>{
+ return deliverSend(c,{kind:mode,requestId:b.requestId,model:b.model,text,senderId:b.senderId},async receipt=>{
   const attribution=senderAttribution(b.senderId);
-  if(closing||state.executionMode!=='local')throw Error('ローカルモードに切り替えてください。');
+  if(closing||state.executionMode!==mode)throw Error('Reply mode changed. Select the provider again.');
   if(historyImportIds.has(c.id))throw Error('履歴の保存が終わるまでお待ちください。');
-  if(c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
+  if(!cloud&&c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
    throw Error('取り込んだ会話をこの端末のモデルに渡すには、内容を確認してください。');
   if(activeLocalTurns.has(c.id)||conversationActive(c)||sharedExecutionBusy())throw Error('実行中の処理が完了してから送信してください。');
   const run={id:c.id,controller:new AbortController(),saving:false};
@@ -559,22 +565,27 @@ async function submitLocalConversation(c,b){
    try{
     await changed(c);emit();
     await residentTwin.interrupt();run.controller.signal.throwIfAborted();
-    const reply=await localInference.reply(c,text,b.model,run.controller.signal,()=>{c.status='running';return changed(c);});
+    let turn;
+    if(cloud){
+     c.status='running';await changed(c);
+     turn=await responsesChat.reply(c,text,run.controller.signal);
+    }
+    const reply=cloud?turn.answer:await localInference.reply(c,text,b.model,run.controller.signal,()=>{c.status='running';return changed(c);});
     run.controller.signal.throwIfAborted();
     run.saving=true;
     const now=Date.now(),messages=[...c.messages,
      {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution},
-     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,origin:'local-ai',provider:b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
-    const patch={messages,localModel:b.model,updatedAt:now,status:'completed',error:null,activity:{...c.activity,completedAt:now}};
+     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,origin:cloud?'responses':'local-ai',provider:cloud?'openai':b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
+    const patch={messages,...(cloud?{}:{localModel:b.model}),updatedAt:now,status:'completed',error:null,activity:{...c.activity,completedAt:now}};
     // Commit both messages and the idempotency receipt before exposing success.
     writing=writing.catch(()=>{}).then(async()=>{
      await writeConversations(conversations.map(chat=>chat===c?{...chat,...patch}:chat));
-     Object.assign(c,patch);broadcast('conversation',c);
+     Object.assign(c,patch);turn?.commit();broadcast('conversation',c);
     });
     await writing;
    }catch(error){
     c.status=run.controller.signal.aborted?'cancelled':'failed';
-    c.error=run.controller.signal.aborted?'ローカル生成を停止しました。':error.message;
+    c.error=run.controller.signal.aborted?(cloud?'Responses API stopped.':'ローカル生成を停止しました。'):error.message;
     await changed(c);throw Error(c.error);
    }finally{activeLocalTurns.delete(c.id);queueActivitySync();emit();}
   })();
@@ -1501,7 +1512,13 @@ const server=http.createServer(async(req,res)=>{
     if(b.allowCloud===true&&!activeLocalTurns.size&&revision===executionRevision){state.executionMode='online';emit();}
     return json(res,200,publicState());
    }
+   if(p==='/api/responses/mode'){
+    if(practice||b.confirmed!==true||publicState().active||activeLocalTurns.size||state.login)throw Error('Cannot switch to Responses API now.');
+    responsesChat.check();
+    executionRevision++;state.executionMode='responses';emit();return json(res,200,publicState());
+   }
    if(p==='/api/local-mode'){
+    if(state.executionMode==='responses'&&activeLocalTurns.size)throw Error('Stop the Responses API request first.');
     if(state.executionMode==='online'&&publicState().active)throw Error('実行中の処理を停止または完了してからローカルに切り替えてください。');
     executionRevision++;state.executionMode='local';emit();return json(res,200,publicState());
    }
@@ -1548,6 +1565,7 @@ const server=http.createServer(async(req,res)=>{
     if(b.arm)c.armedSkillId=skill.id;
     changed(c);return json(res,200,c);
    }
+   if(p==='/api/responses/send'){await submitLocalConversation(c,b,true);return json(res,200,{ok:true});}
    if(p==='/api/local/send'){await submitLocalConversation(c,b);return json(res,200,{ok:true});}
    if(p==='/api/stop'&&activeLocalTurns.has(c.id)){
     const activeLocalTurn=activeLocalTurns.get(c.id);

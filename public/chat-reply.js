@@ -75,3 +75,16 @@ export function initChatReply({readDraft, setDraft, showPermissions, switchLocal
     if (prompt.rows !== rows) prompt.rows = rows;
   };
 }
+
+// Keep showing the effective provider until the backend accepts the change.
+// Never submit or move a draft from this control.
+export function bindReplyProvider(picker,{current,local,online,responses}) {
+  picker.onchange=async()=>{
+    const next=picker.value;
+    picker.value=current();
+    if(picker.disabled||next===current())return;
+    if(next==='local')return local();
+    if(next==='online')return online();
+    if(next==='responses')return responses();
+  };
+}

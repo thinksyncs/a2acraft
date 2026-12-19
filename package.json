@@ -79,6 +79,7 @@
         "to": "backend",
         "filter": [
           "server.mjs",
+          "responses-chat.mjs",
           "backend-bootstrap.mjs",
           "desktop-launch.mjs",
           "public-assets.mjs",
