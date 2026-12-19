@@ -1,6 +1,9 @@
 name: Notarized macOS build
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/notarized-macos.yml']
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -373,3 +376,31 @@ jobs:
           tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
       - name: Exercise first launch from the downloaded ZIP
         run: scripts/verify-macos-first-launch.sh "$RUNNER_TEMP/public/A2ACraft.app"
+
+  notice-boards:
+    if: github.repository == 'thinksyncs/a2acraft' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.before == 'af50422b5eaa9059386f26c0ba60178a9738fab3' && github.workflow_sha == github.sha))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *runner_rules
+      - name: Get the board code and tests over HTTPS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
+          tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
+      - name: Check Japanese and English boards at 390 and 1280 pixels
+        env:
+          UX_OUTPUT_DIR: ${{ runner.temp }}/notice-boards
+        run: |
+          python3 -m venv "$RUNNER_TEMP/board-check"
+          "$RUNNER_TEMP/board-check/bin/pip" install --disable-pip-version-check playwright==1.62.0
+          "$RUNNER_TEMP/board-check/bin/python" site/try/test_boards.py
+      - name: Retain the isolated board views
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: notice-boards
+          path: ${{ runner.temp }}/notice-boards
+          retention-days: 3
+          if-no-files-found: warn

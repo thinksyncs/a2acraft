@@ -1,22 +1,8 @@
 // Shared landmarks and terrain for the pixel map and the leader's 3D view.
 // Coordinates are world units; this module has no drawing or browser state.
 import {VILLAGE_PLACES, VILLAGE_WORLD} from './village-world.js';
-export const homesAt = [[91,206],[84,382],[91,555],[208,80],[357,83],[500,84],
-  [650,82],[775,82],[955,194],[959,344],[957,508],[197,613]];
-export const villageBridge = {x:812,y:379,w:144,h:38,railX:810,railWidth:148,railY:[376,416]};
-
-export function villageRoadRects() {
-  const roads = [
-    {x:138,y:215,w:676,h:31}, {x:0,y:385,w:816,h:31},
-    {x:956,y:385,w:44,h:31}, {x:138,y:555,w:678,h:31},
-    {x:295,y:0,w:31,h:588,vertical:true}, {x:615,y:98,w:31,h:490,vertical:true},
-    {x:135,y:215,w:24,h:364,vertical:true}, {x:805,y:215,w:24,h:364,vertical:true},
-    {x:488,y:570,w:25,h:70,vertical:true},
-  ];
-  for (const y of [180,350,520]) for (const x of [230,390,550,710])
-    roads.push({x:x-8,y:y+5,w:16,h:36,vertical:true});
-  return roads;
-}
+import {homesAt,districtLanes, outskirtsLanes, villageBridge} from './village-lanes.js';
+export {homesAt, villageBridge} from './village-lanes.js';
 
 // Surveyed bends above and below the occupied district. The bridge and the
 // developed banks keep their established coordinates through the village and its outskirts.
@@ -83,6 +69,18 @@ const random = seed => {
   return () => {value=(Math.imul(value,1664525)+1013904223)>>>0;return value/4294967296;};
 };
 
+// Remove a whole tree or rock when a resident settles there. Both camera
+// projections use the same footprint so the atlas never slices a tree in half.
+export function sceneryOutsideClearings(clearings) {
+  const patches=clearings.flatMap(c=>c.patches||[]);
+  return item=>{
+    if(item.kind==='clearing')return true;
+    const size=item.size||1,box=['woodland','mountain-range'].includes(item.kind)?{left:item.x,right:item.x+item.width,top:item.y,bottom:item.y+item.depth}:
+      {left:item.x-22*size,right:item.x+22*size,top:item.y-58*size,bottom:item.y+10*size};
+    return !patches.some(p=>box.left<p.right&&box.right>p.left&&box.top<p.bottom&&box.bottom>p.top);
+  };
+}
+
 export function districtScenery(homes=0) {
   const scenery=[{kind:'well',x:489,y:414},
     {kind:'field',x:47,y:93,w:94,h:51,width:94,depth:51,tone:1},
@@ -90,40 +88,38 @@ export function districtScenery(homes=0) {
     {kind:'field',x:42,y:442,w:88,h:49,width:88,depth:49,tone:1}];
   for(const [index,[x,y]] of homesAt.slice(0,Math.max(0,Math.min(12,Math.floor(homes)))).entries())
     scenery.push({kind:'cottage',x,y,tone:index});
+  // Small orchards frame the square and keep road entrances clear.
+  for(const [x,y] of [[256,331],[358,333],[598,329],[679,340],[256,166],[704,499],[450,166],[520,515],[200,490],[448,498],[752,175],[353,505]]){
+    scenery.push({kind:'tree',x,y,size:1.04,tone:0},{kind:'tree',x:x+11,y:y+10,size:.76,tone:1});
+  }
   // One dedicated scenery sequence is shared by both renderers. Changing grass
   // texture density must never move the landmarks seen from the other view.
   const rng=random(58377);
-  for(let i=0;i<45;i++){
-    const y=45+i*14,x=i%2?12+rng()*24:965+rng()*30;
-    if(y>365&&y<450)continue;
-    scenery.push(i%3?{kind:'tree',x,y,size:.65+rng()*.45,tone:i%2}:
-      {kind:'pine',x,y,size:.85+rng()*.25});
+  // Uneven wooded pockets replace the straight rows around the old grid.
+  for(const [cx,cy,rx,ry,count] of [
+    [28,204,26,43,5],[29,540,23,43,5],[221,66,35,56,6],[135,34,85,23,6],
+    [425,99,68,54,10],[647,60,90,39,8],[780,145,28,60,5],
+    [971,159,22,110,7],[981,553,15,62,4],[710,570,55,49,8],
+    [565,624,24,10,3],[333,625,35,10,4],[675,493,14,22,3],
+  ]){
+    for(let i=0;i<count;i++){
+      const x=cx+(rng()*2-1)*rx,y=cy+(rng()*2-1)*ry,river=villageRiverSection(y);
+      if(x>river.left-18&&x<river.right+18)continue;
+      scenery.push({kind:rng()<.28?'pine':'tree',x,y,size:.82+rng()*.68,tone:i%2});
+    }
   }
-  for(let i=0;i<30;i++){
-    const x=42+i*32,y=23+(i%4)*9;
-    if(x>270&&x<348)continue;
-    scenery.push(i%3===0?{kind:'pine',x,y:y+26,size:.7+rng()*.4}:
-      {kind:'tree',x,y:y+24,size:.65+rng()*.35});
-  }
-  for(const [x,y,size] of [[164,153,.7],[783,148,.8],[177,331,.68],[780,324,.8],
+  for(const [x,y,size] of [[164,151,.8],[783,148,.8],[199,333,.7],[795,314,.8],
     [183,496,.75],[778,492,.75],[366,610,.8],[569,618,.9],[761,612,.75]])
     scenery.push({kind:'tree',x,y,size,tone:1});
-  for(const [x,y,size] of [[823,75,.8],[816,474,.8],[826,600,.6],[155,601,.7],[938,89,.7]])
+  for(const [x,y,size] of [[823,75,.8],[792,474,.8],[802,600,.6],[155,601,.7],[960,309,.7]])
     scenery.push({kind:'rock',x,y,size});
   return scenery.map((item,index)=>({...item,id:'terrain:'+index}));
 }
 
 export function districtTerrainGeometry(place={x:0,y:0}, {population=0}={}) {
   const ox=place.x||0,oy=place.y||0;
-  const point=(x,y)=>({x:x+ox,y:y+oy});
-  const roadRects=villageRoadRects();
-  const roads=roadRects.map(({x,y,w,h,vertical})=>({width:vertical?w:h,
-    points:vertical?[point(x+w/2,y),point(x+w/2,y+h)]:[point(x,y+h/2),point(x+w,y+h/2)]}));
-  // The square and timber deck are also walking surfaces, not separate routes.
-  roads.push({width:63,points:[point(420,417.5),point(568,417.5)]});
-  roads.push({width:villageBridge.h,height:1.5,kind:'bridge',
-    points:[point(villageBridge.x,villageBridge.y+villageBridge.h/2),
-      point(villageBridge.x+villageBridge.w,villageBridge.y+villageBridge.h/2)]});
+  const local=districtLanes(Math.ceil(population/8));
+  const roads=ox||oy?local.map(road=>({...road,points:road.points.map(p=>({x:p.x+ox,y:p.y+oy}))})):local;
   // Existing mesh ground cutting uses rectangles. Fine strips follow the same
   // polygon to within one world unit without flattening it to a wide channel.
   const water=villageRiverWater(0,640,place);
@@ -180,19 +176,6 @@ export function developmentScenery(bounds, {districts=[],roads=[],facilities=[]}
   return result.sort((a,b)=>a.y-b.y||a.x-b.x||a.id.localeCompare(b.id));
 }
 
-export function villageOutskirtsRoadRects() {
-  const tavern=VILLAGE_PLACES.find(place=>place.id==='tavern');
-  const castle=VILLAGE_PLACES.find(place=>place.id==='castle');
-  const weapon=VILLAGE_PLACES.find(place=>place.id==='weapon');
-  return [
-    {x:tavern.x-15,y:385,w:-tavern.x+15,h:31},
-    {x:956,y:385,w:castle.x-956+15,h:31},
-    {x:295,y:weapon.entrance.y-15,w:31,h:-weapon.entrance.y+15,vertical:true},
-    {x:295,y:weapon.entrance.y-15,w:weapon.x-295+16,h:31},
-    ...VILLAGE_PLACES.map(place=>({x:place.x-16,y:place.y,w:32,h:place.entrance.y-place.y,vertical:true})),
-  ];
-}
-
 function outskirtsClearings() {
   return VILLAGE_PLACES.map(place=>{
     const rx=place.id==='castle'?189:185,ry=place.id==='castle'?157:125;
@@ -213,12 +196,22 @@ export function villageOutskirtsLandmarks() {
     {kind:'cottage',x:-90,y:345,tone:0}, {kind:'well',x:-267,y:480},
     {kind:'signpost',x:-49,y:472,width:39,height:31,depth:4,direction:-1},
     {kind:'signpost',x:1042,y:472,width:39,height:31,depth:4,direction:1},
-    {kind:'signpost',x:346,y:1,width:29,height:30,depth:4,direction:0},
+    {kind:'signpost',x:368,y:17,width:29,height:30,depth:4,direction:0},
   ];
   for(const [x,y,size]of[[-614,269,1.15],[-590,432,.95],[-243,211,1.1],[-178,529,.8],
     [1092,309,.9],[1137,478,1.2],[1699,354,1.15],[1617,509,1.1]])objects.push({kind:'tree',x,y,size,tone:1});
   for(const [x,y,size]of[[1150,205,1.1],[1670,204,1.2],[1263,117,1],[1083,503,.9],
     [211,-203,1.1],[261,-319,1.2],[720,-279,1.1],[706,-82,.95]])objects.push({kind:'pine',x,y,size});
+  const rng=random(73085);
+  for(const [cx,cy,n,extent] of [
+   [-543,311,6,43],[-332,278,6,37],[-370,518,7,48],[-33,277,5,36],
+   [263,-90,4,32],[383,-176,5,35],[543,17,5,50],[613,-126,5,31],
+   [1100,299,6,46],[1203,474,9,46],[1313,256,6,33],[1551,408,8,60],
+   [116,671,7,36],[410,692,5,28],[596,695,5,32],
+  ])for(let i=0;i<n;i++){
+    const x=cx+(rng()*2-1)*extent,y=cy+(rng()*2-1)*extent;
+    objects.push({x,y,kind:rng()>.26?'tree':'pine',tone:i%2,size:.79+rng()*.76});
+  }
   return objects.map((item,index)=>({...item,id:'outskirts:'+index}));
 }
 
@@ -231,9 +224,9 @@ export function villageSurroundingsScenery(bounds=VILLAGE_WORLD) {
       const x=gx*46+Math.floor(rng()*28),y=gy*54+Math.floor(rng()*32),chance=rng();
       const channel=villageRiverSection(y);
       if(x>channel.left-20&&x<channel.right+20)continue;
-      if(x>-470&&x<1490&&y>365&&y<470)continue;
-      if(x>265&&x<350&&y>-130&&y<100)continue;
-      if(x>280&&x<535&&y>-125&&y<-40)continue;
+      if(x>-470&&x<1490&&y>336&&y<478)continue;
+      if(x>250&&x<367&&y>-130&&y<100)continue;
+      if(x>280&&x<535&&y>-125&&y<-10)continue;
       if(VILLAGE_PLACES.some(place=>Math.abs(x-place.x)<217&&y>place.y-275&&y<place.y+165))continue;
       if(x>-255&&x<-65&&y>280&&y<540)continue;
       const clearing=Math.sin(x/137)+Math.cos(y/161)>1.15;
@@ -252,10 +245,8 @@ export function villageSurroundingsScenery(bounds=VILLAGE_WORLD) {
 let cachedVillageOutskirts;
 export function villageOutskirtsGeometry() {
   if(cachedVillageOutskirts)return cachedVillageOutskirts;
-  const roadRects=villageOutskirtsRoadRects(),clearings=outskirtsClearings(),landmarks=villageOutskirtsLandmarks();
-  const roads=roadRects.map(({x,y,w,h,vertical})=>({width:vertical?w:h,
-    points:vertical?[{x:x+w/2,y},{x:x+w/2,y:y+h}]:[{x,y:y+h/2},{x:x+w,y:y+h/2}]}));
-  return cachedVillageOutskirts={roadRects,roads,clearings,landmarks,
+  const clearings=outskirtsClearings(),landmarks=villageOutskirtsLandmarks();
+  return cachedVillageOutskirts={roads:outskirtsLanes,clearings,landmarks,
     water:[...villageRiverWater(VILLAGE_WORLD.top,0),...villageRiverWater(640,VILLAGE_WORLD.bottom)],
     scenery:[...clearings,...landmarks,...villageSurroundingsScenery(VILLAGE_WORLD)]};
 }

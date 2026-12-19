@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as flushViewer } from "node:timers/promises";
+import { closestRoadPoint } from "../public/world-road-walk.js";
+import { highStreet } from "../public/village-lanes.js";
 import { initVillage } from "../public/village.js";
 import { createResidentWork } from "../public/resident-work.js";
 import { villageIsland, village3DScene } from "../public/village-3d-scene.js";
@@ -316,6 +318,33 @@ test("a castle map report opens the matching squad card without taking control, 
   assert.equal(f.element("village-quest-peek").hidden, true);
 });
 
+test("a fresh village opens close to the square and still offers the entire island", t => {
+  const f=fixture(t,{saved:{camera:null}});
+  const initial=f.camera();
+  assert.ok(Number(initial.zoom)>1 && Math.abs(Number(initial.x)-490)<50);
+  f.element("village-fit").click();
+  assert.ok(Number(f.camera().zoom)<1);
+  f.reload({camera:{x:620,y:410,zoom:.75}});
+  assert.deepEqual(f.camera(),{x:"620.0",y:"410.0",zoom:"0.75"});
+});
+
+test("the castle guide follows the market bends, crosses the deck and navigates only on arrival",async t=>{
+  const f=fixture(t);
+  f.element("village-castle").click();
+  assert.deepEqual(f.navigations,[]);
+  const market=[],deck=[];
+  for(let i=0;i<135&&!f.navigations.length;i++){
+    f.advance(1,300);await Promise.resolve();
+    const p=f.hero();
+    if(p.x>540&&p.x<800&&closestRoadPoint(p,[highStreet]).distance<2)market.push(p.y);
+    if(p.x>villageBridge.x+20&&p.x<villageBridge.x+villageBridge.w-20)deck.push(p.y);
+  }
+  assert.ok(market.length>=3 && Math.max(...market)-Math.min(...market)>6);
+  assert.ok(deck.length>0 && deck.every(y=>y>=villageBridge.y&&y<=villageBridge.y+villageBridge.h));
+  assert.equal(f.root.dataset.arrivedPlace,"castle");
+  assert.deepEqual(f.navigations,["castle"]);
+});
+
 test("Island overview changes the camera without cancelling the party walk",t=>{
   const f=fixture(t);f.element("village-canvas").dispatch("keydown",{key:"d"});f.advance(6);
   const before=f.party(),leader=f.hero();assert.equal(before.length,3);assert.ok(leader.x>510&&leader.x<550);
@@ -577,7 +606,7 @@ test('sample outing follows the main footpath and reaches a resident through the
   for(let i=0;i<100&&f.root.dataset.encounterStatus!=='talking';i++){
     f.advance(1,300);await Promise.resolve();
     const hero=f.hero();
-    if(Math.abs(hero.y-400.5)<2)lanePositions.push(hero.x);
+    if(closestRoadPoint(hero,[highStreet]).distance<2)lanePositions.push(hero.x);
   }
   assert.ok(Math.max(...lanePositions)-Math.min(...lanePositions)>80,'a continuous part of the trip traverses the visible lane');
   assert.equal(f.root.dataset.encounterStatus,'talking');

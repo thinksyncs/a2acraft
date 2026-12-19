@@ -108,3 +108,85 @@ test('a conversation clearing shades each dry patch without painting outside its
   assert.deepEqual(stops.at(-1),[1,'#78924f']);
   assert.deepEqual(drawn.map(row=>row.map(Math.round)),patches.map(p=>[p.left,p.top,p.right-p.left,p.bottom-p.top]));
 });
+
+test('a single world-aligned meadow covers the outer island and the visible dry strips of a work plot',t=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'OffscreenCanvas'),textures=[];
+  class Canvas {
+    constructor(width,height){this.width=width;this.height=height;}
+    getContext(){return {fillRect(){},putImageData(image){textures.push(image);}};}
+  }
+  Object.defineProperty(globalThis,'OffscreenCanvas',{value:Canvas,configurable:true});
+  t.after(()=>original?Object.defineProperty(globalThis,'OffscreenCanvas',original):delete globalThis.OffscreenCanvas);
+  const screen=context(),pattern={},covered=[];
+  let patterns=0;
+  screen.createImageData=(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)});
+  screen.createPattern=(canvas,repeat)=>{
+    assert.equal(repeat,'repeat');
+    assert.ok(canvas.width<=1024&&canvas.height<=1024);
+    patterns++;
+    return pattern;
+  };
+  screen.createRadialGradient=()=>({addColorStop(){}});
+  screen.fillRect=function(...box){
+    if(this.fillStyle===pattern)covered.push({box,transform:this.getTransform()});
+  };
+  const viewport={left:3750,right:4350,top:-1700,bottom:-1200,zoom:1};
+  const island={bounds:{left:-6000,right:6000,top:-4000,bottom:4000}};
+  const patches=[{left:3854,right:3966,top:-1600,bottom:-1584},
+    {left:3838,right:3982,top:-1584,bottom:-1450},{left:3854,right:3966,top:-1450,bottom:-1434}];
+  const clearings=[{id:'conversation-clearing:work',patches},
+    {id:'conversation-clearing:far',patches:[{left:0,right:150,top:0,bottom:180}]}];
+  for(const dx of [0,80]){
+    const view={...viewport,left:viewport.left+dx,right:viewport.right+dx};
+    screen.setTransform(1,0,0,1,-view.left,-view.top);
+    drawVillageIslandBackground(screen,island,{viewport:view});
+    drawVillageWorld(screen,{backgroundPainted:true,viewport:view,clearings,motion:false,outskirtsVisible:false});
+    const frame=covered.splice(0);
+    assert.deepEqual(frame.map(fill=>fill.box),[[view.left,view.top,600,500],
+      ...patches.map(p=>[p.left,p.top,p.right-p.left,p.bottom-p.top])]);
+    assert.ok(frame.every(fill=>fill.transform.a===1&&fill.transform.d===1&&
+      fill.transform.e===-view.left&&fill.transform.f===-view.top),'the clearing keeps the island grain at world scale');
+  }
+  assert.equal(patterns,1);
+  assert.equal(textures.length,1,'no texture rebuild on camera movement');
+  const {data,width,height}=textures[0],tones=new Set();
+  for(let i=0;i<data.length;i+=4*137){
+    assert.equal(data[i+3],255);
+    tones.add(data[i+1]);
+  }
+  assert.ok(tones.size>=32,'visible variation in the pasture');
+  const green=(x,y)=>data[(y*width+x)*4+1];
+  for(let i=0;i<width;i+=17){
+    assert.ok(Math.abs(green(0,i)-green(width-1,i))<20);
+    assert.ok(Math.abs(green(i,0)-green(i,height-1))<20);
+  }
+});
+
+test('the market road covers the lot apron, and only nearby lot changes rebuild the valley',t=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'OffscreenCanvas');
+  class Canvas {
+    constructor(width,height){this.width=width;this.height=height;this.context=context();}
+    getContext(){return this.context;}
+  }
+  Object.defineProperty(globalThis,'OffscreenCanvas',{configurable:true,value:Canvas});
+  t.after(()=>original?Object.defineProperty(globalThis,'OffscreenCanvas',original):delete globalThis.OffscreenCanvas);
+  const viewport={left:120,right:720,top:0,bottom:550,zoom:1};
+  const lot={id:'conversation-clearing:work',patches:[{left:318,right:462,top:270,bottom:436}]};
+  const far={id:'conversation-clearing:far',patches:[{left:4500,right:4570,top:10,bottom:90}]};
+  function frame(clearings){
+    const screen=context();
+    drawVillageIslandBackground(screen,villageIsland(),{population:1,viewport,clearings});
+    const road=screen.calls.find(c=>c.key==='drawImage'&&c.args[1]===-700);
+    assert.ok(road);
+    if(clearings.includes(lot)){
+      const apron=screen.calls.findIndex(c=>c.key==='translate'&&c.args[0]===390&&c.args[1]===353);
+      assert.ok(apron>=0 && apron<screen.calls.indexOf(road),'a clearing must never erase a street');
+    }
+    return road.args[0];
+  }
+  const empty=frame([]),occupied=frame([lot]);
+  assert.notEqual(occupied,empty);
+  assert.equal(frame([lot,far]),occupied);
+  assert.equal(frame([structuredClone(lot)]),occupied);
+  assert.notEqual(frame([]),occupied);
+});

@@ -131,7 +131,12 @@ export function initTown({api,demo=false,getModel=()=>({}),getState,getChats,get
   const stopAction=boardAction('town-board-stop',worldBinding('進行中のクエストを停止'),()=>changeBoard('board/stop',{}));
   const acknowledgeAction=boardAction('town-board-acknowledge',worldBinding('記録を確認して巡回を再設定'),()=>changeBoard('board/acknowledge',{id:getState().boardDispatch?.active?.id}));
   boardControl.append(autoLabel,text('p',worldBinding('ONにすると、お城やTeamsから登録した未着手のクエストに合う仲間が集まります。役割ごとに処理し、最後にリーダーがまとめます。Teamsへの返信は、内容を確認してから送信します。OFFは新しい募集を止めます。')),boardStatus,boardReason,boardReasons,boardActions);
-  boardDialog.append(boardTitle,text('p',worldBinding('お城やTeamsから届いた仕事です。元の依頼、仲間の進行、成果をここから確認できます。')),boardControl,boardItems,boardEmpty,boardClose);document.body.append(boardDialog);
+  const boardHeader=text('header',''),boardMeter=text('div','','town-board-meter');
+  const boardTally=text('span',''),boardProgress=document.createElement('progress');
+  boardProgress.setAttribute('aria-hidden','true');
+  boardMeter.append(boardTally,boardProgress);
+  boardHeader.append(boardTitle,boardClose);
+  boardDialog.append(boardHeader,text('p',worldBinding('お城やTeamsから届いた仕事です。元の依頼、仲間の進行、成果をここから確認できます。')),boardControl,boardMeter,boardItems,boardEmpty);document.body.append(boardDialog);
   const boardBanner=text('button','','town-board-run-banner');boardBanner.type='button';boardBanner.id='town-board-run-banner';boardBanner.hidden=true;boardBanner.onclick=()=>{if(activity.scene?.phase==='reported'&&reportRecord){reportOpen.click();}else if(boardActive()?.origin==='party'&&onProgress){navigating=true;stopAnimation();onProgress();}else openBoard();};map.append(boardBanner);
   const activityStatus=text('span','');activityStatus.id='town-activity-status';activityStatus.setAttribute('role','status');boardBanner.append(activityStatus);boardBanner.classList.add('town-activity-status');
   const workIcon=(id,className,viewBox='0 0 24 24')=>{const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),use=document.createElementNS(ns,'use');svg.setAttribute('viewBox',viewBox);svg.setAttribute('class',className);svg.setAttribute('aria-hidden','true');use.setAttribute('href','/assets/town-work.svg#'+id);svg.append(use);return svg;};
@@ -204,16 +209,23 @@ export function initTown({api,demo=false,getModel=()=>({}),getState,getChats,get
   function renderBoard(){
     renderBoardDispatch();
     const state=getState(),items=boardTodos(),progress=new Map(items.filter(item=>item.source.provider==='teams').map(item=>[item.id,teamsQuestProgress(item,state)]));
-    const key=JSON.stringify(items.map(item=>[item.id,item.title,item.status,item.source,progress.get(item.id),item.runs?.at(-1)?.status]));
+    const key=getLocale()+JSON.stringify(items.map(item=>[item.id,item.title,item.status,item.source,progress.get(item.id),item.runs?.at(-1)?.status]));
     const hasReadyPlan=(getState().todos?.plans||[]).some(plan=>plan.status==='ready');
     boardEmpty.hidden=Boolean(items.length);boardCreate.disabled=boardBusy;
     boardEmptyGuidance.textContent=hasReadyPlan?worldText('クエスト案は作成済みです。お城で内容を確認し、「この内容でTODOに登録」を押してください。'):worldText('お城でクエストを作成・TODO登録するか、Teamsの依頼を掲示板に登録してください。');
     const pending=items.filter(item=>item.source.provider==='teams'?progress.get(item.id)?.phase!=='sent':item.status!=='done').length;
     $('#town-board-count').textContent=String(pending);$('#town-board-count').setAttribute('aria-label',worldText("未完了の依頼 {n}件（Teamsは返信送信まで）", {n:pending}));
-    if(key===boardKey)return;boardKey=key;const focused=boardItems.contains(document.activeElement)?{todoId:document.activeElement.dataset.todoId,draftId:document.activeElement.dataset.teamsDraft}:null;
+    if(key===boardKey)return;boardKey=key;
+    // A Teams draft is still open until the approved reply has been sent.
+    boardMeter.hidden=!items.length;
+    boardProgress.max=items.length||1;
+    boardProgress.value=items.length-pending;
+    boardTally.textContent=worldText('完了 {done} / {total}件',{done:items.length-pending,total:items.length});
+    const focused=boardItems.contains(document.activeElement)?{todoId:document.activeElement.dataset.todoId,draftId:document.activeElement.dataset.teamsDraft}:null;
     boardItems.replaceChildren(...items.map(item=>{const button=text('button','','town-board-item');button.type='button';button.dataset.todoId=item.id;
       const teams=item.source.provider==='teams',flow=progress.get(item.id),run=item.runs?.at(-1);
       const label=flow?.label||(run?.status==='paused'?worldText('中断中'):({todo:worldText('未着手'),doing:worldText('進行中'),done:worldText('完了')})[item.status]||item.status);
+      button.dataset.phase=flow?.phase||(run?.status==='paused'?'paused':item.status);
       const title=teams?item.title.replace(/^Teams:\s*/,''):item.title;
       button.append(text('strong',(teams?'Teams · ':`${item.source.order} / ${item.source.total} · `)+title),text('span',label),text('small',worldText('残す成果：')+item.source.artifact));
       if(flow?.detail)button.append(text('small',flow.detail));

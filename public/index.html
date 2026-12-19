@@ -43,6 +43,7 @@
 <link rel="stylesheet" href="/connect-screen.css">
 <link rel="stylesheet" href="/chat-surface.css">
 <link rel="stylesheet" href="/resident-visit.css">
+<link rel="stylesheet" href="/notice-board.css">
 </head>
 <body data-motion="full">
 <section id="connect-screen" aria-labelledby="connect-title" aria-busy="true">
@@ -195,7 +196,7 @@
           <button class="town-place town-spell" type="button" data-town-destination="spell" aria-label="呪文屋へ移動" data-i18n-aria-label="shell.town.visitSpells"><svg viewBox="0 0 224 164" preserveAspectRatio="none" aria-hidden="true"><use href="/assets/town.svg#spell-room" width="224" height="164"/></svg><strong data-i18n="shell.town.spells">呪文屋</strong><small data-i18n="shell.town.spellsIntro">知識を呪文にする</small></button>
           <button class="town-place town-tavern" type="button" data-town-destination="tavern" aria-label="酒場へ移動" data-i18n-aria-label="shell.town.visitTavern"><svg viewBox="0 0 224 164" preserveAspectRatio="none" aria-hidden="true"><use href="/assets/town.svg#tavern-room" width="224" height="164"/></svg><strong data-i18n="shell.town.tavern">酒場</strong><small data-i18n="shell.town.tavernIntro">仲間と役割を決める</small></button>
           <button class="town-place town-castle" type="button" data-town-destination="castle" aria-label="お城へ移動" data-i18n-aria-label="shell.town.visitCastle"><svg viewBox="0 0 224 164" preserveAspectRatio="none" aria-hidden="true"><use href="/assets/town.svg#castle-room" width="224" height="164"/></svg><strong data-i18n="shell.town.castle">お城</strong><small data-i18n="shell.town.castleIntro">クエストを受ける</small></button>
-          <button id="town-board-open" class="town-board" type="button" aria-label="街のクエスト掲示板を開く" data-i18n-aria-label="shell.town.openBoard" aria-haspopup="dialog"><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#59432f" d="M9 8h46v35H9zM15 43h6v18h-6zm28 0h6v18h-6z"/><path fill="#ba945e" d="M6 5h52v6H6zm5 8h42v27H11z"/><path fill="#ead6a5" d="M16 17h13v17H16zm18-2h13v20H34z"/><path fill="#977b4e" d="M19 21h7v2h-7zm0 5h7v2h-7zm18-7h7v2h-7zm0 6h7v2h-7zm0 5h5v2h-5z"/></svg><strong data-i18n="shell.town.board">掲示板</strong><span id="town-board-count" aria-hidden="true">0</span></button>
+          <button id="town-board-open" class="town-board" type="button" aria-label="街のクエスト掲示板を開く" data-i18n-aria-label="shell.town.openBoard" aria-haspopup="dialog"><img src="/assets/notice-board.svg" width="60" height="52" alt=""><strong data-i18n="shell.town.board">掲示板</strong><span id="town-board-count" aria-hidden="true">0</span></button>
           <span class="town-plaza" aria-hidden="true" data-i18n="shell.town.square">広場</span>
           <div id="town-walkfield" aria-label="パーティを誘導する広場" data-i18n-aria-label="shell.town.walkArea" aria-describedby="town-walk-help" tabindex="0">
             <div id="town-traveler"><svg viewBox="0 0 64 80" aria-hidden="true"><use href="/assets/equipment.svg#hero"/></svg><span id="town-traveler-name"><!--i18n:shell.town.traveler-->冒険者</span></div>
@@ -294,7 +295,14 @@
           </nav>
           <div class="workspace-menu-footer"><p data-i18n="shell.menu.advancedHint">一覧や状態表示をまとめて使うときは</p><button id="workbench-toggle" type="button" class="outline" aria-pressed="false"><!--i18n:shell.menu.advanced-->詳細な作業デスクを表示</button></div>
         </section>
-        <section id="context-board-panel" aria-label="共有コンテキストのメッセージボード" data-i18n-aria-label="shell.chat.sharedBoard" hidden><p data-i18n="shell.chat.sharedHint">共有内容は受信先の次の送信・追加指示に添付します。</p><div id="context-board-list"></div></section>
+        <section id="context-board-panel" aria-label="共有コンテキストのメッセージボード" data-i18n-aria-label="shell.chat.sharedBoard" hidden>
+          <header>
+            <h2 data-i18n="shell.chat.sharedNotes">共有メモ</h2>
+            <button id="context-board-close" type="button" data-i18n="shell.close">閉じる</button>
+          </header>
+          <p data-i18n="shell.chat.sharedHint">共有内容は受信先の次の送信・追加指示に添付します。</p>
+          <div id="context-board-list"></div>
+        </section>
         <div id="chat-tabs" class="chat-tabs" role="group" aria-label="会話タブ" data-i18n-aria-label="shell.chat.tabs"></div>
         <div id="grid" class="chat-grid layout-4"></div>
         <div id="chat-resident-identity" hidden>

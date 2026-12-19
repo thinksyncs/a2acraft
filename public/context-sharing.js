@@ -81,7 +81,17 @@ export function initContextSharing({getChats,getBoard,onBoard,api,demo,available
     }
     const signature = JSON.stringify([getLocale(),entries]);
     if (signature !== renderedBoard) {
-      $('#context-board-list').innerHTML = entries.length ? [...entries].reverse().map(entry => `<article class="context-record"><div><strong>${esc(entry.sourceTitle)} → ${esc(entry.targetTitle)}</strong><span>${entry.status === 'pending' ? chatText('次の指示待ち') : chatText('指示に添付済み')} · ${chatText('{count}文字', {count:entry.characters})}${entry.truncated ? chatText(' · 長い履歴の末尾を共有') : ''}</span><details><summary>${chatText('内容の末尾を確認')}</summary><pre>${esc(entry.preview)}</pre></details></div>${entry.status === 'pending' ? `<button class="text-btn" data-context-cancel="${esc(entry.id)}">${chatText('取消')}</button>` : ''}</article>`).join('') : `<p class="muted">${chatText('共有されたコンテキストはありません。')}</p>`;
+      $('#context-board-list').innerHTML = entries.length ? [...entries].reverse().map(entry => {
+        const waiting = entry.status === 'pending';
+        return `<article class="context-record" data-state="${waiting ? 'pending' : 'attached'}">
+          <div>
+            <strong><bdi>${esc(entry.sourceTitle)}</bdi> → <bdi>${esc(entry.targetTitle)}</bdi></strong>
+            <span><b>${waiting ? chatText('次の指示待ち') : chatText('指示に添付済み')}</b> · ${esc(chatText('{count}文字', {count:entry.characters}))}${entry.truncated ? chatText(' · 長い履歴の末尾を共有') : ''}</span>
+            <details><summary>${chatText('内容の末尾を確認')}</summary><pre dir="auto">${esc(entry.preview)}</pre></details>
+          </div>
+          ${waiting ? `<button type="button" class="text-btn" data-context-cancel="${esc(entry.id)}">${chatText('取消')}</button>` : ''}
+        </article>`;
+      }).join('') : `<p class="muted">${chatText('共有されたコンテキストはありません。')}</p>`;
       renderedBoard = signature;
     }
     overlay.toggleAttribute('hidden',!arrows.size || !available());
@@ -121,7 +131,28 @@ export function initContextSharing({getChats,getBoard,onBoard,api,demo,available
     $('#context-share-confirm').disabled = getChats().length < 2; dialog.showModal();
   });
   $('#context-share-confirm').onclick = () => { const target = $('#context-share-target').value; dialog.close(); transfer(shareSource,target); };
-  $('#context-board-toggle').onclick = () => { const board = $('#context-board-panel'); board.hidden = !board.hidden; $('#context-board-toggle').setAttribute('aria-expanded',String(!board.hidden)); };
+  const board = $('#context-board-panel'), toggle = $('#context-board-toggle'), close = $('#context-board-close');
+  function setBoardVisible(visible) {
+    board.hidden = !visible;
+    toggle.setAttribute('aria-expanded', String(visible));
+    const menu = toggle.closest('details');
+    if (visible) {
+      if (menu) menu.open = false;
+      board.scrollTop = 0;
+      close.focus({preventScroll:true});
+    } else {
+      (menu && !menu.open ? menu.querySelector('summary') : toggle)?.focus({preventScroll:true});
+    }
+  }
+  toggle.onclick = () => setBoardVisible(board.hidden);
+  close.onclick = () => setBoardVisible(false);
+  board.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.defaultPrevented) {
+      event.preventDefault();
+      event.stopPropagation();
+      setBoardVisible(false);
+    }
+  });
   $('#context-board-list').onclick = async event => {
     const id = event.target.closest('[data-context-cancel]')?.dataset.contextCancel; if (!id) return;
     try { if (!demo) await api('context/cancel',{id}); onBoard(getBoard().filter(entry => entry.id !== id)); }

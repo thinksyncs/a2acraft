@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {projectModel,facilityModel,characterPose} from '../public/world-model-descriptors.js';
 import {buildingMesh} from '../public/world-building-model.js';
-import {projectModelPoint,projectedModelFaces,mapBuildingBounds,drawMapPerson} from '../public/world-map-models.js';
+import {buildingProjection,projectModelPoint,projectedModelFaces,mapBuildingBounds,drawMapPerson} from '../public/world-map-models.js';
 import {village3DScene} from '../public/village-3d-scene.js';
 import {peopleInView} from '../public/world-3d.js';
 import {perspective,lookAt,multiply} from '../public/world-3d-math.js';
@@ -13,7 +13,7 @@ test('ground coordinates stay fixed while model height exposes roof and side vol
   const raised=projectModelPoint([120,20,-80]);
   assert.ok(raised[0]<120&&raised[1]<-80);
   const model=projectModel({id:'house',x:110,y:230,seed:'house',stage:'complete'});
-  const faces=projectedModelFaces(mesh(model)),bounds=mapBuildingBounds(model);
+  const faces=projectedModelFaces(mesh(model),buildingProjection),bounds=mapBuildingBounds(model);
   assert.ok(faces.length>100);
   for(const face of faces)for(const [x,y] of face.points){
     assert.ok(x>=bounds.left&&x<=bounds.right&&y>=bounds.top&&y<=bounds.bottom,'the entire visible roof and walls remain clickable');

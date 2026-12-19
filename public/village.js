@@ -28,7 +28,9 @@ import {createTeamChat,teamChatRecipient} from './village-team-chat.js';
 import {VILLAGE_WORLD,VILLAGE_PLACES} from './village-world.js';
 import {PartyTravel} from './world-travel.js';
 import {sceneBuildingObstacles} from './project-buildings.js';
-import {villageRiverWater,villageBridge,villageRoadRects} from './world-terrain.js';
+import {villageRiverWater,villageBridge} from './world-terrain.js';
+import {villageFootways,highStreet,promenade} from './village-lanes.js';
+import {closestRoadPoint,roadWalkingRoute} from './world-road-walk.js';
 import {residentReport,acknowledgeResidentReport} from './world-dialogue.js';
 import {renderConversationDetails,renderEncounterContext} from './conversation-details.js';
 import {createWorld3D} from './world-3d.js';
@@ -1097,20 +1099,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  function travelTo(id){
   if(!retainControl())return false;
   const place=VILLAGE_PLACES.find(item=>item.id===id);if(!place)return;
-  const walking=true,from=walking?{...heroPoint}:{...camera};
-  const north=VILLAGE_PLACES.find(item=>item.id==='weapon').entrance.y,lane=Math.abs(from.x-310)<Math.abs(from.x-630)?310:630;
-  // All facilities join the same road network. Leaving the northern shop
-  // returns through its junction before crossing the east/west bridge road.
-  const northApproach=Math.abs(from.x-310)<16?[{x:310,y:400}]:[{x:from.x,y:north},{x:310,y:north},{x:310,y:400}];
-  const approach=from.y<98?place.id==='weapon'?[{x:from.x,y:north}]:northApproach:from.x<138||from.x>829?[{x:from.x,y:400}]:[{x:lane,y:from.y},{x:lane,y:400}];
-  const destination=place.id==='weapon'&&from.y>=98?[{x:310,y:400},{x:310,y:north},{...place.entrance}]:[{...place.entrance}];
-  const oldRoute=[from,...approach,...destination].filter((point,index,all)=>!index||point.x!==all[index-1].x||point.y!==all[index-1].y);
-  const options={obstacles:movementObstacles(),...movementTerrain()};let points=[from];
-  for(const end of oldRoute.slice(1)){
-   const segment=islandLandRoute(points.at(-1),end,villageIsland(),options);
-   if(!segment.length){points=islandLandRoute(from,place.entrance,villageIsland(),options);break;}
-   points.push(...segment.slice(1));
-  }
+  const points=walkingPath(heroPoint,place.entrance,true);
   if(!points.length)return false;
   cancelTravel();closeSpeech(false);questPeek.hidden=true;directory.open=false;questDrawer.hidden=true;questButton.setAttribute('aria-expanded','false');
   const engine=new PartyTravel({...heroPoint},getControlledParty()?.members.length||1),version=travelVersion;
@@ -1217,11 +1206,27 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
    ?members.map(({x,y})=>({x,y})):[{...heroPoint}];
   arrivalMembers[0]={...heroPoint};
  }
- function moveHero(x,y,onArrival,{preserveEncounter=false,follow=false,label=''}={}){
+ function walkingPath(from,goal,preferStreet=false){
+  const terrain=movementTerrain(),options={obstacles:movementObstacles(),...terrain};
+  // Short steering steps (including WASD) must not pull someone sideways.
+  const near=Math.hypot(goal.x-from.x,goal.y-from.y)>65&&closestRoadPoint(goal,villageFootways);
+  if(preferStreet||(near&&near.distance<=villageFootways[near.roadIndex].width/2)){
+   const street=roadWalkingRoute(from,goal,villageFootways);
+   if(street.length&&islandRouteWalkable(street,terrain.island,options))return street;
+   // A player starting behind a building first needs a safe way to the lane.
+   if(street.length>2){
+    const join=islandLandRoute(from,street[1],terrain.island,options);
+    const joined=[...join,...street.slice(2)];
+    if(join.length&&islandRouteWalkable(joined,terrain.island,options))return joined;
+   }
+  }
+  return islandLandRoute(from,goal,terrain.island,options);
+ }
+ function moveHero(x,y,onArrival,{preserveEncounter=false,follow=false,label='',guide=false}={}){
   if(!retainControl())return false;
   if(!pointInIsland({x,y},villageIsland()))return false;
   const goal={x,y};
-  const route=islandLandRoute(heroPoint,goal,villageIsland(),{obstacles:movementObstacles(),...movementTerrain()});if(!route.length)return false;
+  const route=walkingPath(heroPoint,goal,guide);if(!route.length)return false;
   cancelTravel();closeSpeech(false,{preserveEncounter});arrivalMembers=null;
   const engine=new PartyTravel({...heroPoint},getControlledParty()?.members.length||1),version=travelVersion;
   travel={engine,walking:true,place:{entrance:goal},follow,last:elapsed,label};
@@ -1232,7 +1237,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  }
  function followingPoint(distance){let rest=distance;for(let index=heroTrail.length-1;index>0;index--){const a=heroTrail[index],b=heroTrail[index-1],length=Math.hypot(a.x-b.x,a.y-b.y);if(rest<=length)return {x:a.x+(b.x-a.x)*rest/(length||1),y:a.y+(b.y-a.y)*rest/(length||1)};rest-=length;}return heroTrail[0]||heroPoint;}
  function updateSquadScenes(){
-  const hero=getControlledParty(),route=[{x:330,y:400},{x:630,y:400},{x:630,y:570},{x:310,y:570},{x:310,y:230},{x:710,y:230}];
+  const hero=getControlledParty(),route=promenade;
   if(hero){
    const target=travel?heroPoint:heroGoal||route[heroRouteIndex%route.length],distance=Math.hypot(target.x-heroPoint.x,target.y-heroPoint.y),dt=Math.min(80,Math.max(0,elapsed-heroLastTime))/1000,step=motionEnabled()?Math.min(distance,dt*46):0;
    if(step>0){heroPoint={x:heroPoint.x+(target.x-heroPoint.x)*step/distance,y:heroPoint.y+(target.y-heroPoint.y)*step/distance};const last=heroTrail.at(-1);if(Math.hypot(heroPoint.x-last.x,heroPoint.y-last.y)>2){heroTrail.push({...heroPoint});if(heroTrail.length>200)heroTrail.shift();}}else if(distance<1&&!heroGoal)heroRouteIndex++;
@@ -1262,7 +1267,11 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   const width=frame.clientWidth,height=frame.clientHeight;if(!width||!height)return;
   dimensions={width,height};const dpr=Math.min(devicePixelRatio||1,2),pixelWidth=Math.round(width*dpr),pixelHeight=Math.round(height*dpr);
   if(canvas.width!==pixelWidth)canvas.width=pixelWidth;if(canvas.height!==pixelHeight)canvas.height=pixelHeight;context?.setTransform(dpr,0,0,dpr,0,0);
-  resizeInset();if(automaticZoom)fitIsland();draw();
+  resizeInset();if(automaticZoom)centerVillage();draw();
+ }
+ function centerVillage(){
+  camera={x:476,y:333};
+  zoom=Math.min(2.5,Math.max(1.13,Math.min(dimensions.width/620,dimensions.height/476)/Math.min(dimensions.width/WORLD.width,dimensions.height/WORLD.height)));
  }
  function fitIsland(){const fitted=villageOverviewCamera(dimensions.width,dimensions.height);camera={x:fitted.x,y:fitted.y};zoom=fitted.zoom;}
  function draw(){
@@ -1298,7 +1307,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
    ? life.show(elapsed,motionEnabled(),Boolean(squareOrigin)) : null;
   if(!squareScene)life?.hide();
 
-  drawVillageIslandBackground(context,island,{population:projection.residents.length,biomes:villageBiomes(),viewport});
+  drawVillageIslandBackground(context,island,{population:projection.residents.length,biomes:villageBiomes(),viewport,clearings:semanticLayout?.clearings||[]});
   if(projection.residents.length>RESIDENT_LIMIT&&residentCameraCell!==Math.floor(camera.x/320)+':'+Math.floor(camera.y/320))refreshNearbyResidents();
   positions=shownResidents.map(residentPosition);updateSquadScenes();
   const actors=villageEncounterActors({residents:positions,hero:heroScene,squads:squadScenes,heading:leaderHeading,encounter});positions=actors.residents.map(person=>({...person,kind:'agent',identityFocused:person.conversationId===(speechId||selected)}));heroScene=actors.hero;squadScenes=actors.squads;leaderHeading=actors.heading;
@@ -1319,7 +1328,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   if(encounter?.status==='talking')latestScene=villageEncounterSightline(latestScene,encounter.conversationId);
   if(encounter&&actors.person){root.dataset.encounterPersonHeading=String(actors.person.heading);root.dataset.encounterLeaderHeading=String(latestScene.leader.heading);root.dataset.encounterPose=JSON.stringify({person:{id:'resident:'+encounter.conversationId,x:actors.person.x,y:actors.person.y,heading:actors.person.heading},leader:latestScene.leader});root.dataset.encounterCamera=JSON.stringify(world3D?.getCameraState()||null);}
   positionVisitMarker();
-  if(insetVisible&&world3D)world3D.update(latestScene);drawVillageWorld(context,{time:elapsed,residents:positions,projects:projectSlots,population:projection.residents.length,selectedId:speechId||selected,squads:squadScenes,protagonist:heroScene,selectedSquadId,motion:canAnimate(),terrainVisible:!distant,delegates,construction:works,roads:latestScene.roads,clearings:semanticLayout?.clearings||[]});
+  if(insetVisible&&world3D)world3D.update(latestScene);drawVillageWorld(context,{time:elapsed,residents:positions,projects:projectSlots,population:projection.residents.length,selectedId:speechId||selected,squads:squadScenes,protagonist:heroScene,selectedSquadId,motion:canAnimate(),terrainVisible:!distant,backgroundPainted:true,viewport,delegates,construction:works,roads:latestScene.roads});
   if(squareScene)paintVillageLife(context,squareScene);
   drawConversationRoadSigns(context,roadSigns,scale,viewport);
   drawRailMarkers(context,positions,scale);
@@ -1451,20 +1460,22 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  // encounter as selecting ground or a resident on the map.
  function walkToSampleResident(){
   if(!demo||!visible||new URLSearchParams(location.search).get('village')!=='sample')return;
-  const street=villageRoadRects().find(road=>road.x===0&&!road.vertical),y=street.y+street.h/2;
+  const streetAt=person=>closestRoadPoint(person,[highStreet]);
   const locals=[...squadScenes.flatMap(squad=>squad.members),...positions].filter(person=>
-   /^village-demo-\d+$/.test(person.conversationId)&&person.x>street.x+20&&person.x<street.x+street.w-20);
+   /^village-demo-\d+$/.test(person.conversationId)&&person.x>20&&person.x<highStreet.points.at(-1).x-20);
   // A resident near the main lane with enough room to see the party approach.
-  const score=person=>Math.abs(person.y-y)+Math.abs(Math.abs(person.x-heroPoint.x)-210)*.45;
+  const score=person=>streetAt(person).distance+Math.abs(Math.abs(person.x-heroPoint.x)-210)*.45;
   const person=locals.sort((a,b)=>score(a)-score(b))[0];
   if(!person)return;
   const label=worldText("{name}へ移動中", {name:person.name});
   neighborhoodContext.element.open=false;
   setInsetVisible(true);
-  const walk=(x,atY,arrived)=>moveHero(x,atY,()=>queueMicrotask(arrived),{follow:true,label});
-  walk(Math.max(35,Math.min(street.w-30,heroPoint.x)),y,()=>{
+  const walk=(x,atY,arrived)=>moveHero(x,atY,()=>queueMicrotask(arrived),{follow:true,label,guide:true});
+  const b=streetAt(person).point;
+  const a=Math.hypot(heroPoint.x-490,heroPoint.y-430)<12?{x:b.x<490?461:521,y:398}:streetAt(heroPoint).point;
+  walk(a.x,a.y,()=>{
    if(!visible)return;
-   walk(person.x,y,()=>{if(visible)openSpeech(person.conversationId);});
+   walk(b.x,b.y,()=>{if(visible)openSpeech(person.conversationId);});
   });
  }
  if(demo&&new URLSearchParams(location.search).get('walk')==='resident'){

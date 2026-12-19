@@ -1,24 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {districtTerrainGeometry,districtScenery,villageRoadRects,villageRiverBanks,villageRiverSection,villageBridge,homesAt,developmentScenery,villageOutskirtsGeometry,villageSurroundingsScenery,villageOutskirtsLandmarks} from '../public/world-terrain.js';
+import {districtTerrainGeometry,districtScenery,villageRiverBanks,villageRiverSection,villageBridge,homesAt,developmentScenery,villageOutskirtsGeometry,villageSurroundingsScenery,villageOutskirtsLandmarks} from '../public/world-terrain.js';
 import {village3DScene} from '../public/village-3d-scene.js';
 import {drawDevelopmentLandscape} from '../public/village-art.js';
 import {VILLAGE_PLACES,VILLAGE_WORLD} from '../public/village-world.js';
 
-test('both map road formats describe exactly the same rectangles',()=>{
-  const rects=villageRoadRects(),scene=districtTerrainGeometry();
-  assert.equal(scene.roads.length,rects.length+2,'square and bridge supplement the ordinary lanes');
-  rects.forEach((rect,index)=>{
-    const road=scene.roads[index],[a,b]=road.points;
-    if(rect.vertical){
-      assert.equal(a.x-road.width/2,rect.x);assert.equal(a.y,rect.y);
-      assert.equal(road.width,rect.w);assert.equal(b.y-a.y,rect.h);
-    }else{
-      assert.equal(a.x,rect.x);assert.equal(a.y-road.width/2,rect.y);
-      assert.equal(b.x-a.x,rect.w);assert.equal(road.width,rect.h);
-    }
-  });
-  assert.equal(rects.filter(rect=>rect.w===16).length,12,'all building approach spurs remain visible');
+import {districtLanes,highStreet} from '../public/village-lanes.js';
+
+test('the atlas and 3D mesh share sampled bends and only occupied lots get spurs',()=>{
+  const roads=districtTerrainGeometry().roads;
+  assert.deepEqual(roads,districtLanes());
+  assert.ok(roads.includes(highStreet));
+  assert.ok(highStreet.points.length>40);
+  const heights=highStreet.points.map(p=>p.y);
+  assert.ok(Math.max(...heights)-Math.min(...heights)>24);
+  assert.equal(roads.filter(r=>r.id?.startsWith('home-')).length,0);
+  for(const population of [1,8,9,32,96,200]){
+    const scene=districtTerrainGeometry(undefined,{population});
+    const paths=scene.roads.filter(r=>r.id?.startsWith('home-'));
+    assert.equal(paths.length,scene.scenery.filter(s=>s.kind==='cottage').length);
+    assert.deepEqual(paths.map(r=>[r.points[0].x,r.points[0].y-8]),homesAt.slice(0,paths.length));
+  }
 });
 
 test('3D timber deck has the same bounds as the 2D bridge, with water underneath',()=>{
@@ -76,8 +78,8 @@ test('moving a district translates every road, river and landmark consistently',
   const moved=districtTerrainGeometry({x:1234,y:-567},{population:29});
   assert.equal(moved.scenery.filter(item=>item.kind==='cottage').length,4);
   moved.roads.forEach((road,index)=>road.points.forEach((point,n)=>{
-    assert.equal(point.x-zero.roads[index].points[n].x,1234);
-    assert.equal(point.y-zero.roads[index].points[n].y,-567);
+    assert.ok(Math.abs(point.x-zero.roads[index].points[n].x-1234)<1e-9);
+    assert.ok(Math.abs(point.y-zero.roads[index].points[n].y+567)<1e-9);
   }));
   moved.water.forEach((strip,index)=>{
     assert.ok(Math.abs(strip.left-zero.water[index].left-1234)<1e-9);
@@ -177,4 +179,12 @@ test('surrounding tiles select the same trees as 3D and never duplicate core sce
     const radius=20*item.size,up=(item.kind==='rock'?16:52)*item.size,down=8*item.size;
     assert.ok(item.x+radius<=0||item.x-radius>=1000||item.y+down<=0||item.y-up>=640);
   }
+});
+
+test('an occupied clearing removes the whole overlapping crown in both views',async()=>{
+  const {sceneryOutsideClearings}=await import('../public/world-terrain.js');
+  const keep=sceneryOutsideClearings([{patches:[{left:638,right:782,top:-70,bottom:96}]}]);
+  assert.equal(keep({kind:'tree',size:1,x:700,y:122}),false);
+  assert.equal(keep({kind:'pine',size:1,x:700,y:170}),true);
+  assert.equal(keep({kind:'clearing',x:700,y:15}),true);
 });

@@ -2,7 +2,7 @@ import {projectModel,facilityModel,characterPose} from './world-model-descriptor
 import {VILLAGE_PLACES, VILLAGE_WORLD} from './village-world.js';
 import {addDelegatesToScene} from './village-delegates.js';
 import {worldPersonColor} from './village-art.js';
-import {districtTerrainGeometry, villageOutskirtsGeometry, villageRiverWater} from './world-terrain.js';
+import {sceneryOutsideClearings, districtTerrainGeometry, villageOutskirtsGeometry, villageRiverWater} from './world-terrain.js';
 import {createWorldIsland, pointInIsland} from './world-island.js';
 import {worldBiomes} from './world-biomes.js';
 import {constructionCrew} from './village-construction-art.js';
@@ -157,12 +157,7 @@ export function village3DScene({projects = [], residents = [], population = resi
   }
   const roads=[...terrain.roads,...outskirts.roads,...semanticRoads],water=[...terrain.water,...outskirts.water,...outer.water];
   const biomes=villageBiomes();
-  const patches=clearings.flatMap(c=>c.patches||[]),keptScenery=item=>{
-    if(item.kind==='clearing')return true;
-    const size=item.size||1,box=['woodland','mountain-range'].includes(item.kind)?{left:item.x,right:item.x+item.width,top:item.y,bottom:item.y+item.depth}:
-      {left:item.x-22*size,right:item.x+22*size,top:item.y-58*size,bottom:item.y+10*size};
-    return !patches.some(p=>box.left<p.right&&box.right>p.left&&box.top<p.bottom&&box.bottom>p.top);
-  };
+  const keptScenery=sceneryOutsideClearings(clearings);
   people.push(...constructionCrew(construction?.active,time,motion));
   return addDelegatesToScene({buildings, people, leader, roads, water,biomes,construction,
     scenery:[...terrain.scenery,...outskirts.scenery,...biomes.scenery].filter(keptScenery).concat(clearings), bridges:[terrain.bridge],island,bounds:island.seaBounds}, delegates);

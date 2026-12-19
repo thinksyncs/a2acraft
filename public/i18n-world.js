@@ -955,6 +955,7 @@ const english = {
   "全地区へ": "All districts",
   "投稿元の会話を開く": "Open original chat",
   "読み込めませんでした: ": "Could not load: ",
+  "完了 {done} / {total}件": "{done} of {total} complete",
   "未完了の依頼 {n}件（Teamsは返信送信まで）": "Open quests: {n} (Teams requests stay open until replied to)",
   "馬車の仲間 {n}人のチャットと装備": "Chats and equipment for {n} wagon companions",
   "{n}人のパーティ": "Party size: {n}",
