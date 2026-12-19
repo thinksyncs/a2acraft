@@ -37,6 +37,7 @@ async function fixture({running = false, executionMode = 'online'} = {}) {
   const calls = [], saves = [], released = [];
   const context = vm.createContext({
     buildResidentContext, deliverSend, villageChatIdentity, projectVillageActivities, villageControlTarget, teamChatRecipient, randomUUID, conversations, parties, todos, boardPublic: () => ({}), village: {public: () => ({overrides: []})}, c: recipient,
+    residentWork: {begin: async () => {}},
     historyImportIds: new Set(), conversationWorkspaces: {snapshot: () => ({turn: {sandboxPolicy: {type: 'readOnly'}}})},
     projects: {active: new Map()}, assertBoardAvailable() {}, hasScheduledRun: () => false,
     scheduledStarting: null, generationWaiter: null, teamsWaiter: null, startingTodo: false,

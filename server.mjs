@@ -246,8 +246,8 @@ function importHistories(histories,method,{archived=false,locale='ja'}={}){
 // connection opened to read local history never grants permission to run a model.
 const state={practice,executionMode:'local',connected:false,account:null,limits:null,models:[],updatedAt:null,error:null,login:null};
 let executionRevision=0;
-const codexUnavailable=()=>state.executionMode==='responses'?'Responses API · Codex features are disabled.':localModeReason;
 const localModeReason='ローカルモードではクラウドAIを実行しません。オンラインで実行するには接続設定で切り替えてください。';
+const codexUnavailable=()=>state.executionMode==='responses'?'Responses API · Codex features are disabled.':localModeReason;
 const localRpcMethods=new Set([
  'initialize','config/read','configRequirements/read','thread/list','thread/read','thread/turns/list','thread/items/list',
  'account/read','account/rateLimits/read','account/login/start','account/login/cancel','account/logout','model/list','turn/interrupt'

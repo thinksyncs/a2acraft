@@ -103,3 +103,8 @@ test('server routes only explicit API sends and retains the on-device preference
   assert.equal(chat.messages.at(-1).text,'local reply');
   assert.equal(bodies.length,1);
 });
+
+test('API replies retain their author label across provider switches',async()=>{
+  const {messageAuthorLabel}=await import('../public/i18n-chat.js');
+  assert.equal(messageAuthorLabel({role:'assistant',origin:'responses'},'Resident',false),'Responses API');
+});
