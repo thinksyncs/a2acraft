@@ -265,13 +265,13 @@ fn configure_responses_key(app: &AppHandle) {
             if state.request("replaceResponsesCredential", key).is_err() {
                 // Never leave a stale usable credential in an unresponsive backend.
                 state.backend.lock().unwrap_or_else(|e| e.into_inner()).take();
-                return Err("Restart A2ACraft.".into());
+                return Err(label("A2ACraftを再起動してください。", "Restart A2ACraft.").into());
             }
-            if saved_but_unreadable { return Err("Cannot read the saved key.".into()); }
+            if saved_but_unreadable { return Err(label("保存したキーを読み取れません。", "Cannot read the saved key.").into()); }
             Ok(())
         })();
-        if result.is_err() {
-            handle.dialog().message(label("APIキーを適用できませんでした。設定を確認してアプリを再起動してください。", "Could not apply the API key. Check the setting and restart A2ACraft."))
+        if let Err(message) = result {
+            handle.dialog().message(message)
                 .title("A2ACraft").show(|_| {});
         }
     });

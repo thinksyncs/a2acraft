@@ -36,7 +36,36 @@ size_t a2acraft_responses_key_read(uint8_t *out, size_t capacity) {
     }
 }
 
-// Main-thread menu only. -1 failure, 0 cancelled, 1 saved, 2 removed.
+// Only called after the user has explicitly chosen Import. Never update/delete the
+// original item or replace an existing A2ACraft item (including a racing add).
+static int32_t importCraftCredential(void) {
+    NSMutableDictionary *destination = [credentialQuery() mutableCopy];
+    destination[(__bridge id)kSecUseAuthenticationUI] = (__bridge id)kSecUseAuthenticationUIFail;
+    OSStatus existing = SecItemCopyMatching((__bridge CFDictionaryRef)destination, NULL);
+    if (existing == errSecSuccess) return -2;
+    if (existing != errSecItemNotFound) return -1;
+
+    NSMutableDictionary *source = [@{
+        (__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService:@"craft-openai-api",
+        (__bridge id)kSecAttrAccount:@"craft",
+        (__bridge id)kSecReturnData:@YES,
+        (__bridge id)kSecMatchLimit:(__bridge id)kSecMatchLimitOne
+    } mutableCopy];
+    // Leave authentication UI enabled so macOS may ask before allowing the read.
+    CFTypeRef found = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)source, &found);
+    id value = CFBridgingRelease(found);
+    if (status != errSecSuccess || ![value isKindOfClass:[NSData class]] || !validKey(value)) return -3;
+    NSMutableDictionary *item = [credentialQuery() mutableCopy];
+    item[(__bridge id)kSecValueData] = value;
+    status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    if (status == errSecDuplicateItem) return -2;
+    return status == errSecSuccess ? 1 : -1;
+}
+
+// Main-thread menu only. -1 failure, -2 destination exists, -3 source unavailable,
+// 0 cancelled, 1 saved (or imported), 2 removed.
 int32_t a2acraft_responses_key_configure(uint8_t japanese) {
     @autoreleasepool {
         if (![NSThread isMainThread]) return -1;
@@ -48,11 +77,16 @@ int32_t a2acraft_responses_key_configure(uint8_t japanese) {
         [prompt addButtonWithTitle:japanese ? @"保存" : @"Save"];
         [prompt addButtonWithTitle:japanese ? @"キャンセル" : @"Cancel"];
         [prompt addButtonWithTitle:japanese ? @"保存したキーを削除" : @"Remove saved key"];
+        [prompt addButtonWithTitle:japanese ? @"保存済みのcraftキーを取り込む" : @"Import Saved craft Key"];
         NSSecureTextField *field = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(0,0,320,24)];
         field.placeholderString = @"sk-...";
         prompt.accessoryView = field;
         prompt.window.initialFirstResponder = field;
         NSModalResponse choice = [prompt runModal];
+        if (choice == NSAlertFirstButtonReturn + 3) {
+            field.stringValue = @"";
+            return importCraftCredential();
+        }
         if (choice == NSAlertThirdButtonReturn) {
             field.stringValue = @"";
             OSStatus status = SecItemDelete((__bridge CFDictionaryRef)credentialQuery());

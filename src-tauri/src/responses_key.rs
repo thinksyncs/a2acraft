@@ -17,6 +17,8 @@ pub(crate) fn configure(japanese: bool) -> Result<i32, String> {
     // SAFETY: the native helper checks the AppKit main thread before showing UI.
     match unsafe { a2acraft_responses_key_configure(u8::from(japanese)) } {
         action @ 0..=2 => Ok(action),
+        -2 => Err(if japanese { "A2ACraftのキーは既に保存されています。上書きしませんでした。" } else { "A2ACraft already has a saved key. It was not overwritten." }.into()),
+        -3 => Err(if japanese { "craftのキーを読み込めませんでした。既存のキーは変更していません。" } else { "Could not read the saved craft key. No key was changed." }.into()),
         _ => Err("Could not update the Responses API key in Keychain.".into()),
     }
 }
