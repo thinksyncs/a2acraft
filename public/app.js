@@ -592,6 +592,7 @@ const renderChatReply=initChatReply({
 bindReplyProvider($('#reply-provider'),{
   current:()=>state.executionMode,local:switchToLocal,online:()=>connect(false),
   responses:async()=>{
+  $('#reply-provider').focus({preventScroll:true});
   const accepted=await confirmCloudAction(
     apiCopy('Responses API に切り替えますか？','Switch to Responses API?'),
     apiCopy('アプリ全体の通常の会話が対象です。送信時に入力文と、起動後の同じ会話のAPI履歴（最大6往復）をOpenAIに送ります。無料枠を使い切ると有料残高を消費する場合があります。端末内AIやCodexの履歴、添付、下書きは切り替え時に送信しません。',
