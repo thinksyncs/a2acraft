@@ -313,14 +313,6 @@
           <small id="chat-demo-scope" hidden></small>
         </div>
         <form id="composer" class="composer">
-          <div id="reply-provider-row" hidden>
-            <select id="reply-provider" aria-label="AI">
-              <option value="local" data-i18n="shell.reply.local">端末内 AI</option>
-              <option value="online">Codex</option>
-              <option value="responses">Responses API</option>
-            </select>
-            <small id="responses-cost" role="status" hidden></small>
-          </div>
           <div id="codex-reply-controls" class="reply-strip" hidden>
             <strong>Codex</strong>
             <span id="codex-allowance" data-i18n="shell.reply.quota">ChatGPT の利用枠を使用</span>
@@ -331,22 +323,33 @@
             <button type="button" id="restore-draft-text" data-i18n="shell.reply.restore">下書きを戻す</button>
             <button type="button" id="dismiss-draft-restore" data-i18n="shell.close">閉じる</button>
           </div>
-          <div id="local-chat-controls" hidden>
-            <span id="local-chat-status" role="status"></span>
+          <div id="reply-settings" hidden>
+            <span id="local-chat-status" role="status" hidden></span>
             <details id="local-chat-settings">
-              <summary aria-label="端末のモデル" data-i18n-aria-label="shell.chat.localModel" aria-describedby="reply-device reply-cost local-chat-current">
-                <strong id="reply-device" class="local-reply-source" data-i18n="shell.reply.local">端末内 AI</strong>
+              <summary aria-label="返信するAIの設定" data-i18n-aria-label="shell.reply.providerSettings" aria-describedby="reply-device reply-cost local-chat-current">
+                <strong id="reply-device" class="local-reply-source"></strong>
                 <span id="reply-cost" class="local-reply-cost" data-i18n="shell.reply.free">AI 利用料なし</span>
                 <span id="local-chat-current"></span>
               </summary>
-              <div class="local-chat-toolbar"><label id="local-chat-model-label" for="local-chat-model" data-i18n="shell.chat.model">モデル</label>
-                <select id="local-chat-model"></select><button class="outline" id="local-chat-reload" type="button" data-i18n="shell.chat.localReload">モデルを再読み込み</button>
+              <div id="reply-provider-row" hidden>
+                <label for="reply-provider" data-i18n="shell.reply.provider">返信するAI</label>
+                <select id="reply-provider">
+                  <option value="local" data-i18n="shell.reply.local">端末内 AI</option>
+                  <option value="online">Codex</option>
+                  <option value="responses">Responses API</option>
+                </select>
               </div>
-              <details id="local-chat-setup"><summary data-i18n="shell.chat.localSetup">追加のモデルを使う</summary>
-                <p data-i18n="shell.chat.installOllama">同梱モデルはそのまま選べます。別のモデルを使う場合やモデルが一覧にない場合は、Ollama をインストールして起動し、端末で下のコマンドを実行して「モデルを再読み込み」を押してください。</p>
-                <code>ollama pull qwen2.5:0.5b</code> · <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer" data-i18n="shell.chat.ollamaDownload">Ollama 公式サイト</a>
-              </details>
+              <div id="local-chat-controls" hidden>
+                <div class="local-chat-toolbar"><label id="local-chat-model-label" for="local-chat-model" data-i18n="shell.chat.model">モデル</label>
+                  <select id="local-chat-model"></select><button class="outline" id="local-chat-reload" type="button" data-i18n="shell.chat.localReload">モデルを再読み込み</button>
+                </div>
+                <details id="local-chat-setup"><summary data-i18n="shell.chat.localSetup">追加のモデルを使う</summary>
+                  <p data-i18n="shell.chat.installOllama">同梱モデルはそのまま選べます。別のモデルを使う場合やモデルが一覧にない場合は、Ollama をインストールして起動し、端末で下のコマンドを実行して「モデルを再読み込み」を押してください。</p>
+                  <code>ollama pull qwen2.5:0.5b</code> · <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer" data-i18n="shell.chat.ollamaDownload">Ollama 公式サイト</a>
+                </details>
+              </div>
             </details>
+            <small id="responses-cost" role="status" hidden></small>
           </div>
           <div id="attachment-list" class="attachment-list" aria-label="添付ファイル" data-i18n-aria-label="shell.chat.attachments" hidden></div>
           <input id="attachment-input" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.ppt,.pptx,.xls,.xlsx,.doc,.docx,.odt,.ods,.odp,.csv,.tsv,.txt,.md">

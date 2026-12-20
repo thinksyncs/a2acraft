@@ -592,6 +592,7 @@ const renderChatReply=initChatReply({
 bindReplyProvider($('#reply-provider'),{
   current:()=>state.executionMode,local:switchToLocal,online:()=>connect(false),
   responses:async()=>{
+  $('#reply-provider').focus({preventScroll:true});
   const accepted=await confirmCloudAction(
     apiCopy('Responses API に切り替えますか？','Switch to Responses API?'),
     apiCopy('アプリ全体の通常の会話が対象です。送信時に入力文と、起動後の同じ会話のAPI履歴（最大6往復）をOpenAIに送ります。無料枠を使い切ると有料残高を消費する場合があります。端末内AIやCodexの履歴、添付、下書きは切り替え時に送信しません。',
@@ -1484,7 +1485,16 @@ function updateComposer() {
   $('#chat-share').disabled=!chat;
   const responses=apiMode(),local=responses||(!demo&&state.executionMode==='local');
   const provider=$('#reply-provider');
-  $('#reply-provider-row').hidden=Boolean(demo||state.practice||!chat||chat.project);
+  const canChooseProvider=!demo&&!state.practice&&Boolean(chat)&&!chat.project;
+  const showLocalSettings=local&&!responses&&!chat?.project&&!$('#workspace').hidden&&view==='chat';
+  const replySettings=$('#reply-settings');
+  replySettings.hidden=!canChooseProvider&&!showLocalSettings;
+  replySettings.dataset.provider=state.executionMode;
+  $('#local-chat-status').hidden=!showLocalSettings;
+  $('#reply-provider-row').hidden=!canChooseProvider;
+  setText('#reply-device',responses?'Responses API':local?apiCopy('端末内 AI','On-device AI'):'Codex');
+  $('#reply-cost').hidden=!showLocalSettings;
+  $('#local-chat-current').hidden=!showLocalSettings;
   provider.value=state.executionMode;
   provider.disabled=Boolean(booting||connectionBusy||connectionReadiness?.busy||serverUnavailable||pendingSends.size||state.sharedExecutionBusy||chats.some(active));
   $('#responses-cost').hidden=!responses;
@@ -1492,8 +1502,7 @@ function updateComposer() {
   const files=attachments.get(selected),model=state.models.find(item=>item.model===(steering?chat?.model:$('#model').value));
   const unsupportedImage=files.some(file=>file.kind==='image')&&Array.isArray(model?.inputModalities)&&!model.inputModalities.includes('image');
   sendBlocked = normalSendUnavailable(chat,steering) || (!$('#prompt').value.trim() && !files.length) || attachments.busy(selected) || unsupportedImage;
-  localChat.render({visible:local&&!responses&&!chat?.project&&!$('#workspace').hidden&&view==='chat',
-    chat,locked:pendingSends.has(selected)||active(chat)});
+  localChat.render({visible:showLocalSettings,chat,locked:pendingSends.has(selected)||active(chat)});
   if(local)sendBlocked=(!responses&&!localChat.model)||!chat||state.sharedExecutionBusy||!$('#prompt').value.trim()||files.length>0||attachments.busy(selected)||pendingSends.has(selected)||active(chat)||serverUnavailable;
   if(chat?.project)sendBlocked=local||demo||!question||serverUnavailable||$('#workspace').hidden||pendingSends.has(selected)||!$('#prompt').value.trim()||files.length>0;
   else if(state.projects?.activeCount)sendBlocked=true;

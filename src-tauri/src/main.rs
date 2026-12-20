@@ -18,6 +18,8 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 mod backend;
+#[cfg(target_os = "macos")]
+mod responses_key;
 mod desktop_menu;
 mod language;
 use language::label;
@@ -37,6 +39,8 @@ struct Desktop {
     origin: String,
     #[cfg(target_os = "macos")]
     normal_profile: bool,
+    #[cfg(target_os = "macos")]
+    responses_key_busy: AtomicBool,
     awaiting_app_navigation: AtomicBool,
     startup_events: mpsc::Sender<StartupStage>,
     data_dir: PathBuf,
@@ -657,6 +661,8 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         origin: origin.clone(),
         #[cfg(target_os = "macos")]
         normal_profile,
+        #[cfg(target_os = "macos")]
+        responses_key_busy: AtomicBool::new(false),
         awaiting_app_navigation: AtomicBool::new(true),
         startup_events,
         data_dir,

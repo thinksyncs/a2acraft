@@ -198,7 +198,7 @@ def check_reply_controls(page, origin, output):
     page.route("**/api/local/models", lambda route: route.fulfill(json={
         "models": [{"name": MODEL, "label": "Qwen2.5 0.5B"}], "selectedModel": MODEL
     }))
-    for path in ("send", "local/send", "login", "terminal/start"):
+    for path in ("send", "local/send", "responses/send", "login", "terminal/start"):
         page.route("**/api/" + path, lambda route: route.abort())
     requests, errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -276,7 +276,19 @@ def check_reply_controls(page, origin, output):
     expect(prompt).to_be_focused()
     assert requests.count("connect") == 1 and requests.count("local-mode") == 1
     assert requests.count("castle/permit") == 1 and requests.count("conversation-mode") == 2
-    assert not set(requests).intersection({"send", "local/send", "terminal/start", "login"})
+    # Offer all providers from the same summary. Cancelling a paid switch preserves the draft.
+    picker = page.locator("#reply-provider")
+    expect(picker).to_be_hidden()
+    page.locator("#local-chat-settings > summary").click()
+    expect(picker).to_be_visible()
+    picker.select_option("responses")
+    expect(page.locator("#cloud-choice-cancel")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(picker).to_have_value("local")
+    expect(picker).to_be_focused()
+    expect(prompt).to_have_value(draft)
+    assert "responses/mode" not in requests
+    assert not set(requests).intersection({"send", "local/send", "responses/send", "terminal/start", "login"})
     assert not errors, errors
 
 

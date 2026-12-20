@@ -71,5 +71,6 @@ mkdir -p "$profile"
 jq -n --arg cli "$fixture/fake-codex.mjs" '{codexPath:$cli,uiLanguage:"en"}' > "$profile/desktop-settings.json"
 # Keep cloud-consent cancellation and browser handoff independent, including on failure.
 ui_test test-without-building testSettingsOffersCloudConsent Settings || status=$?
+ui_test test-without-building testResponsesKeychainLifecycle ResponsesKeychain || status=$?
 ui_test test-without-building testConnectOpensDefaultBrowser Login || status=$?
 exit "$status"

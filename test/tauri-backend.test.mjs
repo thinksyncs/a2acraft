@@ -19,7 +19,7 @@ async function stage(directory) {
   const bundle = path.join(directory, 'backend');
   await mkdir(bundle);
   await copyFile(path.join(root, 'src-tauri/sidecar.mjs'), path.join(bundle, 'sidecar.mjs'));
-  for (const file of ['backend-bootstrap.mjs', 'desktop-launch.mjs', 'codex-workspace-policy.mjs', 'electron', 'public', 'public-assets.mjs']) {
+  for (const file of ['backend-bootstrap.mjs', 'responses-chat.mjs', 'desktop-launch.mjs', 'codex-workspace-policy.mjs', 'electron', 'public', 'public-assets.mjs']) {
     await symlink(path.join(root, file), path.join(bundle, file));
   }
   return path.join(bundle, 'sidecar.mjs');
