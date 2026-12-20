@@ -93,9 +93,9 @@ def check_road(page, origin, output):
     expect(button).to_have_attribute("aria-pressed", "true")
     assert camera(page) != before_camera
     # For this pair of real saved conversations the middle of the planned
-    # orchard road crosses this grass clearing. Sample the ground under the
-    # eventual carriageway itself, away from the moving workers.
-    grass = [[357 + dx, -67 + dy] for dx in (-2, 0, 2) for dy in (-2, 0, 2)]
+    # orchard road crosses this clearing north of the winding village lane.
+    # Sample the new carriageway away from the permanent lane and the workers.
+    grass = [[352 + dx, -100 + dy] for dx in (-2, 0, 2) for dy in (-2, 0, 2)]
     bare_ground = page.evaluate(EARTH_OR_TIMBER_PIXELS, grass)
     assert bare_ground == 0, bare_ground
     partial = capture(page, output, "road-under-construction")

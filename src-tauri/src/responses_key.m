@@ -71,15 +71,21 @@ int32_t a2acraft_responses_key_configure(uint8_t japanese) {
         if (![NSThread isMainThread]) return -1;
         NSAlert *prompt = [[NSAlert alloc] init];
         prompt.messageText = japanese ? @"Responses API キー" : @"Responses API key";
-        prompt.informativeText = japanese
-            ? @"保存すると、このMacのキーチェーンにキーが登録されます。削除するとAPI送信が無効になります。"
-            : @"Save stores this key in this Mac’s Keychain. Removing it disables Responses API requests.";
+        uint8_t saved[1024];
+        BOOL hasSavedKey = a2acraft_responses_key_read(saved, sizeof saved) != 0;
+        memset_s(saved, sizeof saved, 0, sizeof saved);
+        if (hasSavedKey) {
+            prompt.informativeText = japanese ? @"キーチェーンにキーが保存されています。" : @"A key is saved in Keychain.";
+        } else {
+            prompt.informativeText = japanese ? @"キーチェーンから読み取れるキーがありません。" : @"There is no readable key in Keychain.";
+        }
         [prompt addButtonWithTitle:japanese ? @"保存" : @"Save"];
         [prompt addButtonWithTitle:japanese ? @"キャンセル" : @"Cancel"];
         [prompt addButtonWithTitle:japanese ? @"保存したキーを削除" : @"Remove saved key"];
         [prompt addButtonWithTitle:japanese ? @"保存済みのcraftキーを取り込む" : @"Import Saved craft Key"];
         NSSecureTextField *field = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(0,0,320,24)];
         field.placeholderString = @"sk-...";
+        field.accessibilityIdentifier = @"responses-key-entry";
         prompt.accessoryView = field;
         prompt.window.initialFirstResponder = field;
         NSModalResponse choice = [prompt runModal];

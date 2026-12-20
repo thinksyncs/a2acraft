@@ -71,6 +71,64 @@ final class FirstLaunchTests: XCTestCase {
     }
 
     @MainActor
+    func testResponsesKeychainLifecycle() throws {
+        continueAfterFailure = false
+        let app = try launchFixture()
+        defer { app.terminate() }
+
+        let hasKey = "A key is saved in Keychain."
+        let noKey = "There is no readable key in Keychain."
+        let view = app.menuBars.menuBarItems["View"].firstMatch
+        let entry = app.secureTextFields["responses-key-entry"].firstMatch
+        let save = app.buttons["Save"].firstMatch
+        let cancel = app.buttons["Cancel"].firstMatch
+        let remove = app.buttons["Remove saved key"].firstMatch
+
+        func showKeyPrompt(status: String) {
+            let menu = view.menuItems["Set Responses API Key…"].firstMatch
+            XCTAssertTrue(view.waitForExistence(timeout: 30))
+            // While a previous save is being delivered, the menu can be closed.
+            let deadline = Date().addingTimeInterval(20)
+            repeat {
+                view.click()
+                XCTAssertTrue(menu.waitForExistence(timeout: 5))
+                menu.click()
+                if entry.waitForExistence(timeout: 2) { break }
+            } while Date() < deadline
+            XCTAssertTrue(entry.exists, "The native key prompt did not open.")
+            XCTAssertTrue(app.staticTexts[status].firstMatch.exists)
+        }
+
+        func saveSyntheticKey() {
+            entry.click()
+            entry.typeText("sk-fixture-" + UUID().uuidString.lowercased())
+            save.click()
+            XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
+        }
+
+        showKeyPrompt(status: noKey)
+        saveSyntheticKey()
+        showKeyPrompt(status: hasKey)
+        saveSyntheticKey()
+        showKeyPrompt(status: hasKey)
+        cancel.click()
+
+        app.terminate()
+        app.launch()
+        showKeyPrompt(status: hasKey)
+        remove.click()
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
+        showKeyPrompt(status: noKey)
+        cancel.click()
+
+        app.terminate()
+        app.launch()
+        showKeyPrompt(status: noKey)
+        cancel.click()
+        XCTAssertTrue(localModeIndicator(in: app).waitForExistence(timeout: 30))
+    }
+
+    @MainActor
     func testSettingsOffersCloudConsent() throws {
         continueAfterFailure = false
         let log = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

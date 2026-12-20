@@ -72,4 +72,5 @@ jq -n --arg cli "$fixture/fake-codex.mjs" '{codexPath:$cli,uiLanguage:"en"}' > "
 # Keep cloud-consent cancellation and browser handoff independent, including on failure.
 ui_test test-without-building testSettingsOffersCloudConsent Settings || status=$?
 ui_test test-without-building testConnectOpensDefaultBrowser Login || status=$?
+ui_test test-without-building testResponsesKeychainLifecycle ResponsesKeychain || status=$?
 exit "$status"

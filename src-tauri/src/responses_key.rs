@@ -19,6 +19,6 @@ pub(crate) fn configure(japanese: bool) -> Result<i32, String> {
         action @ 0..=2 => Ok(action),
         -2 => Err(if japanese { "A2ACraftのキーは既に保存されています。上書きしませんでした。" } else { "A2ACraft already has a saved key. It was not overwritten." }.into()),
         -3 => Err(if japanese { "craftのキーを読み込めませんでした。既存のキーは変更していません。" } else { "Could not read the saved craft key. No key was changed." }.into()),
-        _ => Err("Could not update the Responses API key in Keychain.".into()),
+        _ => Err(if japanese { "キーチェーンのキーを更新できませんでした。入力とキーチェーンの状態を確認してください。" } else { "Could not update the key. Check the entry and the state of Keychain." }.into()),
     }
 }

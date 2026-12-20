@@ -1,4 +1,6 @@
 use std::sync::Mutex;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::Ordering;
 use tauri::{
     menu::{
         CheckMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu,
@@ -253,26 +255,52 @@ pub(crate) fn handle(app: &AppHandle, event: MenuEvent) {
 fn configure_responses_key(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let Some(state) = handle.try_state::<Desktop>() else { return; };
-        let japanese = label("ja", "en") == "ja";
-        let result = (|| {
-            let action = crate::responses_key::configure(japanese)?;
-            if action == 0 { return Ok::<_, String>(()); }
-            let key = if action == 2 { serde_json::Value::Null } else {
-                crate::responses_key::read().map(serde_json::Value::String).unwrap_or(serde_json::Value::Null)
-            };
-            let saved_but_unreadable = action == 1 && key.is_null();
-            if state.request("replaceResponsesCredential", key).is_err() {
-                // Never leave a stale usable credential in an unresponsive backend.
-                state.backend.lock().unwrap_or_else(|e| e.into_inner()).take();
-                return Err(label("A2ACraftを再起動してください。", "Restart A2ACraft.").into());
-            }
-            if saved_but_unreadable { return Err(label("保存したキーを読み取れません。", "Cannot read the saved key.").into()); }
-            Ok(())
-        })();
-        if let Err(message) = result {
-            handle.dialog().message(message)
-                .title("A2ACraft").show(|_| {});
+        let Some(state) = handle.try_state::<Desktop>() else {
+            return;
+        };
+        if state.responses_key_busy.swap(true, Ordering::AcqRel) {
+            return;
         }
+
+        let japanese = label("ja", "en") == "ja";
+        let action = match crate::responses_key::configure(japanese) {
+            Ok(0) => {
+                state.responses_key_busy.store(false, Ordering::Release);
+                return;
+            }
+            Ok(action) => action,
+            Err(message) => {
+                state.responses_key_busy.store(false, Ordering::Release);
+                handle.dialog().message(message).title("A2ACraft").show(|_| {});
+                return;
+            }
+        };
+        let update_handle = handle.clone();
+        // The modal is finished. A stalled backend can take seconds to stop.
+        tauri::async_runtime::spawn_blocking(move || {
+            let Some(state) = update_handle.try_state::<Desktop>() else {
+                return;
+            };
+            let key = if action == 2 { None } else { crate::responses_key::read() };
+            let saved_but_unreadable = action == 1 && key.is_none();
+            let value = key.map(serde_json::Value::String).unwrap_or(serde_json::Value::Null);
+            let problem = if state.request("replaceResponsesCredential", value).is_err() {
+                // Graceful shutdown also empties the private control pipe.
+                let backend = state.backend.lock().unwrap_or_else(|e| e.into_inner()).take();
+                drop(backend);
+                Some(label("A2ACraftを再起動してください。", "Restart A2ACraft."))
+            } else if saved_but_unreadable {
+                Some(label("保存したキーを読み取れません。", "Cannot read the saved key."))
+            } else {
+                None
+            };
+            state.responses_key_busy.store(false, Ordering::Release);
+            if let Some(message) = problem {
+                let dialog_handle = update_handle.clone();
+                let _ = update_handle.run_on_main_thread(move || {
+                    dialog_handle.dialog().message(message).title("A2ACraft").show(|_| {});
+                });
+            }
+        });
     });
 }
