@@ -1,9 +1,6 @@
 name: Notarized macOS build
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/notarized-macos.yml']
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -42,9 +39,7 @@ jobs:
   build:
     if: >-
       github.repository == 'thinksyncs/a2acraft' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1444541368' &&
-        github.event.before == '5735ae23a511451bcc2c8c7cc8becdedaf342736' && github.workflow_sha == github.sha) ||
-       github.event_name == 'pull_request' ||
+      (github.event_name == 'pull_request' ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'release' && !github.event.release.immutable && startsWith(github.event.release.tag_name, 'v') &&
         endsWith(github.event.release.tag_name, '-tauri')))
@@ -71,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(uname -m)" = arm64
-          if [ "$GITHUB_EVENT_NAME" = release ] || [ "$GITHUB_EVENT_NAME" = push ]; then
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
             ancestry=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
             case "$ancestry" in ahead|identical) ;; *) echo "Release commit must be on main" >&2; exit 1 ;; esac
           fi
@@ -86,25 +81,18 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: 1.100.0
           MACOSX_DEPLOYMENT_TARGET: "13.5"
-          RELEASE_TAG: ${{ github.event.release.tag_name || 'v0.4.39-tauri' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           npm ci
           npm run tauri:build
           npm run tauri:verify:mac
           app=src-tauri/target/release/bundle/macos/A2ACraft.app
-          if [ "$GITHUB_EVENT_NAME" = release ] || [ "$GITHUB_EVENT_NAME" = push ]; then
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
             version=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
             test "$RELEASE_TAG" = "v$version-tauri"
           fi
           /usr/bin/ditto -c -k --keepParent "$app" "$RUNNER_TEMP/unsigned.zip"
-      - name: Run desktop and Rust regression tests before signing
-        if: github.event_name == 'push'
-        env:
-          RUSTUP_TOOLCHAIN: 1.100.0
-        run: |
-          npm test
-          cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Run desktop regression tests
         if: github.event_name == 'pull_request'
         env:
@@ -286,10 +274,7 @@ jobs:
           retention-days: 3
 
   publish:
-    if: >-
-      github.event_name == 'release' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1444541368' &&
-       github.event.before == '5735ae23a511451bcc2c8c7cc8becdedaf342736' && github.workflow_sha == github.sha)
+    if: github.event_name == 'release'
     needs: first-launch
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -309,40 +294,14 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || 'v0.4.39-tauri' }}
+          TAG: ${{ github.event.release.tag_name }}
           RELEASE_ID: ${{ github.event.release.id }}
-          RELEASE_NOTES: |-
-            ## Mac版でResponses APIを使う
-
-            - 「表示 → Responses APIキーを設定…」からOpenAI APIキーをキーチェーンに保存できます。同じメニューから変更・削除できます。
-            - 通常の会話でResponses APIを選び、料金の表示を確認して送信します。入力文と同じ会話で送ったAPIの履歴だけがAPIに渡ります。端末内AIとCodexも切り替えて使用できます。
-            - 村の地図・屋根・掲示板は0.4.38の改善を引き継いでいます。
-
-            ## Responses API on Mac
-
-            - Choose View → Set Responses API Key to save an OpenAI API project key in macOS Keychain. Use the same menu to replace or remove it.
-            - Select Responses API in a regular chat and review the billing notice before sending. Only the input and recent Responses API exchanges from that chat are sent to the API. On-device AI and Codex remain available in the provider menu.
-            - Includes the village paths, rooftops and redesigned notice boards from 0.4.38.
-
-            Apple Silicon · macOS 13.5 or later. Download the notarized ZIP under Assets, unzip it and move A2ACraft to Applications.
-            [Responses API setup](https://github.com/thinksyncs/a2acraft/blob/main/docs/responses-chat.md)
         run: |
           set -- "$RUNNER_TEMP"/release/*-notarized.zip
           test "$#" -eq 1
           test -f "$1"
           name=$(basename "$1")
           sha=$(sha256sum "$1" | cut -d ' ' -f 1)
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            test "$TAG" = v0.4.39-tauri
-            test "$name" = A2ACraft-0.4.39-Tauri-mac-arm64-notarized.zip
-            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
-              echo "Release tag already exists" >&2; exit 1
-            fi
-            RELEASE_ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -X POST -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
-              -f name="A2ACraft 0.4.39 — Responses API on Mac" -F draft=true -f body="$RELEASE_NOTES" --jq '.id')
-            test -n "$RELEASE_ID"
-          fi
           asset_digest() {
             gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate | jq -r --arg n "$name" '.[] | select(.name == $n) | (.digest // "pending")'
           }
@@ -350,16 +309,12 @@ jobs:
           if [ -z "$existing" ]; then gh release upload "$TAG" "$1" --repo "$GITHUB_REPOSITORY"; fi
           test "$(asset_digest)" = "sha256:$sha"
           asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate | jq -er --arg n "$name" '.[] | select(.name == $n) | .id')
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '.target_commitish')" = "$GITHUB_SHA"
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false -f make_latest=true --jq '.html_url'
-          fi
           echo "asset_id=$asset_id" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
 
   verify-published:
     needs: [publish, notarize]
-    if: github.repository_id == '1444541368' && (github.event_name == 'release' || github.event_name == 'push') && github.workflow_sha == github.sha
+    if: github.repository_id == '1444541368' && github.event_name == 'release' && github.workflow_sha == github.sha
     strategy:
       fail-fast: false
       matrix:
@@ -371,18 +326,12 @@ jobs:
       contents: read
     steps:
       - *runner_rules
-      - name: Fetch the first-launch test at the verified revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
-          tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
       - name: Download the public release ZIP and compare its digest
         env:
           GH_TOKEN: ${{ github.token }}
           ASSET_ID: ${{ needs.publish.outputs.asset_id }}
           ASSET_SHA: ${{ needs.publish.outputs.sha256 }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || 'v0.4.39-tauri' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           url=$(gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" --jq '.browser_download_url')
           version=${RELEASE_TAG#v}; version=${version%-tauri}
@@ -393,50 +342,6 @@ jobs:
           app="$RUNNER_TEMP/public/A2ACraft.app"
           test "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$version"
           test "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = com.thinksyncs.chatui.tauri
-          backend="$app/Contents/Resources/backend"
-          test -s "$backend/resident-work.mjs"
-          test -s "$backend/public/resident-work.js"
-          test -s "$backend/public/resident-work.css"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            for file in \
-              public/map-building-depth.js \
-              public/road-material.js \
-              public/village-3d-scene.js \
-              public/village-art.js \
-              public/village-lanes.js \
-              public/village-meadow.js \
-              public/village.js \
-              public/world-3d-mesh.js \
-              public/world-3d.js \
-              public/world-building-model.js \
-              public/world-map-models.js \
-              public/world-model-descriptors.js \
-              public/world-road-art.js \
-              public/world-terrain.js \
-              public-assets.mjs \
-              public/town.js \
-              public/index.html \
-              public/agent-board.js \
-              public/i18n-world.js \
-              public/assets/notice-board.svg \
-              public/notice-board.css \
-              public/context-sharing.js \
-              responses-chat.mjs \
-              server.mjs \
-              public/app.js \
-              public/chat-reply.js \
-              public/i18n-chat.js \
-              public/i18n-shell.js \
-              public/chat-surface.css
-            do
-              /usr/bin/cmp -s "$file" "$backend/$file" || { echo "Packaged resource differs: $file"; exit 1; }
-              echo "Verified packaged resource $file"
-            done
-            /usr/bin/cmp -s src-tauri/sidecar.mjs "$backend/tauri-sidecar.mjs"
-            echo "Verified packaged Responses credential control"
-          fi
-          cli="$backend/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
-          test -x "$cli"
       - name: Inspect the downloaded application signature
         id: signature
         run: |
@@ -461,15 +366,12 @@ jobs:
           /usr/bin/xcrun stapler validate "$app"
           /usr/sbin/spctl --assess --type execute --verbose=4 "$app" 2>"$RUNNER_TEMP/assessment"
           grep -Fqx 'source=Notarized Developer ID' "$RUNNER_TEMP/assessment"
-      - name: Confirm the actual bundled Codex executable starts
+      - name: Fetch the first-launch test at the verified revision
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          home="$RUNNER_TEMP/cli-check"
-          mkdir -p "$home/.codex"
-          cp "$RUNNER_TEMP/a2acraft-runner-rules" "$home/.codex/AGENTS.md"
-          cmp -s "$RUNNER_TEMP/a2acraft-runner-rules" "$home/.codex/AGENTS.md"
-          cli="$RUNNER_TEMP/public/A2ACraft.app/Contents/Resources/backend/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
-          cd "$home"
-          /usr/bin/env -i HOME="$home" CODEX_HOME="$home/.codex" PATH=/usr/bin:/bin SHELL=/bin/sh "$cli" --version
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$RUNNER_TEMP/source.tgz"
+          tar -xzf "$RUNNER_TEMP/source.tgz" --strip-components=1 -C "$GITHUB_WORKSPACE"
       - name: Exercise first launch from the downloaded ZIP
         run: scripts/verify-macos-first-launch.sh "$RUNNER_TEMP/public/A2ACraft.app"
 

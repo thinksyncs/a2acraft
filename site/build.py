@@ -10,8 +10,8 @@ from string import Template
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 REPO = "https://github.com/thinksyncs/a2acraft"
-PUBLISHED_MAC_VERSION = "0.4.38"
-PUBLISHED_MAC_SHA256 = "d6b9f20250ea76d2e1a4102616fd34f94fe086affc84c6efb2965fe08e4a81cd"
+PUBLISHED_MAC_VERSION = "0.4.39"
+PUBLISHED_MAC_SHA256 = "21ff51becef3a64e63096ac913aa1cc73d3599aac537114cc8b1653d28162dff"
 RELEASE_URL = f"{REPO}/releases/tag/v{PUBLISHED_MAC_VERSION}-tauri"
 MAC_DOWNLOAD = f"{REPO}/releases/download/v{PUBLISHED_MAC_VERSION}-tauri/A2ACraft-{PUBLISHED_MAC_VERSION}-Tauri-mac-arm64-notarized.zip"
 COPY = {
@@ -24,7 +24,7 @@ COPY = {
         "film_downloads": "動画・字幕を保存",
         "try_sample": "ブラウザでルカと話す", "sample_hint": "ログイン不要",
         "download_mac": "Mac版をダウンロード", "release_notes": "リリース情報・SHA-256",
-        "release_highlights": "村の小道と家の屋根を描き直し、共有メモと掲示板で仕事の状況を追いやすくしました。",
+        "release_highlights": "Responses APIを会話の送信先に選べます。APIキーはMacのキーチェーンに保存します。",
         "requirements": "Apple Silicon搭載Mac · macOS 13.5以降",
         "film_choice": "動画を選択", "short_label": "紹介編 · 0:40", "full_label": "操作編 · 1:12",
         "demo_link": "動画", "trailer_title": "3冊のうち、何冊送った？",
@@ -54,7 +54,7 @@ COPY = {
         "language_choice": "Display language",
         "film_downloads": "Save videos and captions",
         "try_sample": "Talk to Luca in your browser", "sample_hint": "No sign-in needed",
-        "release_highlights": "Explore winding paths and restored rooftops. Follow work on the redesigned boards and see which shared notes are waiting to be sent.",
+        "release_highlights": "Choose Responses API for text conversations. Configure your API key from the Mac menu and store it in Keychain.",
         "download_mac": "Download for Mac", "release_notes": "Release notes and SHA-256",
         "requirements": "Apple Silicon Mac · macOS 13.5 or later",
         "film_choice": "Choose a film", "short_label": "Overview · 0:40", "full_label": "Walkthrough · 1:12",
