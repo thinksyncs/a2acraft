@@ -326,13 +326,13 @@
           <div id="reply-settings" hidden>
             <span id="local-chat-status" role="status" hidden></span>
             <details id="local-chat-settings">
-              <summary aria-label="返信するAIの設定" aria-describedby="reply-device reply-cost local-chat-current">
-                <strong id="reply-device" class="local-reply-source">端末内 AI</strong>
+              <summary aria-label="返信するAIの設定" data-i18n-aria-label="shell.reply.providerSettings" aria-describedby="reply-device reply-cost local-chat-current">
+                <strong id="reply-device" class="local-reply-source"></strong>
                 <span id="reply-cost" class="local-reply-cost" data-i18n="shell.reply.free">AI 利用料なし</span>
                 <span id="local-chat-current"></span>
               </summary>
               <div id="reply-provider-row" hidden>
-                <label for="reply-provider" id="reply-provider-label">返信するAI</label>
+                <label for="reply-provider" data-i18n="shell.reply.provider">返信するAI</label>
                 <select id="reply-provider">
                   <option value="local" data-i18n="shell.reply.local">端末内 AI</option>
                   <option value="online">Codex</option>

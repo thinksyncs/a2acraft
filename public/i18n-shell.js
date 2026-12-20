@@ -38,6 +38,8 @@ const english = {
   "shell.chat.localModel": "On-device model",
   "shell.reply.toLocal": "Use on-device AI",
   "shell.reply.local": "On-device AI",
+  "shell.reply.providerSettings": "Reply provider settings",
+  "shell.reply.provider": "Reply provider",
   "shell.reply.free": "No AI fees",
   "shell.reply.quota": "Uses your ChatGPT allowance",
   "shell.reply.draftNotice": "You have a draft from before the switch. Restoring it won’t send it.",

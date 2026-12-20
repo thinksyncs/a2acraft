@@ -1492,8 +1492,6 @@ function updateComposer() {
   replySettings.dataset.provider=state.executionMode;
   $('#local-chat-status').hidden=!showLocalSettings;
   $('#reply-provider-row').hidden=!canChooseProvider;
-  $('#local-chat-settings > summary').setAttribute('aria-label',apiCopy('返信するAIの設定','Reply provider settings'));
-  setText('#reply-provider-label',apiCopy('返信するAI','Reply provider'));
   setText('#reply-device',responses?'Responses API':local?apiCopy('端末内 AI','On-device AI'):'Codex');
   $('#reply-cost').hidden=!showLocalSettings;
   $('#local-chat-current').hidden=!showLocalSettings;
