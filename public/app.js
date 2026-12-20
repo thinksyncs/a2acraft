@@ -1484,7 +1484,18 @@ function updateComposer() {
   $('#chat-share').disabled=!chat;
   const responses=apiMode(),local=responses||(!demo&&state.executionMode==='local');
   const provider=$('#reply-provider');
-  $('#reply-provider-row').hidden=Boolean(demo||state.practice||!chat||chat.project);
+  const canChooseProvider=!demo&&!state.practice&&Boolean(chat)&&!chat.project;
+  const showLocalSettings=local&&!responses&&!chat?.project&&!$('#workspace').hidden&&view==='chat';
+  const replySettings=$('#reply-settings');
+  replySettings.hidden=!canChooseProvider&&!showLocalSettings;
+  replySettings.dataset.provider=state.executionMode;
+  $('#local-chat-status').hidden=!showLocalSettings;
+  $('#reply-provider-row').hidden=!canChooseProvider;
+  $('#local-chat-settings > summary').setAttribute('aria-label',apiCopy('返信するAIの設定','Reply provider settings'));
+  setText('#reply-provider-label',apiCopy('返信するAI','Reply provider'));
+  setText('#reply-device',responses?'Responses API':local?apiCopy('端末内 AI','On-device AI'):'Codex');
+  $('#reply-cost').hidden=!showLocalSettings;
+  $('#local-chat-current').hidden=!showLocalSettings;
   provider.value=state.executionMode;
   provider.disabled=Boolean(booting||connectionBusy||connectionReadiness?.busy||serverUnavailable||pendingSends.size||state.sharedExecutionBusy||chats.some(active));
   $('#responses-cost').hidden=!responses;
@@ -1492,8 +1503,7 @@ function updateComposer() {
   const files=attachments.get(selected),model=state.models.find(item=>item.model===(steering?chat?.model:$('#model').value));
   const unsupportedImage=files.some(file=>file.kind==='image')&&Array.isArray(model?.inputModalities)&&!model.inputModalities.includes('image');
   sendBlocked = normalSendUnavailable(chat,steering) || (!$('#prompt').value.trim() && !files.length) || attachments.busy(selected) || unsupportedImage;
-  localChat.render({visible:local&&!responses&&!chat?.project&&!$('#workspace').hidden&&view==='chat',
-    chat,locked:pendingSends.has(selected)||active(chat)});
+  localChat.render({visible:showLocalSettings,chat,locked:pendingSends.has(selected)||active(chat)});
   if(local)sendBlocked=(!responses&&!localChat.model)||!chat||state.sharedExecutionBusy||!$('#prompt').value.trim()||files.length>0||attachments.busy(selected)||pendingSends.has(selected)||active(chat)||serverUnavailable;
   if(chat?.project)sendBlocked=local||demo||!question||serverUnavailable||$('#workspace').hidden||pendingSends.has(selected)||!$('#prompt').value.trim()||files.length>0;
   else if(state.projects?.activeCount)sendBlocked=true;

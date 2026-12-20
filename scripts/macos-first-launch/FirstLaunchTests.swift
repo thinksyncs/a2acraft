@@ -125,7 +125,10 @@ final class FirstLaunchTests: XCTestCase {
         app.launch()
         showKeyPrompt(status: noKey)
         cancel.click()
-        XCTAssertTrue(localModeIndicator(in: app).waitForExistence(timeout: 30))
+        let composer = control(.textView, in: app, labels: ["Message", "メッセージ"])
+        let localSend = control(.button, in: app, labels: ["Send on this device", "この端末で送信"])
+        XCTAssertTrue(composer.waitForExistence(timeout: 30) && composer.isHittable)
+        XCTAssertTrue(localSend.waitForExistence(timeout: 5), "Removing the key must preserve on-device chat.")
     }
 
     @MainActor

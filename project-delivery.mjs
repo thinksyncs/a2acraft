@@ -9,9 +9,9 @@ const pagesWorkflow = '.github/workflows/film-pages.yml';
 const reviewed = {
   [macWorkflow]: ['857e06c574febeb9b3200948fe0e841a75768870', 'b24f844d5d577a76ebf2a8476ba399774b80b76f'],
   'scripts/package-macos-ci.py': ['dd0c3c4ed01be9d5a82af9347ad9e053baabd307'],
-  'scripts/verify-macos-first-launch.sh': ['6944c5a0ab38ba7e865fe7c5e5db01dea77fcfe6', '1272b359750750aaede640a0917f5406909fa79e'],
+  'scripts/verify-macos-first-launch.sh': ['6944c5a0ab38ba7e865fe7c5e5db01dea77fcfe6', '99a25c2623665fa6ccca21565ae4e4c203c3fdea'],
   // This harness adds native Keychain checks to the existing first-launch journeys.
-  'scripts/macos-first-launch': ['e0b1c760949e10ff636d9fe51ce43c2e28299666', '02a18e2c79b2cfb243c18157b8219198d4fb32c1'],
+  'scripts/macos-first-launch': ['e0b1c760949e10ff636d9fe51ce43c2e28299666', 'dc00cdef7c2593071a61b99a6ee8becb53e2f6e6'],
   // These revisions retain the published first-reply check.
   [pagesWorkflow]: ['4e3bf8a111ed7fc684f2d524e876dcf0172bb16e', '57ff6e06724c96cc2ca3dc7ad86a2ff2f3f028ee', '5fbda767e1ba7a65acabb4ba851f0dff7c0160d5', 'd465d53b41f34282bc818abf20dbc659d73313d6'],
   // The current public check also downloads the archive and validates its digest.
