@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createResponsesChat,bindDesktopResponsesCredential,setDesktopResponsesCredential} from '../responses-chat.mjs';
+import {createResponsesChat,bindDesktopResponsesCredential,setDesktopResponsesCredential,bindDesktopGeminiCredential,setDesktopGeminiCredential} from '../responses-chat.mjs';
 const response = {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'ok'}]}]})};
 
 test('remove during request cancels the stale reply and requires key for next request',async()=>{
@@ -47,4 +47,15 @@ test('desktop setter validates the private control-channel value and exposes no 
 test('Mac app guides credential setup through the native menu without consulting the provider',()=>{
  const api=createResponsesChat(undefined,()=>assert.fail('provider must not be called'),{macKeychain:true});
  assert.throws(api.check,error=>error.message.includes('View → Set Responses API Key')&&!error.message.includes('A2ACRAFT_OPENAI_API_KEY'));
+});
+
+test('private credential updates go only to the selected API provider',()=>{
+ const updates=[];
+ bindDesktopResponsesCredential(value=>{updates.push(['openai',value]);return true;});
+ bindDesktopGeminiCredential(value=>{updates.push(['gemini',value]);return true;});
+ assert.throws(()=>setDesktopGeminiCredential('synthetic\ninvalid'),/credential is unavailable/);
+ assert.equal(setDesktopGeminiCredential('gemini-fixture-key'),true);
+ assert.equal(setDesktopResponsesCredential('sk-openai-fixture'),true);
+ assert.equal(setDesktopGeminiCredential(null),true);
+ assert.deepEqual(updates,[['gemini','gemini-fixture-key'],['openai','sk-openai-fixture'],['gemini',null]]);
 });

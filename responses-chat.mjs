@@ -67,7 +67,7 @@ export function setDesktopResponsesCredential(value) {
 
 export function bindDesktopGeminiCredential(setter) { desktopGeminiCredentialSetter=setter; }
 export function setDesktopGeminiCredential(value) {
-  if ((value!==null&&(typeof value!=='string'||!(/^[A-Za-z0-9_-]{8,1024}$/).test(value)))||!desktopGeminiCredentialSetter)
+  if ((value!==null&&(typeof value!=='string'||!/^[!-~]{8,1024}$/.test(value)))||!desktopGeminiCredentialSetter)
     throw Error('Gemini credential is unavailable.');
   return desktopGeminiCredentialSetter(value);
 }
