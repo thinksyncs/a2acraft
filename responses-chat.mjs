@@ -57,10 +57,17 @@ class ResponseError extends Error {
 }
 
 // Private control channel in the packaged Tauri process; not an HTTP handler.
-let desktopCredentialSetter;
+let desktopCredentialSetter,desktopGeminiCredentialSetter;
 export function bindDesktopResponsesCredential(setter) { desktopCredentialSetter=setter; }
 export function setDesktopResponsesCredential(value) {
   if ((value!==null&&(typeof value!=='string'||!/^sk-[!-~]{5,1021}$/.test(value)))||!desktopCredentialSetter)
     throw Error('Responses credential is unavailable.');
   return desktopCredentialSetter(value);
+}
+
+export function bindDesktopGeminiCredential(setter) { desktopGeminiCredentialSetter=setter; }
+export function setDesktopGeminiCredential(value) {
+  if ((value!==null&&(typeof value!=='string'||!(/^[A-Za-z0-9_-]{8,1024}$/).test(value)))||!desktopGeminiCredentialSetter)
+    throw Error('Gemini credential is unavailable.');
+  return desktopGeminiCredentialSetter(value);
 }

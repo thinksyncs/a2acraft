@@ -1,5 +1,5 @@
 // Invoked only by the Rust desktop host, over private stdin/stdout pipes.
-import {setDesktopResponsesCredential} from './responses-chat.mjs';
+import {setDesktopResponsesCredential,setDesktopGeminiCredential} from './responses-chat.mjs';
 import {handleDesktopLaunch} from './desktop-launch.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -46,6 +46,10 @@ const handlers = {
   replaceResponsesCredential: value => {
     if (demo || stateOnly) throw Error('Responses credential is unavailable.');
     return setDesktopResponsesCredential(value);
+  },
+  replaceGeminiCredential: value => {
+    if (demo || stateOnly) throw Error('Gemini credential is unavailable.');
+    return setDesktopGeminiCredential(value);
   },
   uiRead: () => ui.read(),
   uiSave: value => ui.save(value),

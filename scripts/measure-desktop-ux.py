@@ -76,14 +76,15 @@ VISIBLE_ACTIONS = """() => {
 
 
 @contextmanager
-def server(root, prepare=None):
+def server(root, prepare=None, preload=None):
     with tempfile.TemporaryDirectory() as tmp:
         token = secrets.token_hex(32)
         env = dict(os.environ, PORT="0", CHAT_UI_DESKTOP="1", CHAT_UI_SESSION_TOKEN=token,
                    CHAT_UI_DATA_DIR=tmp, CODEX_BIN=str(root / "test/fake-codex.mjs"))
         if prepare:
             env.update(prepare(Path(tmp)))
-        process = subprocess.Popen(["node", "server.mjs"], cwd=root, env=env, text=True,
+        init = ["--import", str(root / preload)] if preload else []
+        process = subprocess.Popen(["node", *init, "server.mjs"], cwd=root, env=env, text=True,
                                    stdout=subprocess.PIPE)
         try:
             for line in process.stdout:
@@ -292,6 +293,86 @@ def check_reply_controls(page, origin, output):
     assert not errors, errors
 
 
+def api_world_fixture(folder):
+    chats = [
+        {"id": "openai-orchard", "title": "Orchard notes", "characterName": "Iris", "status": "idle",
+         "messages": [{"id": "orchard-note", "role": "user", "text": "Plan the orchard harvest."}]},
+        {"id": "gemini-harbor", "title": "Harbor notes", "characterName": "Rowan", "status": "idle",
+         "messages": [{"id": "harbor-note", "role": "user", "text": "Plan the harbor visit."}]},
+    ]
+    (folder / "conversations.json").write_text(json.dumps(chats), encoding="utf-8")
+    return {"A2ACRAFT_OPENAI_API_KEY": "sk-synthetic-mode-selection",
+            "A2ACRAFT_GEMINI_API_KEY": "synthetic-mode-selection"}
+
+
+def check_api_providers_share_village(page, origin, output):
+    """Exercise the normal app and local server with synthetic API responses."""
+    output.mkdir(parents=True, exist_ok=True)
+    page.goto(origin + "/?desktop=1&view=chat")
+    prompt = page.locator("#prompt")
+    expect(prompt).to_be_focused()
+    chooser = page.locator("#mobile-chat")
+    picker = page.locator("#reply-provider")
+    summary = page.locator("#local-chat-settings > summary")
+
+    def open_chat(chat_id):
+        expect(chooser.locator('option[value="' + chat_id + '"]')).to_have_count(1)
+        if chooser.input_value() != chat_id:
+            page.locator("#chat-actions > summary").click()
+            expect(chooser).to_be_visible()
+            chooser.select_option(chat_id)
+        expect(chooser).to_have_value(chat_id)
+        expect(prompt).to_be_focused()
+
+    def select_provider(provider, chat_id):
+        if not picker.is_visible():
+            summary.click()
+        picker.select_option(provider)
+        expect(page.locator("#cloud-choice-cancel")).to_be_focused()
+        with page.expect_response(lambda response: response.url.endswith("/api/" + provider + "/mode")) as finished:
+            page.locator("#cloud-choice-accept").click()
+        response = finished.value
+        assert response.ok, response.status
+        chat = response.json()
+        assert (chat["id"], chat["apiProvider"]) == (chat_id, provider)
+        expect(picker).to_have_value(provider)
+
+    open_chat("openai-orchard")
+    prompt.fill("Orchard draft")
+    select_provider("responses", "openai-orchard")
+    expect(prompt).to_have_value("Orchard draft")
+    open_chat("gemini-harbor")
+    prompt.fill("Harbor draft")
+    select_provider("gemini", "gemini-harbor")
+    open_chat("openai-orchard")
+    expect(picker).to_have_value("responses")
+    expect(prompt).to_have_value("Orchard draft")
+    open_chat("gemini-harbor")
+    expect(picker).to_have_value("gemini")
+    expect(prompt).to_have_value("Harbor draft")
+
+    with page.expect_response(lambda response: response.url.endswith("/api/gemini/send")) as gemini:
+        page.locator("#send-btn").click()
+    assert gemini.value.ok, gemini.value.status
+    expect(page.locator("#grid")).to_contain_text("Gemini fixture reply")
+    expect(page.locator("#grid")).not_to_contain_text("OpenAI fixture reply")
+    open_chat("openai-orchard")
+    with page.expect_response(lambda response: response.url.endswith("/api/responses/send")) as openai:
+        page.locator("#send-btn").click()
+    assert openai.value.ok, openai.value.status
+    expect(page.locator("#grid")).to_contain_text("OpenAI fixture reply")
+
+    page.locator("#workspace-map-tab").click()
+    expect(page.locator("#village-population")).to_have_text("2")
+    snapshot(page, output, "api-residents")
+    page.goto(origin + "/?desktop=1&view=chat")
+    expect(prompt).to_be_focused()
+    open_chat("openai-orchard")
+    expect(picker).to_have_value("responses")
+    open_chat("gemini-harbor")
+    expect(picker).to_have_value("gemini")
+
+
 def check_castle_permissions(page, origin, output):
     """Use only a fresh local chat. Never launch a shell or submit a prompt."""
     output.mkdir(parents=True, exist_ok=True)
@@ -341,8 +422,8 @@ def check_castle_permissions(page, origin, output):
     assert not set(requests).intersection({"send", "local/send", "terminal/start", "connect"})
 
 
-def check_fixture(browser, root, output, seed, test, *, width=1024, height=646, locale="ja-JP"):
-    with server(root, prepare=seed) as (origin, token), browser.new_context(
+def check_fixture(browser, root, output, seed, test, *, width=1024, height=646, locale="ja-JP", preload=None):
+    with server(root, prepare=seed, preload=preload) as (origin, token), browser.new_context(
         viewport={"width": width, "height": height}, locale=locale
     ) as context:
         context.add_cookies([{"name": "chat_ui_session", "value": token, "url": origin}])
@@ -377,6 +458,9 @@ if __name__ == "__main__":
                                           (project_pr_fixture, check_project_pr, "project-pr"),
                                           (project_cloud_fixture, check_project_cloud, "project-cloud")]:
                     check_fixture(browser, args.root.resolve(), args.output / name, seed, test)
+                check_fixture(browser, args.root.resolve(), args.output / "api-residents",
+                              api_world_fixture, check_api_providers_share_village, width=390, height=844,
+                              locale="en-US", preload="test/fixtures/api-provider-transport.mjs")
                 check_fixture(browser, args.root.resolve(), args.output / "resident-birth",
                               birth_fixture, check_resident_birth, width=390, height=844, locale="ja-JP")
                 check_fixture(browser, args.root.resolve(), args.output / "resident-switch-en-narrow",

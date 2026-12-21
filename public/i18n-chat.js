@@ -493,6 +493,7 @@ export function messageAuthorLabel(message, residentName, demo) {
     return message.contextIds?.length ? label + ' · CONTEXT ' + message.contextIds.length : label;
   }
   if (message.role === 'assistant' && message.origin === 'responses') return 'Responses API';
+  if (message.role === 'assistant' && message.origin === 'gemini') return 'Gemini API';
   if (message.origin === 'demo-note') return chatText('デモ受付');
   if (message.origin === 'demo-example' && message.residentSpeaker?.name) return message.residentSpeaker.name + chatText(' · デモ');
   if (message.role === 'assistant' && message.origin === 'resident-twin' && message.residentSpeaker?.name) {

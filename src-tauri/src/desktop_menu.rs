@@ -11,6 +11,8 @@ use tauri::{
 use tauri_plugin_dialog::DialogExt;
 
 use crate::{language::label, window_diagnostics, Desktop};
+#[cfg(target_os = "macos")]
+use crate::responses_key::{self, Provider};
 
 struct Controls {
     view: Submenu<Wry>,
@@ -24,6 +26,7 @@ struct Controls {
 fn title(id: &str) -> Option<&'static str> {
     Some(match id {
         "responses-key" => label("Responses APIキーを設定…", "Set Responses API Key…"),
+        "gemini-key" => label("Gemini APIキーを設定…", "Set Gemini API Key…"),
         "view" => label("表示", "View"),
         "window" => label("ウィンドウ", "Window"),
         "saved-reload" => label("画面を再読み込み", "Save and Reload"),
@@ -97,7 +100,9 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
 
     #[cfg(target_os = "macos")]
-    view.append(&MenuItem::with_id(app, "responses-key", title("responses-key").unwrap(), true, None::<&str>)?)?;
+    for id in ["responses-key", "gemini-key"] {
+        view.append(&MenuItem::with_id(app, id, title(id).unwrap(), true, None::<&str>)?)?;
+    }
 
     let reading = CheckMenuItem::with_id(
         app,
@@ -223,11 +228,12 @@ pub(crate) fn handle(app: &AppHandle, event: MenuEvent) {
     let action = event.id().as_ref();
     let result = match action {
         #[cfg(target_os = "macos")]
-        "responses-key" => {
+        "responses-key" | "gemini-key" => {
             let Some(state) = app.try_state::<Desktop>() else { return; };
             // Smoke mode exists only in debug builds, all of which are disabled here.
             if !state.normal_profile || cfg!(debug_assertions) { return; }
-            configure_responses_key(app);
+            let provider = if action == "gemini-key" { Provider::Gemini } else { Provider::OpenAI };
+            configure_api_key(app, provider);
             return;
         }
         "recover-window" => reveal(&window),
@@ -252,25 +258,25 @@ pub(crate) fn handle(app: &AppHandle, event: MenuEvent) {
 }
 
 #[cfg(target_os = "macos")]
-fn configure_responses_key(app: &AppHandle) {
+fn configure_api_key(app: &AppHandle, provider: Provider) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let Some(state) = handle.try_state::<Desktop>() else {
             return;
         };
-        if state.responses_key_busy.swap(true, Ordering::AcqRel) {
+        if state.api_key_busy.swap(true, Ordering::AcqRel) {
             return;
         }
 
         let japanese = label("ja", "en") == "ja";
-        let action = match crate::responses_key::configure(japanese) {
+        let action = match responses_key::configure(provider, japanese) {
             Ok(0) => {
-                state.responses_key_busy.store(false, Ordering::Release);
+                state.api_key_busy.store(false, Ordering::Release);
                 return;
             }
             Ok(action) => action,
             Err(message) => {
-                state.responses_key_busy.store(false, Ordering::Release);
+                state.api_key_busy.store(false, Ordering::Release);
                 handle.dialog().message(message).title("A2ACraft").show(|_| {});
                 return;
             }
@@ -281,10 +287,10 @@ fn configure_responses_key(app: &AppHandle) {
             let Some(state) = update_handle.try_state::<Desktop>() else {
                 return;
             };
-            let key = if action == 2 { None } else { crate::responses_key::read() };
+            let key = if action == 2 { None } else { responses_key::read(provider) };
             let saved_but_unreadable = action == 1 && key.is_none();
             let value = key.map(serde_json::Value::String).unwrap_or(serde_json::Value::Null);
-            let problem = if state.request("replaceResponsesCredential", value).is_err() {
+            let problem = if state.request(provider.sidecar_action(), value).is_err() {
                 // Graceful shutdown also empties the private control pipe.
                 let backend = state.backend.lock().unwrap_or_else(|e| e.into_inner()).take();
                 drop(backend);
@@ -294,7 +300,7 @@ fn configure_responses_key(app: &AppHandle) {
             } else {
                 None
             };
-            state.responses_key_busy.store(false, Ordering::Release);
+            state.api_key_busy.store(false, Ordering::Release);
             if let Some(message) = problem {
                 let dialog_handle = update_handle.clone();
                 let _ = update_handle.run_on_main_thread(move || {
