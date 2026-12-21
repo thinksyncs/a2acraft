@@ -80,6 +80,7 @@
         "filter": [
           "server.mjs",
           "responses-chat.mjs",
+          "gemini-chat.mjs",
           "backend-bootstrap.mjs",
           "desktop-launch.mjs",
           "public-assets.mjs",

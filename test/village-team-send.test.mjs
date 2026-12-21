@@ -38,6 +38,7 @@ test('a map message uses normal send for its recipient, preserving the other com
     },
   });
   const sender = vm.runInContext(
+    section('function replyMode(', 'const localChat=') +
     section('function buckets()', 'function quotaHtml()') +
     section('function normalSendUnavailable(', 'function visibleDrafts()') +
     section('async function sendConversationTurn(', "\n$('#stop-btn').onclick") + '\nsendTeamChatMessage',
@@ -50,6 +51,11 @@ test('a map message uses normal send for its recipient, preserving the other com
   }
   state.connected = false; await blocked(); state.connected = true;
   const status=()=>vm.runInContext("teamSendStatus('leader')",context);
+  chat.apiProvider = 'gemini';
+  assert.match(status().reason, /Gemini API/);
+  await blocked();
+  delete chat.apiProvider;
+
   state.policy = {ok:false,reason:'処理を実行できません。'};
   assert.equal(status().reason,state.policy.reason);
   assert.equal(status().refreshQuota,undefined);

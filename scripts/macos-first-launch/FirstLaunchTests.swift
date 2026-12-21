@@ -79,13 +79,16 @@ final class FirstLaunchTests: XCTestCase {
         let hasKey = "A key is saved in Keychain."
         let noKey = "There is no readable key in Keychain."
         let view = app.menuBars.menuBarItems["View"].firstMatch
-        let entry = app.secureTextFields["responses-key-entry"].firstMatch
+        let responsesMenu = "Set Responses API Key…"
+        let geminiMenu = "Set Gemini API Key…"
+        let responsesEntry = app.secureTextFields["responses-key-entry"].firstMatch
+        let geminiEntry = app.secureTextFields["gemini-key-entry"].firstMatch
         let save = app.buttons["Save"].firstMatch
         let cancel = app.buttons["Cancel"].firstMatch
         let remove = app.buttons["Remove saved key"].firstMatch
 
-        func showKeyPrompt(status: String) {
-            let menu = view.menuItems["Set Responses API Key…"].firstMatch
+        func showKeyPrompt(_ menuTitle: String, entry: XCUIElement, status: String) {
+            let menu = view.menuItems[menuTitle].firstMatch
             XCTAssertTrue(view.waitForExistence(timeout: 30))
             // While a previous save is being delivered, the menu can be closed.
             let deadline = Date().addingTimeInterval(20)
@@ -95,35 +98,41 @@ final class FirstLaunchTests: XCTestCase {
                 menu.click()
                 if entry.waitForExistence(timeout: 2) { break }
             } while Date() < deadline
-            XCTAssertTrue(entry.exists, "The native key prompt did not open.")
-            XCTAssertTrue(app.staticTexts[status].firstMatch.exists)
+            XCTAssertTrue(entry.exists, "The native key prompt did not open for \(menuTitle).")
+            XCTAssertTrue(app.staticTexts[status].firstMatch.exists, "Unexpected Keychain state for \(menuTitle).")
         }
 
-        func saveSyntheticKey() {
+        func saveSyntheticKey(_ entry: XCUIElement, prefix: String) {
             entry.click()
-            entry.typeText("sk-fixture-" + UUID().uuidString.lowercased())
+            entry.typeText(prefix + UUID().uuidString.lowercased())
             save.click()
             XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
         }
 
-        showKeyPrompt(status: noKey)
-        saveSyntheticKey()
-        showKeyPrompt(status: hasKey)
-        saveSyntheticKey()
-        showKeyPrompt(status: hasKey)
-        cancel.click()
+        showKeyPrompt(responsesMenu, entry: responsesEntry, status: noKey)
+        saveSyntheticKey(responsesEntry, prefix: "sk-fixture-")
+        showKeyPrompt(geminiMenu, entry: geminiEntry, status: noKey)
+        saveSyntheticKey(geminiEntry, prefix: "gemini-fixture-")
+
+        showKeyPrompt(responsesMenu, entry: responsesEntry, status: hasKey)
+        saveSyntheticKey(responsesEntry, prefix: "sk-fixture-")
+        showKeyPrompt(geminiMenu, entry: geminiEntry, status: hasKey)
+        saveSyntheticKey(geminiEntry, prefix: "gemini-fixture-")
 
         app.terminate()
         app.launch()
-        showKeyPrompt(status: hasKey)
+        showKeyPrompt(geminiMenu, entry: geminiEntry, status: hasKey)
         remove.click()
-        XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
-        showKeyPrompt(status: noKey)
-        cancel.click()
+        XCTAssertTrue(geminiEntry.waitForNonExistence(timeout: 5))
+        showKeyPrompt(responsesMenu, entry: responsesEntry, status: hasKey)
+        remove.click()
+        XCTAssertTrue(responsesEntry.waitForNonExistence(timeout: 5))
 
         app.terminate()
         app.launch()
-        showKeyPrompt(status: noKey)
+        showKeyPrompt(responsesMenu, entry: responsesEntry, status: noKey)
+        cancel.click()
+        showKeyPrompt(geminiMenu, entry: geminiEntry, status: noKey)
         cancel.click()
         let composer = control(.textView, in: app, labels: ["Message", "メッセージ"])
         let localSend = control(.button, in: app, labels: ["Send on this device", "この端末で送信"])

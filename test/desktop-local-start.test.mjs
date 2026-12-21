@@ -33,7 +33,7 @@ function startup(options = {}) {
   context.boot = () => new Promise((resolve, reject) => { finish = resolve; fail = reject; });
   vm.runInContext(section('const nativeLocalStart =', '// The map and draft snapshots') +
     section('function backendError()', 'function updateConnectionScreen()') +
-    section('function openOfflineWorkspace()', 'async function switchToLocal()') +
+    section('function openOfflineWorkspace()', 'async function switchToLocal(') +
     section('function subscribeEvents()', 'onLocaleChange(() =>') +
     section('let pendingLocalStart =', 'void startApp();'), context);
   const ready = context.startApp();

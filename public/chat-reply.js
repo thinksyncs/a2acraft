@@ -78,7 +78,7 @@ export function initChatReply({readDraft, setDraft, showPermissions, switchLocal
 
 // Keep showing the effective provider until the backend accepts the change.
 // Never submit or move a draft from this control.
-export function bindReplyProvider(picker,{current,local,online,responses}) {
+export function bindReplyProvider(picker,{current,local,online,responses,gemini}) {
   picker.onchange=async()=>{
     const next=picker.value;
     picker.value=current();
@@ -86,5 +86,6 @@ export function bindReplyProvider(picker,{current,local,online,responses}) {
     if(next==='local')return local();
     if(next==='online')return online();
     if(next==='responses')return responses();
+    if(next==='gemini')return gemini();
   };
 }

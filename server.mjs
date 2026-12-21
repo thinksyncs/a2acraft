@@ -6,7 +6,8 @@ import {readFile,writeFile,mkdir,rename,realpath} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {randomUUID,timingSafeEqual,createHash} from 'node:crypto';
-import {createResponsesChat,bindDesktopResponsesCredential} from './responses-chat.mjs';
+import {createResponsesChat,bindDesktopResponsesCredential,bindDesktopGeminiCredential} from './responses-chat.mjs';
+import {createGeminiChat} from './gemini-chat.mjs';
 import {checkPlan} from './policy.mjs';
 import {deliverSend} from './send-delivery.mjs';
 import {buildResidentContext} from './public/resident-companions.js';
@@ -63,9 +64,10 @@ import {createRequire} from 'node:module';
 // Fixed identifiers only: never emit paths, saved content or provider output.
 function startupStage(stage){if(process.connected)process.send({type:'startup-progress',stage},()=>{});}
 startupStage('storage');
-const responsesChat=createResponsesChat(process.env.A2ACRAFT_OPENAI_API_KEY, undefined, {
-  macKeychain: process.env.A2ACRAFT_DESKTOP_RESPONSES_KEYCHAIN === '1'
-});
+const apiOptions={macKeychain:process.env.A2ACRAFT_DESKTOP_RESPONSES_KEYCHAIN==='1'};
+const responsesChat=createResponsesChat(process.env.A2ACRAFT_OPENAI_API_KEY,undefined,apiOptions);
+const geminiChat=createGeminiChat(process.env.A2ACRAFT_GEMINI_API_KEY,undefined,apiOptions);
+delete process.env.A2ACRAFT_GEMINI_API_KEY;
 delete process.env.A2ACRAFT_DESKTOP_RESPONSES_KEYCHAIN;
 delete process.env.A2ACRAFT_OPENAI_API_KEY;
 const root=path.dirname(fileURLToPath(import.meta.url)), requestedData=process.env.CHAT_UI_DATA_DIR?path.resolve(process.env.CHAT_UI_DATA_DIR):path.join(root,'.data');
@@ -199,7 +201,7 @@ const historyImportIds=new Set();
 const localInference=createLocalInference();
 const activeLocalTurns=new Map();
 const historyDigest=messages=>createHash('sha256').update(JSON.stringify(messages.filter(m=>['user','assistant'].includes(m.role)).map(({role,text})=>({role,text})))).digest('hex');
-const canRefreshHistory=chat=>chat.migration?.contextSent===false&&!chat.localModel&&!chat.threadId&&!['starting','running','stopping'].includes(chat.status);
+const canRefreshHistory=chat=>chat.migration?.contextSent===false&&!chat.localModel&&!chat.threadId&&!chat.messages.some(message=>message.origin==='gemini'||message.origin==='responses')&&!['starting','running','stopping'].includes(chat.status);
 function importHistories(histories,method,{archived=false,locale='ja'}={}){
  writing=writing.catch(()=>{}).then(async()=>{
   if(Buffer.byteLength(JSON.stringify(histories))>32*1024*1024)throw Error('選択した履歴は32 MiBを超えています。件数を減らして取り込んでください。');
@@ -274,7 +276,7 @@ const boardStops=new Set();
 const scheduledStops=new Set(),scheduledQuotaStops=new Map(),scheduledRuntime=new Map();
 function broadcast(type,payload){for(const res of clients)res.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);}
 function sharedExecutionBusy(){return encounters.active||Boolean(projects?.active.size)||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active;}
-function publicState(){const sharedBusy=sharedExecutionBusy();return {...state,sharedExecutionBusy:sharedBusy,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),workQuestPlanning:generationWaiter?.kind==='plan',active:sharedBusy||anyConversationBusy()};}
+function publicState(){const sharedBusy=sharedExecutionBusy();return {...state,geminiModel:geminiChat.model,sharedExecutionBusy:sharedBusy,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),workQuestPlanning:generationWaiter?.kind==='plan',active:sharedBusy||anyConversationBusy()};}
 function emit(){broadcast('state',publicState());}
 function changed(c){c.updatedAt=Date.now();if(['completed','failed','cancelled'].includes(c.status)&&c.activity&&!c.activity.completedAt)c.activity.completedAt=c.updatedAt;const saved=save();broadcast('conversation',c);if(['completed','failed','cancelled'].includes(c.status))saved.then(()=>{residentTwin?.conversationSettled(c);queueActivitySync();if(c.project||world?.value.links[c.id])world?.observe().catch(()=>{});}).catch(()=>{});return saved;}
 startupStage('local-stores');
@@ -463,6 +465,7 @@ function rememberScheduledQuotaStop(chat,reason){
  if(attemptId)scheduledQuotaStops.set(attemptId,reason||'利用枠を確認できないため処理を停止しました。');
 }
 async function steer(c,text,expectedTurnId,attachmentIds=[],delivery=null,residentContext=null){
+ if(conversationApiProvider(c)||providerChanges.has(c.id))throw Error('Select Codex for this conversation before sending.');
  requireOnline();
  assertBoardAvailable();
  if(scheduledStarting)throw Error('予約の開始を確認しています。完了後に操作してください。');
@@ -548,28 +551,54 @@ function assertMapChatRecipient(squadId,conversation){
  if(!squad||squad.activityId||teamChatRecipient(squad,conversations)!==conversation)throw Error('隊の状態または担当者が変わりました。地図で隊を選び直してください。');
  if(conversation.project||conversation.workMode==='work')throw Error('地図では会話モードの担当者にだけ送信できます。');
 }
-bindDesktopResponsesCredential(async key=>{
- const runs=[...activeLocalTurns.values()].filter(run=>run.cloud);
- responsesChat.replaceCredential(key);
- for(const run of runs) if(!run.saving) run.controller.abort();
- // Wait for a commit already being written before acknowledging key removal.
+function conversationApiProvider(chat){
+ return !chat.project && (chat.apiProvider==='gemini'||chat.apiProvider==='responses') ? chat.apiProvider : null;
+}
+const providerChanges=new Set();
+async function setConversationApiProvider(chat,provider){
+ if(practice||closing||chat.project||conversationActive(chat)||submittingTurns.has(chat.id)||activeLocalTurns.has(chat.id)||historyImportIds.has(chat.id)||providerChanges.has(chat.id))
+  throw Error('Reply provider cannot be changed for this conversation now.');
+ if(provider==='gemini')geminiChat.check();
+ if(provider==='responses')responsesChat.check();
+ if(conversationApiProvider(chat)===provider)return chat;
+ providerChanges.add(chat.id);
+ try{
+  writing=writing.catch(()=>{}).then(async()=>{
+   await writeConversations(conversations.map(item=>item===chat?{...item,apiProvider:provider}:item));
+   chat.apiProvider=provider;
+   broadcast('conversation',chat);
+  });
+  await writing;
+  return chat;
+ }finally{providerChanges.delete(chat.id);}
+}
+async function replaceApiCredential(provider,key){
+ const runs=[...activeLocalTurns.values()].filter(run=>run.mode===provider);
+ const service=provider==='gemini'?geminiChat:responsesChat;
+ service.replaceCredential(key);
+ for(const run of runs) if(!run.saving)run.controller.abort();
  await Promise.allSettled(runs.filter(run=>run.saving).map(run=>run.task));
  return true;
-});
-async function submitLocalConversation(c,b,cloud=false){
- if(cloud&&(practice||b.model!==responsesChat.model||b.confirmed!==true))throw Error('Responses API request rejected.');
- const mode=cloud?'responses':'local';
+}
+bindDesktopResponsesCredential(key=>replaceApiCredential('responses',key));
+bindDesktopGeminiCredential(key=>replaceApiCredential('gemini',key));
+
+async function submitLocalConversation(c,b,provider=null){
+ const service=provider==='gemini'?geminiChat:provider?responsesChat:null;
+ const cloud=Boolean(service);
+ const mode=provider===true?'responses':provider||'local';
+ if(cloud&&(practice||b.model!==service.model||b.confirmed!==true))throw Error('API request rejected.');
  if(typeof b.text!=='string'||!b.text.trim()||b.text.length>8000||typeof b.model!=='string'||typeof b.requestId!=='string')throw Error('ローカル送信のモデル・本文・送信IDを確認してください。');
  if(c.project||b.attachmentIds?.length||b.residentVisit||b.mapSquadId!==undefined)throw Error('ローカルAIは選んだ会話の本文に対応しています。');
  const text=b.text.trim();
  return deliverSend(c,{kind:mode,requestId:b.requestId,model:b.model,text,senderId:b.senderId},async receipt=>{
   const attribution=senderAttribution(b.senderId);
-  if(closing||state.executionMode!==mode)throw Error('Reply mode changed. Select the provider again.');
+  if(closing||providerChanges.has(c.id)||(conversationApiProvider(c)||state.executionMode)!==mode)throw Error('Reply mode changed. Select the provider again.');
   if(historyImportIds.has(c.id))throw Error('履歴の保存が終わるまでお待ちください。');
   if(!cloud&&c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
    throw Error('取り込んだ会話をこの端末のモデルに渡すには、内容を確認してください。');
   if(activeLocalTurns.has(c.id)||conversationActive(c)||sharedExecutionBusy())throw Error('実行中の処理が完了してから送信してください。');
-  const run={id:c.id,controller:new AbortController(),saving:false,cloud};
+  const run={id:c.id,controller:new AbortController(),saving:false,mode};
   executionRevision++;activeLocalTurns.set(c.id,run);
   run.task=(async()=>{
    c.status='starting';c.error=null;c.turnId=null;c.activity={id:randomUUID(),startedAt:Date.now(),completedAt:null};
@@ -579,14 +608,14 @@ async function submitLocalConversation(c,b,cloud=false){
     let turn;
     if(cloud){
      c.status='running';await changed(c);
-     turn=await responsesChat.reply(c,text,run.controller.signal);
+     turn=await service.reply(c,text,run.controller.signal);
     }
     const reply=cloud?turn.answer:await localInference.reply(c,text,b.model,run.controller.signal,()=>{c.status='running';return changed(c);});
     run.controller.signal.throwIfAborted();
     run.saving=true;
     const now=Date.now(),messages=[...c.messages,
      {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution},
-     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,origin:cloud?'responses':'local-ai',provider:cloud?'openai':b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
+     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,origin:cloud?mode:'local-ai',provider:cloud?(mode==='gemini'?'google':'openai'):b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
     const patch={messages,...(cloud?{}:{localModel:b.model}),updatedAt:now,status:'completed',error:null,activity:{...c.activity,completedAt:now}};
     // Commit both messages and the idempotency receipt before exposing success.
     writing=writing.catch(()=>{}).then(async()=>{
@@ -596,7 +625,7 @@ async function submitLocalConversation(c,b,cloud=false){
     await writing;
    }catch(error){
     c.status=run.controller.signal.aborted?'cancelled':'failed';
-    c.error=run.controller.signal.aborted?(cloud?'Responses API stopped.':'ローカル生成を停止しました。'):error.message;
+    c.error=run.controller.signal.aborted?(cloud?'API request stopped.':'ローカル生成を停止しました。'):error.message;
     await changed(c);throw Error(c.error);
    }finally{activeLocalTurns.delete(c.id);queueActivitySync();emit();}
   })();
@@ -605,6 +634,7 @@ async function submitLocalConversation(c,b,cloud=false){
 }
 async function submitConversation(c,b){
  requireOnline();
+ if(conversationApiProvider(c)||providerChanges.has(c.id))throw Error('Select Codex for this conversation before sending.');
  const fromMap=b.mapSquadId!==undefined;
  if(!fromMap&&c.project){
   if(b.attachmentIds?.length)throw Error('projectの相談には本文で回答してください。');
@@ -620,6 +650,7 @@ async function submitConversation(c,b){
 }
 async function send(c,text,model,effort,attachmentIds=[],partyStep=null,scheduled=null,delivery=null,residentContext=null,mapSquadId,approval=null){
  requireOnline();
+ if(conversationApiProvider(c)||providerChanges.has(c.id))throw Error('Select Codex for this conversation before sending.');
  if(historyImportIds.has(c.id))throw Error('履歴の更新を保存しています。完了後に送信してください。');
  if(c.migration&&c.migration.shareApproved!==true&&approval!==(c.migration.sourceDigest||String(c.migration.importedAt??'')))throw Error('取り込んだこの会話の履歴をAIに共有するには、内容を確認して送信してください。');
  if(c.migration&&(partyStep||scheduled))throw Error('取り込み履歴は自動実行できません。会話を開いて送信してください。');
@@ -1520,8 +1551,22 @@ const server=http.createServer(async(req,res)=>{
     if(b.allowCloud===true&&activeLocalTurns.size)throw Error('ローカル生成を停止または完了してから接続してください。');
     const revision=executionRevision;
     authVersion++;loginFailure=null;await start();await refreshForConnect();
-    if(b.allowCloud===true&&!activeLocalTurns.size&&revision===executionRevision){state.executionMode='online';emit();}
+    if(!activeLocalTurns.size&&revision===executionRevision&&(b.allowCloud===true||state.executionMode==='online')){
+     if(b.id!==undefined){
+      const chat=conversations.find(item=>item.id===b.id);
+      if(!chat)throw Error('Conversation not found.');
+      await setConversationApiProvider(chat,null);
+     }
+     state.executionMode='online';emit();
+    }
     return json(res,200,publicState());
+   }
+   if(p==='/api/gemini/mode'||(p==='/api/responses/mode'&&b.id!==undefined)){
+    if(b.confirmed!==true)throw Error('Confirm the API provider before switching.');
+    const chat=conversations.find(item=>item.id===b.id);
+    if(!chat)throw Error('Conversation not found.');
+    const provider=p==='/api/gemini/mode'?'gemini':'responses';
+    return json(res,200,await setConversationApiProvider(chat,provider));
    }
    if(p==='/api/responses/mode'){
     if(practice||b.confirmed!==true||publicState().active||activeLocalTurns.size||state.login)throw Error('Cannot switch to Responses API now.');
@@ -1531,6 +1576,11 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/local-mode'){
     if(state.executionMode==='responses'&&activeLocalTurns.size)throw Error('Stop the Responses API request first.');
     if(state.executionMode==='online'&&publicState().active)throw Error('実行中の処理を停止または完了してからローカルに切り替えてください。');
+    if(b.id!==undefined){
+     const chat=conversations.find(item=>item.id===b.id);
+     if(!chat)throw Error('Conversation not found.');
+     await setConversationApiProvider(chat,null);
+    }
     executionRevision++;state.executionMode='local';emit();return json(res,200,publicState());
    }
    if(p==='/api/refresh'){await refresh();return json(res,200,publicState());}
@@ -1576,7 +1626,8 @@ const server=http.createServer(async(req,res)=>{
     if(b.arm)c.armedSkillId=skill.id;
     changed(c);return json(res,200,c);
    }
-   if(p==='/api/responses/send'){await submitLocalConversation(c,b,true);return json(res,200,{ok:true});}
+   if(p==='/api/responses/send'){await submitLocalConversation(c,b,'responses');return json(res,200,{ok:true});}
+   if(p==='/api/gemini/send'){await submitLocalConversation(c,b,'gemini');return json(res,200,{ok:true});}
    if(p==='/api/local/send'){await submitLocalConversation(c,b);return json(res,200,{ok:true});}
    if(p==='/api/stop'&&activeLocalTurns.has(c.id)){
     const activeLocalTurn=activeLocalTurns.get(c.id);

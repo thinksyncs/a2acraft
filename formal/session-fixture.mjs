@@ -18,24 +18,27 @@ const functions = [
   section('const historyDigest=', '// Cloud execution'),
   section('function requireOnline()', 'const clients='),
   section('async function interrupt(c)', '\n'),
-  section('async function submitLocalConversation(', 'async function submitConversation('),
+  section('function conversationApiProvider(', 'async function submitConversation('),
   section('async function submitConversation(c,b)', '\n}\nasync function send(') + '\n}',
   section('async function send(c,text,model,', '\n}\n') + '\n}',
 ].join('\n');
 
 export function session(conversations = [], providers = {}) {
   const calls = [];
+  const saved = [];
   const noop = () => {};
   const basic = {reserve: () => [], release: noop, input: () => []};
-  const api = runInNewContext(functions + '\n({importHistories, submitLocalConversation, submitConversation, send, interrupt, persistResidentDialogue})', {
+  const api = runInNewContext(functions + '\n({importHistories, setConversationApiProvider, submitLocalConversation, submitConversation, send, interrupt, persistResidentDialogue})', {
     AbortController, activeLocalTurns: new Map(), executionRevision: 0, closing: false, practice: false,
-    responsesChat: providers.responsesChat, localInference: providers.localInference,
+    responsesChat: providers.responsesChat, geminiChat: providers.geminiChat, localInference: providers.localInference,
+    bindDesktopResponsesCredential: noop, bindDesktopGeminiCredential: noop,
     residentTwin: {interrupt: noop}, senderAttribution: noop, sharedExecutionBusy: () => false,
     bundledModel: {name:'fixture'}, codexUnavailable: () => 'Codex disabled',
     Buffer, createHash, randomUUID, conversations, writing: Promise.resolve(), deliverSend,
     groupsFor: () => ({revision: 0}), groupMetadata: () => ({}),
     newConversation: title => ({title, id: randomUUID()}),
-    assignCharacterNames: noop, writeConversations: noop, emit: noop, broadcast: noop, queueActivitySync: noop,
+    assignCharacterNames: noop, writeConversations: records => saved.push(structuredClone(records)),
+    emit: noop, broadcast: noop, queueActivitySync: noop,
     mkdir: noop, writeFile: noop, path: {join: () => 'fixture'}, data: '', durableConversations: [],
     state: {executionMode: providers.mode || 'online', connected: true, models: [{model: 'fixture'}]},
     projects: null, parties: {currentId: 'none'}, hasScheduledRun: () => false,
@@ -54,5 +57,5 @@ export function session(conversations = [], providers = {}) {
       return {turn: {id: 'turn-' + calls.length}};
     },
   }, {timeout: 1000});
-  return {conversations, calls, ...api};
+  return {conversations, calls, saved, ...api};
 }

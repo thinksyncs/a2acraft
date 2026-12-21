@@ -188,6 +188,9 @@ pub fn start(
         .env("CHAT_UI_PRACTICE", if practice { "1" } else { "0" })
         .env_remove("OPENAI_API_KEY")
         .env_remove("A2ACRAFT_OPENAI_API_KEY")
+        .env_remove("GEMINI_API_KEY")
+        .env_remove("GOOGLE_API_KEY")
+        .env_remove("A2ACRAFT_GEMINI_API_KEY")
         .env_remove("CODEX_API_KEY")
         .env_remove("ELECTRON_RUN_AS_NODE")
         .env_remove("NODE_OPTIONS")
@@ -241,8 +244,11 @@ pub fn start(
     let ready = receive_ready(receive)?;
     #[cfg(target_os = "macos")]
     if !practice && !demo && launch_mode == "normal" && !cfg!(debug_assertions) {
-        if let Some(key) = crate::responses_key::read() {
-            control.request("replaceResponsesCredential", Value::String(key))?;
+        use crate::responses_key::{read, Provider};
+        for provider in [Provider::OpenAI, Provider::Gemini] {
+            if let Some(key) = read(provider) {
+                control.request(provider.sidecar_action(), Value::String(key))?;
+            }
         }
     }
     let port = ready["port"]

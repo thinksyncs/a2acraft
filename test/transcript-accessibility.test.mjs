@@ -53,7 +53,10 @@ function fixture(){
     renderMessageMarkdown(element,source){element.textContent=source;},
     desktop:null,toast(){},
     createPanel(){throw Error('The existing transcript must be retained');}});
-  vm.runInContext(source.slice(start,end),context);
+  const providerStart=source.indexOf('function replyMode(');
+  const providerEnd=source.indexOf('const localChat=',providerStart);
+  assert.ok(providerStart>=0&&providerEnd>providerStart);
+  vm.runInContext(source.slice(providerStart,providerEnd)+source.slice(start,end),context);
   return {context,document,element,list,panel};
 }
 

@@ -40,7 +40,7 @@ struct Desktop {
     #[cfg(target_os = "macos")]
     normal_profile: bool,
     #[cfg(target_os = "macos")]
-    responses_key_busy: AtomicBool,
+    api_key_busy: AtomicBool,
     awaiting_app_navigation: AtomicBool,
     startup_events: mpsc::Sender<StartupStage>,
     data_dir: PathBuf,
@@ -662,7 +662,7 @@ fn setup_desktop(app: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         #[cfg(target_os = "macos")]
         normal_profile,
         #[cfg(target_os = "macos")]
-        responses_key_busy: AtomicBool::new(false),
+        api_key_busy: AtomicBool::new(false),
         awaiting_app_navigation: AtomicBool::new(true),
         startup_events,
         data_dir,
