@@ -599,7 +599,7 @@ const renderChatReply=initChatReply({
 });
 bindReplyProvider($('#reply-provider'),{
   current:()=>replyMode(),
-  local:()=>switchToLocal(),
+  local:()=>switchToLocal(selected),
   online:()=>connect(false,null,apiMode()?selected:null),
   responses:()=>selectApiProvider('responses'),
   gemini:()=>selectApiProvider('gemini')
@@ -1832,13 +1832,13 @@ function openOfflineWorkspace() {
   if(chat)select(chat.id,'chat',()=>$('#prompt').focus());
   else switchView('chat');
 }
-async function switchToLocal() {
+async function switchToLocal(chatId=null) {
   if(booting||connectionBusy)return false;
   pendingLocalStart = null;
   switchingToLocal=true;connectionBusy=true;updateState();
   try {
-    const id=apiMode()?selected:null;
-    state=await api('local-mode',id?{id}:{});
+    const id=typeof chatId==='string'?chatId:null;
+    state=id?await api('local-mode',{id}):await api('local-mode');
     if(id){const chat=chats.find(item=>item.id===id);if(chat)chat.apiProvider=null;}
     connectionError='';connectionRequested=false;offlineBrowsing=true;
     return true;
