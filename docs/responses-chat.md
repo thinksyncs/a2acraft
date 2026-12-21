@@ -1,6 +1,6 @@
 # API chat in A2ACraft / A2ACraftのAPIチャット
 
-## macOS app / macOSアプリ
+## Mac version 0.4.40 / Mac版0.4.40
 
 - For **OpenAI**, choose **View → Set Responses API Key…** and save your OpenAI API project key.
 - For **Gemini**, choose **View → Set Gemini API Key…** and save your Gemini Developer API key from Google AI Studio.

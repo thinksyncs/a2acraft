@@ -2,7 +2,7 @@
 
 [日本語](mac-first-start.md)
 
-Download the notarized Tauri 0.4.39 ZIP for Apple Silicon from the [Mac download page](https://thinksyncs.github.io/a2acraft/en/download/). The ZIP’s SHA-256 is listed under **Assets** in the [0.4.39 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.39-tauri). See the [README](../README.md#try-a2acraft-on-mac) for supported macOS versions. In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it from there.
+Download the notarized Tauri 0.4.40 ZIP for Apple Silicon from the [Mac download page](https://thinksyncs.github.io/a2acraft/en/download/). The ZIP’s SHA-256 is listed under **Assets** in the [0.4.40 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.40-tauri). See the [README](../README.md#try-a2acraft-on-mac) for supported macOS versions. In Finder, double-click the ZIP, drag **A2ACraft.app** to **Applications**, and open it from there.
 
 ## Choose your language
 
@@ -20,9 +20,9 @@ Revoke access from **Work enabled · Review access**. Switching to on-device AI 
 
 To see the village before installing, [watch the demo](https://thinksyncs.github.io/a2acraft/en/download/#demo). You can also [try a sample conversation in your browser](https://thinksyncs.github.io/a2acraft/try/?lang=en), or select **Visit the sample village →** in your first Mac chat or empty village. Live Codex replies and file creation require a connection. If the connection check reports a managed policy error, its diagnostic identifies the failed check. A dedicated workspace can be selected in Settings.
 
-## Chat with the Responses API
+## Chat with Gemini or OpenAI
 
-Choose **View → Set Responses API Key…** and save an OpenAI API project key. In a regular chat, open the reply provider settings above the input and select **Responses API**, review the billing notice and send a message. Use the same menu to replace or remove the key. [Responses API setup](responses-chat.md)
+Choose **View → Set Gemini API Key…** or **View → Set Responses API Key…** to save the API key for that provider. Open the reply settings above the chat input, choose **Google · Gemini API** or **OpenAI · Responses API**, and review the billing notice before sending. A2ACraft remembers your choice for each chat. Both providers’ chats appear as residents in the same village. Use the respective View menu items to update or remove keys. [API setup](responses-chat.md)
 
 ## Use a resident’s work in their building
 

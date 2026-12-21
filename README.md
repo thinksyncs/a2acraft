@@ -20,7 +20,7 @@ Yui can never get to the library before it closes. Ren knows the station lockers
 
 No team is required. The strip above the message shows who will reply. **On-device AI** uses no paid AI service. Select **Open chat history** to resume work or choose **Codex** and review the confirmation to use your ChatGPT allowance. Switching applies to the app. It does not submit a draft. In Codex, select **Read-only · Ask the king** to review file and command access for just this chat. Select **Use on-device AI** to return.
 
-**Responses API (Mac app 0.4.39 or later):** In the packaged app, choose **View → Set Responses API Key…**, enter your OpenAI API key and select **Save**. The key is stored in the macOS login Keychain. Use the same menu to replace or remove it. If you previously saved a `craft` CLI key in Keychain, choose **Import Saved craft Key** instead of retyping it. macOS may ask for permission. The import copies the key once, only if A2ACraft has no saved key. Removing the A2ACraft key does not remove or reimport the CLI key. Then open the reply provider settings above the chat input, choose **Responses API**, and review the confirmation. This sends text to OpenAI using your API project’s credits or billing, not your ChatGPT allowance. This mode does not run commands or edit files.
+In A2ACraft 0.4.40 for Mac, use **View → Set Gemini API Key…** or **View → Set Responses API Key…**. Then choose the provider for each regular chat in the reply settings above the composer. Conversations with either provider appear in the same village. The app stores the keys separately in Keychain. [Set up Gemini or OpenAI](docs/responses-chat.md)
 
 See the [acceptance criteria and Google integration research (Japanese)](docs/chat-experience.ja.md).
 
@@ -38,7 +38,7 @@ When a successful Codex task saves a file, the building shows **Complete**. Choo
 
 The Mac app opens directly to a local chat. Choose **English** or **日本語** under **Settings → Language**. Read the [English first-launch guide](docs/mac-first-start.en.md) for sign-in and the file-creation walkthrough.
 
-[Download A2ACraft 0.4.39 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/download/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.39-tauri)
+[Download A2ACraft 0.4.40 for Apple Silicon (notarized ZIP)](https://thinksyncs.github.io/a2acraft/en/download/) · [Release notes and assets](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.40-tauri)
 
 The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled document and voice components require macOS 14 or later. Codex and the Node runtime are included.
 
@@ -47,7 +47,7 @@ The app runs on Apple Silicon (M-series) with macOS 13.5 or later. Some bundled 
 3. Type your first message in the chat. To use online Codex, choose **Codex** and confirm the switch. If prompted, sign in through your browser and return to A2ACraft.
 4. To try file creation, start a new chat and select **Read-only · Ask the king**. Review the chat and folder scope, then choose **Ask the king for work access**. Ask Codex to create `hello.txt` containing `Hello from A2ACraft` and give you its path. Open that file in Finder and check the text.
 
-To verify the ZIP, compare its SHA-256 with the digest listed for `A2ACraft-0.4.39-Tauri-mac-arm64-notarized.zip` under **Assets** in the [0.4.39 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.39-tauri).
+To verify the ZIP, compare its SHA-256 with the digest listed for `A2ACraft-0.4.40-Tauri-mac-arm64-notarized.zip` under **Assets** in the [0.4.40 release](https://github.com/thinksyncs/a2acraft/releases/tag/v0.4.40-tauri).
 
 ## The idea
 
