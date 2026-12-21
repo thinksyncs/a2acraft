@@ -7,8 +7,8 @@ const macWorkflow = '.github/workflows/notarized-macos.yml';
 // run, release and ZIP as evidence, without interpreting their verification jobs.
 const pagesWorkflow = '.github/workflows/film-pages.yml';
 const reviewed = {
-  // The 0.4.39 workflow pins its source and checks the packaged Responses files.
-  [macWorkflow]: ['857e06c574febeb9b3200948fe0e841a75768870', 'b24f844d5d577a76ebf2a8476ba399774b80b76f', '6357653722be8991adda5582b5ec269acabcc943'],
+  // These release workflows pin the source and compare packaged API resources.
+  [macWorkflow]: ['857e06c574febeb9b3200948fe0e841a75768870', 'b24f844d5d577a76ebf2a8476ba399774b80b76f', '6357653722be8991adda5582b5ec269acabcc943', '6b1bd949937edd938c19b0df3d2f067dd5428812'],
   'scripts/package-macos-ci.py': ['dd0c3c4ed01be9d5a82af9347ad9e053baabd307'],
   'scripts/verify-macos-first-launch.sh': ['6944c5a0ab38ba7e865fe7c5e5db01dea77fcfe6', '99a25c2623665fa6ccca21565ae4e4c203c3fdea'],
   // This harness adds native Keychain checks to the existing first-launch journeys.
