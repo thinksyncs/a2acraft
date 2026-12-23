@@ -20,6 +20,7 @@ import {createVillageConstruction} from './village-construction.js';
 import {createRoadworksNotice} from './village-roadworks-view.js';
 import {createVillageEncounters} from './village-encounters.js';
 import {projectVillage,villageChatIdentity,villageResidentIdentity,VILLAGE_STAGES} from './village-model.js';
+import {drawFamilyHomes,familyHomes} from './resident-family-art.js';
 import {drawVillageWorld,drawVillageIslandBackground,drawVillageConversationFocus,worldPersonColor} from './village-art.js';
 import {delegationCacheKey,delegationSummary,villageDelegateActors} from './village-delegates.js';
 import {projectVillageActivities} from './village-activity.js';
@@ -296,6 +297,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  detail.addEventListener('close',()=>{selected=null;draw();if(visible&&previousFocus?.isConnected&&previousFocus.getClientRects().length)previousFocus.focus({preventScroll:true});syncAnimation();});
 
  const layoutKey=demo?'chat-ui-demo-village-layout':'chat-ui-village-layout';
+ let households=[];
  let assignments=new Map(),projectSlots=[],shownResidents=[],positions=[],frameId=0,lastFrame=0,lastPaint=0,elapsed=0,lastProjection=0,projectionTimer=0,overlaySignature='';
  let semanticLayout=null,semanticSignature='',residentCameraCell='',contextKey='';
  let roadSigns=[],openRoads=[],completedRoadIds=null,plannedLayout=null;
@@ -438,7 +440,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   for(const chat of chats){
    if(!chat||typeof chat.id!=='string'||seen.has(chat.id))continue;
    activeIds.add(chat.id);const messages=Array.isArray(chat.messages)?chat.messages:[],last=messages.at(-1),override=settings.get(chat.id);
-   const key=JSON.stringify([chat.title,chat.characterName,chat.status,chat.error,chat.updatedAt,chat.workMode,chat.workPermitFor,chat.workRevisions,chat.activity?.id,chat.activity?.workRevisions,chat.project?.id,messages.length,last?.id,last?.text?.length,last?.text?.slice(-240),override?.kind,override?.stage,chat.threadId,delegationCacheKey(chat.delegation)]);
+   const key=JSON.stringify([chat.title,chat.characterName,chat.family?.revision,chat.family?.id,chat.status,chat.error,chat.updatedAt,chat.workMode,chat.workPermitFor,chat.workRevisions,chat.activity?.id,chat.activity?.workRevisions,chat.project?.id,messages.length,last?.id,last?.text?.length,last?.text?.slice(-240),override?.kind,override?.stage,chat.threadId,delegationCacheKey(chat.delegation)]);
    let entry=chatCache.get(chat.id);
    // Bulk state snapshots can replace objects without changing their contents.
    // Compare strings cheaply, and only run transcript analysis for changed chats.
@@ -471,6 +473,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
    return before.length===after.length&&before.every((item,index)=>item.conversationId===after[index].conversationId);
   });
   signature='ready';projection=cached.value;
+  households=familyHomes(chats);root.dataset.familyHomes=String(households.length);
   // A streaming delta never moves somebody's home underneath the player.
   // Recompute after settled content changes and preserve the current camera.
   if(needsHome||!semanticLayout||!chats.some(chat=>['starting','running','stopping'].includes(chat.status))){
@@ -1049,6 +1052,9 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
    const row=make('div',undefined,'village-resident-row');row.setAttribute('role','listitem');const control=button('',undefined,()=>openSpeech(resident.conversationId),'village-resident');control.dataset.villageResident=resident.conversationId;control.dataset.villageTalk=resident.conversationId;control.setAttribute('aria-label',worldText("{name}に話しかける", {name:resident.name}));const nearby=projectFor(resident);control.dataset.gatheringProject=nearby?.conversationId||'';
    const portrait=characterPortrait(resident.conversationId,'village-resident-portrait');
    const copy=make('span',undefined,'village-resident-copy');copy.append(make('strong',resident.name),make('span',resident.title));const project=projectById.get(resident.conversationId);copy.append(make('small',project?project.stageLabel+' · '+(project.source==='workspace'?worldText('今回の作業で更新'):project.source==='manual'?worldText('自分で指定'):worldText('会話から推定')):nearby?worldText("「{title}」のそば", {title:nearby.title}):worldText("{count}件のメッセージ", {count:resident.messageCount})));
+   for(const home of households.filter(item=>item.members.includes(resident.conversationId))){
+    copy.append(make('small',worldText(home.independent?'独立した家 · {name}':'二人の家 · {name}',{name:home.label})));
+   }
    const railActivity=rail.get(resident.conversationId);if(railActivity){const railLabel=make('small',undefined,'village-rail-label');updateRailLabel(railLabel,resident.conversationId);copy.append(railLabel);}
    const delegates=delegationSummary(resident.delegation);if(delegates){copy.append(make('small',delegates,'village-native-delegates'));control.setAttribute('aria-label',worldText("{name}に話しかける · {details}", {name:resident.name,details:delegates}));row.dataset.nativeSubagents=String(resident.delegation.total);}
    control.append(portrait,copy);const records=button('',worldBinding('住民の記録'),()=>openResident(resident.conversationId),'village-resident-talk');records.dataset.villageRecord=resident.conversationId;records.setAttribute('aria-label',worldText("{name}の住民の記録を開く", {name:resident.name}));
@@ -1332,6 +1338,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   if(squareScene)paintVillageLife(context,squareScene);
   drawConversationRoadSigns(context,roadSigns,scale,viewport);
   drawRailMarkers(context,positions,scale);
+  drawFamilyHomes(context,households,semanticLayout?.homes,scale,viewport);
   if(heroGoal&&Math.hypot(heroGoal.x-heroPoint.x,heroGoal.y-heroPoint.y)>3){context.strokeStyle='#ffe8a0';context.lineWidth=2;context.beginPath();context.ellipse(heroGoal.x,heroGoal.y,10,5,0,0,Math.PI*2);context.stroke();}context.restore();drawIslandCoast(context,island);context.restore();
   const nextOverlay=[scale,transform.x,transform.y].join(':');if(overlaySignature!==nextOverlay){overlaySignature=nextOverlay;for(const [index,control]of Array.from(sites.children).entries()){const bounds=mapBuildingBounds(projectModel(projectSlots[index])),w=Math.max(48,(bounds.right-bounds.left)*scale),h=Math.max(52,(bounds.bottom-bounds.top)*scale);control.style.left=transform.x+(bounds.left+bounds.right)/2*scale-w/2+'px';control.style.top=transform.y+(bounds.top+bounds.bottom)/2*scale-h/2+'px';control.style.width=w+'px';control.style.height=h+'px';}}
   const guides=[];

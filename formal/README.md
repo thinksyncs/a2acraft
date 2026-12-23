@@ -1,6 +1,6 @@
 # A2ACraft model checks
 
-[Quint](https://quint.sh/) checks eleven finite models. Each
+[Quint](https://quint.sh/) checks twelve finite models. Each
 model has a matching JavaScript test against application code. These checks
 run on [relevant pull requests](../.github/workflows/quint.yml) to `main`
 and on manual dispatch. They need no account, network service or signing
@@ -11,6 +11,7 @@ credentials after package installation.
 | [Encounter](encounters.qnt) · [runner](conformance.mjs) | One agreement, at most one save and one launch. A write admitted before opt-out may finish, but the task cannot start after interruption. | One pair within a cooldown interval. The runner uses synthetic dialogue, storage and dispatch. See the [product rules](../docs/village-encounter-tasks.md). |
 | [Team](team.qnt) · [form](team.mjs) | Recheck both squad and worker on submit. A stale card or blocked attempt keeps both drafts. | Two squads, two workers, one shared worker. The real submit handler uses minimal DOM controls and an in-memory delivery adapter. |
 | [Growth](growth.qnt) · [service](growth.mjs) | Recheck the last slot, source signature and participation before saving. A consumed topic needs fresh material. | Population 98–100. Synthetic source candidates and delayed replies exercise the real service. A manual addition may take the last slot. The cap applies only to automatic growth in this mode. |
+| [Family](family.qnt) · [runner](family.mjs) | Two voices, at most one child, fresh replies before adulthood, independent home only after adulthood. | One household. See [exchange diary requirements](../docs/exchange-diary-srs.ja.md) and [verification](../docs/exchange-diary-verification.ja.md). |
 | [Sharing](sharing.qnt) · [store](sharing.mjs) | A quest and discovery ID pair earns one credit. Reject conflicting kinds and extra fields. Preserve previous progress on failure. | Two quests with the same discovery ID, serialized imports, a real temporary store and an injected rename failure. |
 | [Permissions](permissions.qnt) · [scheduler](permissions.mjs) | Check scheduling, quota and effective read-only scope. A restart during dispatch makes the outcome uncertain. A confirmed retry gets a new generation. | One due chat and one explicit retry. Uses the scheduler store, the server's continuation guard and policy functions against synthetic account and named-profile responses. No turn is sent. |
 | [Village](village.qnt) · [combined fixture](village.mjs) | A scheduled turn blocks map sends and encounter admission. Local growth and discovery imports can continue. Reconnect cannot replay an uncertain turn. | Composes the five models above with one scheduled attempt, one remaining population slot, a no-task encounter and one discovery. Local births and contacts finish between user events. |

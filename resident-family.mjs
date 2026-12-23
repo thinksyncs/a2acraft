@@ -1,0 +1,216 @@
+// A player-directed book is independent of automatic pair selection. These
+// functions never mutate conversations. The server commits the returned family
+// and (only on birth) a fresh, isolated conversation in one snapshot.
+import {createHash} from 'node:crypto';
+import {redactHistoryText, visibleHistoryText} from './codex-history.mjs';
+import {mapTranscriptText} from './public/world-dialogue.js';
+import {residentSeed} from './public/character-appearance.js';
+
+const busy = chat => !chat || ['starting', 'running', 'stopping'].includes(chat.status);
+const skillNames = new Set(['research', 'build', 'design', 'review']);
+const normalize = text => text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
+const digest = values => createHash('sha256').update(JSON.stringify(values)).digest('hex');
+const nameOf = chat => redactHistoryText(String(chat.characterName || chat.title || chat.id)).slice(0, 80);
+
+function visible(message) {
+  if (!message.id || message.localRecord || message.residentQuestion ||
+      (message.channel && message.channel !== 'final') ||
+      (message.recipient && !['all', 'user'].includes(message.recipient))) return '';
+  return mapTranscriptText(visibleHistoryText(message.role, message.text) || '').trim();
+}
+
+function excerpts(chat, messages = chat.messages.slice(-24).reverse()) {
+  const options = [];
+  for (const message of messages) {
+    const text = visible(message).slice(0, 2400)
+      .replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)/gu, ' ')
+      .replace(/https?:\/\/[^\s<>"）]+|\b[^\s@]+@[^\s@]+|\[REDACTED(?: PRIVATE KEY)?\]|\p{Cc}|\p{Cf}/giu, ' ')
+      .replace(/\s+/gu, ' ');
+    for (const sentence of text.split(/(?<=[。！？!?])|(?<=[.])\s+/u)) {
+      const excerpt = [...sentence.trim()].slice(0, 200).join('');
+      if (!/[\p{L}\p{N}]/u.test(excerpt)) continue;
+      const key = digest([chat.id, message.id, excerpt]);
+      if (!options.some(x => x.digest === key)) options.push({messageId:message.id, digest:key, excerpt});
+      if (options.length === 8) return options;
+    }
+  }
+  return options;
+}
+
+function indexVillage(chats) {
+  const people = new Map(chats.map(chat => [chat.id, chat]));
+  const books = new Map(chats.filter(chat => chat.family).map(chat => [chat.family.id, chat.family]));
+  const occupied = new Set([...books.values()].flatMap(book => book.parentIds));
+  const originOf = chat => books.get(chat.familyOriginId);
+  function available(chat) {
+    if (busy(chat) || occupied.has(chat.id) || chat.project) return false;
+    if (chat.familyOriginId) {
+      const origin = originOf(chat);
+      if (origin?.stage !== 'independent' || origin.childId !== chat.id) return false;
+    } else if (chat.migration || chat.residentTwin) return false;
+    return excerpts(chat).length > 0;
+  }
+  function ancestry(person) {
+    const ids = new Set(), pending = [person];
+    while (pending.length) {
+      const chat = pending.pop();
+      if (!chat || ids.has(chat.id)) return null;
+      ids.add(chat.id);
+      if (!chat.familyOriginId) continue;
+      const origin = originOf(chat);
+      if (origin?.childId !== chat.id) return null;
+      pending.push(...origin.parentIds.map(id => people.get(id)));
+    }
+    return ids;
+  }
+  function compatible(a, b) {
+    if (a.id === b.id || (a.threadId && a.threadId === b.threadId)) return false;
+    const left = ancestry(a), right = ancestry(b);
+    return left && right && ![...left].some(id => right.has(id));
+  }
+  return {people, books, available, compatible};
+}
+
+// A completed, user-driven exchange must start strictly after the checkpoint.
+// An old reply, a scheduled run or a party assignment cannot earn a milestone.
+function exchange(book, child) {
+  if (!child || book.childId !== child.id || child.familyOriginId !== book.id ||
+      child.status !== 'completed' || child.error || !['infant', 'youth'].includes(book.stage)) return null;
+  const start = book.stage === 'infant' ? 1 : book.checkpoint;
+  if (!Number.isSafeInteger(start) || start < 1) return null;
+  const messages = child.messages;
+  let answer;
+  for (let i = messages.length - 1; i >= start; --i) {
+    const m = messages[i];
+    if (m.role === 'user') {
+      if (!answer || !visible(m) || m.scheduleId || m.partyQuestId || m.steer || m.sentAs || m.teamsDraftId) return null;
+      return {userId:m.id, answerId:answer.id};
+    }
+    if (!answer && m.role === 'assistant' && m.origin !== 'resident-twin' && visible(m)) answer = m;
+  }
+  return null;
+}
+
+export function familyView(chats) {
+  const {people, books, available} = indexVillage(chats);
+  const candidates = chats.filter(available).map(chat => ({id:chat.id, name:nameOf(chat), epoch:chat.familyEpoch ?? 0}));
+  const families = Array.from(books.values(), book => {
+    const author = people.get(book.parentIds[book.entries.length]);
+    const options = book.stage === 'married' && !busy(author) ? excerpts(author) : [];
+    const child = people.get(book.childId);
+    return {...book, options, canGrow:Boolean(exchange(book, child)), ...(child ? {childName:nameOf(child)} : {})};
+  });
+  return {families, candidates};
+}
+
+const hairPalette = ['#543324','#a65b32','#35365c','#bd8b43','#425347','#754363'];
+const eyePalette = ['#477a60','#526fa0','#975734','#67457a','#2d6065','#895726'];
+
+function inherit(book, [a, b], childId) {
+  // Hair and eyes are diary illustrations. Keep inherited colours when an
+  // independent child starts their own book, even after reopening the app.
+  return {
+    interests:book.entries.map(entry => entry.focus),
+    skills:book.entries.map(entry => entry.skill),
+    hair:a.familyTraits?.hair ?? hairPalette[residentSeed(a.id) % hairPalette.length],
+    eyes:b.familyTraits?.eyes ?? eyePalette[residentSeed(b.id) % eyePalette.length],
+    outlook:['inventor', 'explorer', 'helper'][residentSeed(childId) % 3],
+  };
+}
+
+function newborn(book, parents, childId) {
+  const traits = inherit(book, parents, childId);
+  const [a, b] = traits.interests;
+  const en = book.locale === 'en';
+  const topic = a + ' × ' + b;
+  const question = en ? {
+    inventor:`What could we make by combining “${a}” and “${b}”?`,
+    explorer:`Where could we find “${a}” and “${b}” together?`,
+    helper:`Who could we help by bringing “${a}” and “${b}” together?`,
+  }[traits.outlook] : {
+    inventor:`ねえ、「${a}」と「${b}」を組み合わせたら、何ができるかな？`,
+    explorer:`「${a}」と「${b}」が一緒にある場所、どこかにあるかな？`,
+    helper:`「${a}」と「${b}」をつなげたら、誰の役に立てるかな？`,
+  }[traits.outlook];
+  return {title:(en ? 'Diary · ' : '交換日記 · ') + topic, question, traits, topic, locale:book.locale,
+    key:digest(['family-diary', book.id]),
+    sources:book.entries.map(({id, messageId}, i) => ({id, messageId, name:book.names[i]}))};
+}
+
+export function transitionFamily(chats, input, {now, familyId, childId}) {
+  const {people, books, available, compatible} = indexVillage(chats);
+  const {action, actorId} = input;
+  const require = (ok, ja = '今はこの操作を選べません。日記を更新してください。', en = 'Refresh the diary to see the available actions.') => {
+    if (!ok) throw Error(input.locale === 'en' ? en : ja);
+  };
+  function field(value, limit) {
+    const text = typeof value === 'string' ? value.trim() : '';
+    require(text && [...text].length <= limit && !/[\p{Cc}\p{Cf}]/u.test(text) && redactHistoryText(text) === text,
+      '入力の長さと内容を確認してください。', 'Check the length and content of your entry.');
+    return text;
+  }
+  if (action === 'propose') {
+    require(Array.isArray(input.parentIds) && input.parentIds.length === 2);
+    const parents = input.parentIds.map(id => people.get(id));
+    require(parents.every(available) && compatible(...parents),
+      '独立した別の家系の二人を選んでください。', 'Choose two available adults from different families.');
+    require((input.epoch ?? 0) === (parents[0].familyEpoch ?? 0) && familyId && !books.has(familyId));
+    return {family:{id:familyId, revision:1, stage:'proposed', createdAt:now, locale:input.locale === 'en' ? 'en' : 'ja',
+      parentIds:[...input.parentIds], names:parents.map(nameOf), promise:field(input.promise, 120), entries:[]}};
+  }
+  const current = books.get(input.id);
+  require(current && current.revision === input.revision, '日記が変わりました。更新してください。', 'The diary changed. Please refresh it.');
+  const parents = current.parentIds.map(id => people.get(id));
+  const {stage, entries} = current;
+  const family = {...current, revision:current.revision + 1};
+  const child = people.get(current.childId);
+  if (action === 'decline' || action === 'accept') {
+    require(stage === 'proposed' && actorId === current.parentIds[1]);
+    if (action === 'decline') return {family:null};
+    require(parents.every(p => !busy(p)) && compatible(...parents));
+    Object.assign(family, {stage:'married', marriedAt:now});
+  } else if (action === 'write') {
+    const parent = parents[entries.length];
+    require(stage === 'married' && !busy(parent) && actorId === parent.id);
+    const option = excerpts(parent).find(o => o.messageId === input.messageId && o.digest === input.digest);
+    require(option, '一節を選び直してください。', 'Choose the passage again.');
+    const focus = field(input.focus, 32);
+    require(option.excerpt.includes(focus) && /[\p{L}\p{N}]/u.test(focus) && skillNames.has(input.skill),
+      '一節にある言葉と得意分野を選んでください。', 'Use a word from the passage and choose a strength.');
+    require(entries.every(e => normalize(e.focus) !== normalize(focus) && normalize(e.excerpt) !== normalize(option.excerpt)),
+      'もう一人と異なる一節と言葉を選んでください。', 'Pick a different passage and word from the first parent.');
+    family.entries = [...entries, {...option, id:parent.id, focus, skill:input.skill}];
+  } else if (action === 'reset') {
+    require(stage === 'married' && entries.length > 0);
+    family.entries = [];
+  } else if (action === 'birth') {
+    require(stage === 'married' && entries.length === 2 && !current.childId && childId && !people.has(childId));
+    require(parents.every(p => !busy(p)) && compatible(...parents));
+    for (const [i, entry] of entries.entries()) {
+      const parent = parents[i];
+      const message = parent.messages.find(m => m.id === entry.messageId);
+      require(parent.id === entry.id && message && excerpts(parent, [message]).some(o => o.digest === entry.digest && o.excerpt === entry.excerpt),
+        '出典が変わりました。日記を書き直してください。', 'A source changed. Reset the entries and choose again.');
+    }
+    const born = newborn(current, parents, childId);
+    Object.assign(family, {stage:'infant', childId, bornAt:now, traits:born.traits, question:born.question});
+    return {family, child:born};
+  } else {
+    require(!busy(child) && child.familyOriginId === current.id);
+    if (action === 'grow' || action === 'complete') {
+      const turn = exchange(current, child);
+      require(turn && (action === 'grow' ? stage === 'infant' : stage === 'youth'),
+        '子の会話で新しい返事を受け取ってください。', 'Wait for a new reply in the child’s chat.');
+      if (action === 'grow') Object.assign(family, {stage:'child', firstTurn:turn, grewAt:now});
+      else Object.assign(family, {stage:'adult', soloTurn:turn, result:field(input.result, 200), adultAt:now});
+    } else if (action === 'learn') {
+      require(stage === 'child' && current.parentIds.includes(input.mentorId));
+      Object.assign(family, {stage:'youth', mentorId:input.mentorId, lesson:field(input.lesson, 200),
+        checkpoint:child.messages.length, learnedAt:now});
+    } else if (action === 'leave') {
+      require(stage === 'adult');
+      Object.assign(family, {stage:'independent', independentAt:now});
+    } else require(false);
+  }
+  return {family};
+}

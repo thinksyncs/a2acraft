@@ -102,6 +102,7 @@
           "encounter-runner.mjs",
           "resident-twin.mjs",
           "resident-twin-service.mjs",
+          "resident-family.mjs",
           "resident-growth.mjs",
           "resident-growth-dialogue.mjs",
           "projects.mjs",

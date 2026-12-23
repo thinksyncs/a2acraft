@@ -1,0 +1,71 @@
+#resident-family {
+  margin-block:14px;
+  padding-inline:clamp(9px,3vw,18px);
+  border:1px solid #ad9162;
+  border-left:5px double #ceb37b;
+  border-radius:4px 12px 12px 4px;
+  background:linear-gradient(125deg,#293e38,#193435 55%,#193234);
+  overflow-wrap:anywhere;
+}
+#resident-family > summary {
+  min-height:48px;
+  padding:12px 0;
+  font:700 1.05rem/1.5 var(--font-ui);
+  letter-spacing:.06em;
+  color:#ffe0a0;
+  cursor:pointer;
+}
+#resident-family :is(button,summary,select,input,textarea):focus-visible {outline:3px solid #ffe3a1;outline-offset:3px}
+#resident-family .family-shelf {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#resident-family #family-select {flex:1 1 200px;max-width:100%}
+#resident-family :is(select,input,textarea) {
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  margin:5px 0;
+  color:#fffae9;
+  border:1px solid #7c9c92;
+  border-radius:6px;
+  background:#102529;
+  font:500 1rem/1.55 var(--font-ui);
+}
+#resident-family textarea {min-height:5em;resize:vertical}
+#resident-family label {flex:1 1 190px;min-width:0;font-size:.94rem;color:#e3eadc}
+#resident-family .twin-actions {margin-block:8px;align-items:center}
+#resident-family .twin-actions h3 {flex:1;min-width:0;margin:0}
+#resident-family .twin-actions span {min-width:0}
+#resident-family .character-portrait {height:28px;width:28px;margin-right:7px;vertical-align:middle}
+#family-status:not(:empty) {color:#ffebbc;padding:6px 0;border-block:1px solid #81927b}
+#family-status:empty {display:none}
+#family-page {margin-block:16px}
+#family-page h4 {font-size:1.03rem;margin:5px 0}
+#family-page .family-stage {width:fit-content;font-size:.92rem;padding:3px 11px;background:#0d2a27;color:#ffdf90;border-radius:8px}
+#family-page .family-book {
+  margin:16px 0;
+  padding:16px clamp(12px,4vw,24px);
+  background:linear-gradient(to right,#e3c798 0,#f5ead0 13px,#fff5dd 60%,#f7e9c9 100%);
+  border:1px solid #d5b681;
+  border-radius:3px 10px 10px 3px;
+  color:#422f28;
+  box-shadow:1px 2px 0 #917552,2px 4px 0 #d1b684;
+  font-family:Georgia,"Hiragino Mincho ProN","Yu Mincho",serif;
+  line-height:1.7;
+}
+#family-page .family-book h4 {color:#79412a}
+#family-page .family-ink:focus-visible {outline:2px solid #20505c;outline-offset:4px}
+#family-page .family-book p {margin:3px 0}
+#family-page .family-entry {padding-top:10px;margin-top:10px;border-top:1px dashed #b09d77}
+#family-page .family-entry small {color:#624637;font:500 .9rem/1.6 var(--font-ui)}
+#family-page .family-ink {color:#20505c;display:flow-root}
+#family-page .family-ink p {font:600 1.13rem/1.75 "Hiragino Maru Gothic ProN","Yu Mincho",cursive}
+#family-page .family-picture {height:56px;width:56px;image-rendering:pixelated}
+#family-page .family-ink .family-picture {float:right;margin-left:8px}
+#family-page .family-record {border-top:1px solid #74897f;margin-top:14px;padding-top:10px;font-size:.94rem}
+#family-page .family-swatch {flex:0 0 16px;height:16px;border:1px solid #f7e9c9;border-radius:50%}
+#family-page .family-record span+span {flex:1}
+#family-page .family-excerpt {margin:0 0 12px;padding:8px 10px;border-left:3px solid #bca475;color:#ffe6b5}
+#family-page [data-family-action=reset] {margin-top:9px}
+#family-page :is([data-family-action=accept],[data-family-action=birth],[data-family-action=leave]) {color:#102529;background:#edce90}
