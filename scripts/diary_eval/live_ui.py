@@ -1,0 +1,175 @@
+"""Exercise the Japanese diary through the composer, reloads and the village map.
+
+Run python3 scripts/diary_eval/live_ui.py with Playwright and Chromium.
+Use --fixture to exercise the same local UI without a model download.
+"""
+
+import argparse
+import os
+import shutil
+from contextlib import nullcontext
+from pathlib import Path
+from unittest.mock import patch
+
+import diary_effect as d
+from playwright.sync_api import expect, sync_playwright
+
+PARENTS = [
+    {
+        "id": ident,
+        "title": name,
+        "characterName": name,
+        "status": "completed",
+        "messages": [{"id": ident + "0", "role": "user", "text": text + "非共有のメモ。"}],
+    }
+    for ident, name, text in [
+        ("a", "ユイ", "今夜も残業。図書館には間に合わない。"),
+        ("b", "レン", "駅のロッカーは夜になると空っぽ。"),
+    ]
+]
+
+
+def run(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.emulate_media(reduced_motion="reduce")
+    page.set_default_timeout(15000)
+    url = d.origin + "/?view=village"
+    area = page.locator("#resident-family")
+    messages = page.locator(".messages:visible").first
+    field = lambda name: area.locator(f'[name="{name}"]')
+    button = lambda action: area.locator(f'[data-family-action="{action}"]')
+
+    def family():
+        (book,) = d.call("resident-family")["families"]
+        return book
+
+    def stage(key):
+        expect(area.locator("#family-page")).to_have_attribute("data-stage", key)
+        assert not errors, errors
+
+    def open_book():
+        page.locator("#village-resident-twin").click()
+        if area.get_attribute("open") is None:
+            area.locator("summary").press("Enter")
+
+    page.goto(url, wait_until="domcontentloaded")
+    open_book()
+    stage("new")
+    field("parentA").select_option("a")
+    field("parentB").select_option("b")
+    field("promise").fill("遅く帰る人が本を読めるようにしよう。")
+    button("propose").click()
+    stage("proposed")
+    button("accept").click()
+    stage("married")
+    for word, skill in [("図書館", "research"), ("ロッカー", "build")]:
+        pick = field("messageId")
+        pick.select_option(value=pick.locator("option", has_text=word).get_attribute("value"))
+        expect(area.locator("blockquote")).to_contain_text(word)
+        field("focus").fill(word)
+        field("skill").select_option(skill)
+        button("write").click()
+        expect(area.locator(".family-entry").last).to_contain_text(word)
+    button("birth").click()
+    stage("infant")
+    initial = family()
+    child_id = initial["childId"]
+    assert d.peer.calls == 0
+    assert all(word in initial["question"] for word in ("図書館", "ロッカー"))
+    print("Birth question", initial["question"])
+
+    def reopen(phase):
+        before = family()
+        page.goto(url, wait_until="domcontentloaded")
+        page.reload(wait_until="domcontentloaded")
+        open_book()
+        stage(phase)
+        after = family()
+        assert before == after
+        assert len(d.state()) == 3
+        assert after["traits"] == initial["traits"] and after["childId"] == child_id
+        expect(area.locator(".family-ink")).to_contain_text(initial["question"])
+        print("Reloaded family and traits", phase)
+
+    def talk(text, n):
+        button("talk").click()
+        expect(page.locator("#resident-twin-dialog")).to_be_hidden()
+        expect(messages).to_contain_text(initial["question"])
+        page.locator("#prompt").fill(text)
+        with page.expect_response(d.origin + "/api/local/send", timeout=200000) as response:
+            page.locator("#send-btn").click()
+        assert response.value.ok, response.value.text()
+        assert d.peer.calls == n
+        assert all("非共有" not in m["content"] for m in d.peer.last)
+        chat = next(c for c in d.state() if c["id"] == child_id)
+        assert chat["status"] == "completed" and len(chat["messages"]) == 1 + 2 * n
+        assert chat["messages"][-2]["text"] == text
+        answer = chat["messages"][-1]
+        assert answer["origin"] == "local-ai" and answer["model"] == d.MODEL and answer["text"]
+        expect(messages).to_contain_text(answer["text"][:24])
+        assert family()["canGrow"]
+        print("Local reply", n, answer["text"])
+        page.locator("#workspace-map-tab").click()
+        open_book()
+        return answer["text"]
+
+    reopen("infant")
+    talk(d.TASK, 1)
+    button("grow").click()
+    stage("child")
+    field("mentorId").select_option("b")
+    field("lesson").fill("本棚を設計した")
+    button("learn").click()
+    stage("youth")
+    reopen("youth")
+    expect(button("complete")).to_have_count(0)
+    solo = talk(d.SOLO, 2)
+    # The player records a result. This checks progression, not model quality.
+    field("result").fill(solo.splitlines()[0][:150])
+    button("complete").click()
+    stage("adult")
+    button("leave").click()
+    stage("independent")
+    reopen("independent")
+    village = page.locator("#history-village")
+    expect(village).to_have_attribute("data-family-homes", "2")
+    button("visit").click()
+    expect(village).to_have_attribute("data-visit-resident", child_id)
+    expect(page.locator("#village-visit-marker")).to_have_text(initial["childName"])
+    page.locator("#birth-visit-return").click()
+    expect(page.locator("#birth-visit-return")).to_be_hidden()
+    open_book()
+    button("talk").click()
+    expect(messages).to_contain_text(d.SOLO)
+    assert not errors, errors
+    print("Passed independent home visit and return to the child's chat")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fixture", action="store_true", help="Stub only the inference response")
+    parser.add_argument("--executable", type=Path, default=d.exe)
+    args = parser.parse_args()
+    d.exe = args.executable.resolve()
+    replies = ["図書館にロッカーを作ろう。", "箱を組み立てた。"]
+    stub = patch.object(d, "complete", side_effect=replies) if args.fixture else nullcontext()
+    chromium = os.environ.get("CHROMIUM_PATH") or shutil.which("chromium")
+    with (
+        stub,
+        d.inference(fixture=args.fixture),
+        d.server(PARENTS),
+        sync_playwright() as pw,
+        pw.chromium.launch(executable_path=chromium) as browser,
+    ):
+        context = browser.new_context(locale="ja-JP", viewport={"width": 390, "height": 844})
+        context.route(
+            "**/*",
+            lambda r: r.continue_() if r.request.url.startswith(d.origin + "/") else r.abort(),
+        )
+        print("Chromium", browser.version, "fixture" if args.fixture else "Qwen " + d.EXPECTED)
+        run(context.new_page())
+
+
+if __name__ == "__main__":
+    main()
