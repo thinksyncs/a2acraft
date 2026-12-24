@@ -2,7 +2,7 @@
 // A transcript match says nothing about an external model's memory or answer quality.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {familyView, transitionFamily} from '../resident-family.mjs';
@@ -109,7 +109,8 @@ for (const [name,factory] of [['Responses',createResponsesChat],['Gemini',create
 }
 
 test('ED-05,08 Codex imports the child transcript once after approval, without inherited metadata',async t=>{
-  const cwd = await mkdtemp(join(tmpdir(),'diary-context-'));
+  // macOS can expose TMPDIR through /var, a symlink to /private/var.
+  const cwd = await mkdtemp(join(await realpath(tmpdir()),'diary-context-'));
   t.after(()=>rm(cwd,{recursive:true,force:true}));
   for (const {chats:[family,regular,altered],question,depth} of examples()) {
     if (![0,1,11,12].includes(depth)) continue;
