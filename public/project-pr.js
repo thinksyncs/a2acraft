@@ -108,7 +108,7 @@ export function projectPullRequests({api, demo, onState, render, notify}) {
       actions.append(control);
     }
     action('refresh', t('GitHubの状態を確認'));
-    if (!stale && snap?.canMerge && snap.state === 'open') action('merge', t('PR #{number} を {base} にマージ', {number:target.number, base:snap.baseRef}));
+    if (!stale && snap?.canMerge && snap.state === 'open') card.append(node('p',t('対象ブランチを確認し、GitHubのPR画面でマージしてください。')));
     const fixing = project.jobs.some(job => job.repairPR === target.number && job.repoId === pr.repoId && job.expectedHead === snap?.headSha);
     if (!fixing && !stale && snap?.ci?.status === 'failure' && snap.state === 'open') action('repair', t(project.executionEnvironment === 'cloud' ? 'この端末でCIを修正してPRを更新' : 'CIを修正してPRを更新'));
     card.append(actions);

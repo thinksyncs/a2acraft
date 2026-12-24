@@ -54,16 +54,14 @@ async function executeCommand(service, chat, input, links) {
     const source = publishedPullSource(project,repo,pr);
     if (source.base && source.base !== scope.base) throw invalid();
     if (scope.action === 'merge') {
-      // mergePullRequest always re-reads GitHub, including when an earlier
-      // process merged this exact head but failed to persist its chat reply.
-      await service.mergePullRequest({id:scope.projectId,...scope});
-      message = word('マージを確認しました。','Merge verified.');
+      message = word('対象ブランチを確認し、GitHubのPR画面でマージしてください。','Confirm the target branch and merge from the pull request page on GitHub.');
+      message += ` ${pr.url} · ${scope.headSha}`;
     } else {
       await queueProjectRepair(service,{id:scope.projectId,...scope});
       message = source.cloudJob ? word('この端末でCIを修正してPRを更新する工程を追加しました。','Queued CI repair on this device and an update to the PR.') :
         word('CIの修正を工程に追加しました。','CI repair was added to the work queue.');
+      message += ` ${scope.repository} #${scope.number} · ${scope.headSha}`;
     }
-    message += ` ${scope.repository} #${scope.number} · ${scope.headSha}`;
   }
   await service.record({conversationId:chat.id,id:key+'-result',role:'assistant',text:message,projectInstruction:scope});
 }
