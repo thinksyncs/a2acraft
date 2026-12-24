@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="/refined-quests.css">
 <link rel="stylesheet" href="/refined-utilities.css">
 <link rel="stylesheet" href="/village.css">
+<link rel="stylesheet" href="/resident-family.css">
 <link rel="stylesheet" href="/resident-work.css">
 <link rel="stylesheet" href="/conversation-text-size.css">
 <link rel="stylesheet" href="/projects.css">
@@ -452,6 +453,15 @@
     </div>
     <p data-i18n="shell.twin.encounters" class="history-help">出会いからオンラインで仕事を始める機能は別設定です。村の「この辺りの会話」→「住民の出会い」で切り替えます。</p>
   </div>
+  <details id="resident-family" hidden>
+    <summary data-i18n="shell.family.title">交換日記と家族</summary>
+    <div class="family-shelf">
+      <select id="family-select" aria-label="交換日記を選ぶ" data-i18n-aria-label="shell.family.select"></select>
+      <button type="button" id="family-refresh" data-i18n="shell.family.refresh">日記を更新</button>
+    </div>
+    <p id="family-status" role="status"></p>
+    <div id="family-page"></div>
+  </details>
   <section aria-labelledby="resident-twin-recent">
     <h3 id="resident-twin-recent" data-i18n="shell.twin.results">生まれたチャット</h3>
     <button id="resident-twin-example" data-i18n="shell.twin.example" type="button" hidden>対話の例を開く</button>

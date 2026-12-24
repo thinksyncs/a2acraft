@@ -1,6 +1,9 @@
 import { applyTranslations, getLocale, onLocaleChange, registerMessages, setLocale, t } from './i18n.js';
 
 const english = {
+  "shell.family.refresh": "Refresh diary",
+  "shell.family.select": "Select an exchange diary",
+  "shell.family.title": "Exchange diary & family",
   "shell.twin.title": "Resident conversations",
   "shell.twin.hint": "See related work and the chats it led to",
   "shell.twin.intro": "When two residents’ chats share a topic, this device creates a new chat. This uses none of your Codex allowance.",

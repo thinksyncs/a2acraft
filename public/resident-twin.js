@@ -1,3 +1,4 @@
+import {initFamilyDiary} from './resident-family.js';
 import {getLocale, onLocaleChange, worldText} from './i18n-world.js';
 
 const statuses = {
@@ -56,6 +57,9 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
   const config = () => getState()?.residentTwin;
   const openChat = id => { dialog.close(); onOpenChat(id); };
 
+  const visit = id => { dialog.close(); onVisitBirth(id); };
+  const diary = initFamilyDiary({api, openChat, visit:onVisitBirth && visit, demo});
+
   function row(chat, work) {
     const item = node('div', undefined, 'twin-source');
     const label = node('label'), input = node('input'), copy = node('span');
@@ -84,13 +88,14 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
     const twin = chat.residentTwin, card = node('article', undefined, 'twin-result');
     card.append(node('h4', chat.title), node('p', worldText('共通の話題 · {topic}', {topic:twin.topic})));
     const links = node('div', undefined, 'twin-actions');
-    if (onVisitBirth) links.append(action(worldText('地図で見る'), () => { dialog.close(); onVisitBirth(chat.id); }));
+    if (onVisitBirth) links.append(action(worldText('地図で見る'), () => visit(chat.id)));
     links.append(action(worldText('このチャットを開く'), () => openChat(chat.id)));
     card.append(links);
-    const method = twin.method === 'local-exploration' ? '元の発言から生まれた問い'
+    const method = twin.method === 'family-diary' ? '交換日記から生まれた問い'
+      : twin.method === 'local-exploration' ? '元の発言から生まれた問い'
       : twin.method === 'bundled' ? '端末内AIの対話' : '発言の抜粋を使った対話';
     card.append(node('small', worldText(method)));
-    const lines = (chat.messages || []).filter(message => message.origin === 'resident-twin').slice(0, 2);
+    const lines = (chat.messages || []).filter(message => message.origin === 'resident-twin' && !message.residentQuestion).slice(0, 2);
     for (const message of lines) {
       const line = node('p', undefined, 'twin-line');
       line.append(node('strong', message.residentSpeaker?.name || ''), node('span', message.text));
@@ -259,7 +264,7 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
     open() {
       if (dialog.open) return;
       revision = undefined; feedback = ''; filter.value = ''; sourceLimit = 30; resultLimit = 2;
-      dialog.showModal(); render(); get('close').focus();
+      dialog.showModal(); render(); get('close').focus(); diary?.reopen();
     },
   };
 }

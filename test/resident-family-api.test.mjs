@@ -1,0 +1,210 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdir,readFile,rmdir} from 'node:fs/promises';
+import path from 'node:path';
+import {authorizeWork,moduleFixture} from './modules-fixture.mjs';
+import {projectVillage} from '../public/village-model.js';
+import {findGrowthPair} from '../resident-growth.mjs';
+
+const view = async f => {
+  const response = await fetch(f.origin+'/api/resident-family');
+  assert.equal(response.status,200);
+  return response.json();
+};
+const current = async f => (await view(f)).families[0];
+const action = (family,act,fields={}) => ({id:family.id,revision:family.revision,action:act,...fields});
+const submit = (f,input) => f.post('resident-family',input);
+async function save(f,input) {
+  const reply = await submit(f,input);
+  assert.equal(reply.status,200,reply.body.error);
+  return reply.body;
+}
+async function advance(f,family,act,fields) {
+  const result = await save(f,action(family,act,fields));
+  const next = result.families.find(item=>item.id===family.id);
+  assert.equal(next.revision,family.revision+1);
+  return next;
+}
+async function talk(f,id,text,approval={}) {
+  const reply = await f.post('send',{id,text,model:'fixture-model',...approval});
+  assert.equal(reply.status,200,reply.body.error);
+  await f.until(state=>state.conversations.some(chat=>chat.id===id && chat.status==='completed' &&
+    chat.messages.some(row=>row.role==='user' && row.text===text)));
+}
+const proposal = (f,epoch=0) => ({
+  action:'propose',parentIds:f.chats.slice(0,2).map(chat=>chat.id),locale:'en',promise:'Keep a shared notebook.',epoch
+});
+async function residents(t) {
+  const f = await moduleFixture(t);
+  assert.equal((await f.post('resident-twin/configure',{enabled:false,sourceIds:[]})).status,200);
+  await talk(f,f.chats[0].id,'At the station the library closes too early for PRIVATEALPHA.');
+  await talk(f,f.chats[1].id,'At the station lockers stand empty at night for PRIVATEBETA.');
+  return f;
+}
+function entry(family,index) {
+  const focus = ['library','lockers'][index];
+  const option = family.options.find(row=>row.excerpt.includes(focus));
+  assert.ok(option,'an excerpt from the next parent must be selectable');
+  return {messageId:option.messageId,digest:option.digest,actorId:family.parentIds[index],focus,skill:['research','design'][index]};
+}
+async function diary(f) {
+  let [family] = (await save(f,proposal(f))).families;
+  assert.equal(family.stage,'proposed');
+  family = await advance(f,family,'accept',{actorId:family.parentIds[1]});
+  assert.equal(family.stage,'married');
+  for(const index of [0,1]) family = await advance(f,family,'write',entry(family,index));
+  return family;
+}
+const births = async f => {
+  const reply = await f.post('inbox');
+  assert.equal(reply.status,200);
+  return reply.body.items.filter(item=>item.type==='chat.born');
+};
+const turns = async f => (await f.log()).filter(entry=>entry.method==='turn/start');
+
+test('ED-02–08 family diary creates one isolated chat, grows on fresh turns and can start a second family',async t=>{
+  const f = await residents(t);
+  const [a,b,c] = f.chats;
+  assert.equal((await authorizeWork(f,a.id)).status,200);
+  const initial = await f.state();
+  const pages = await diary(f);
+  assert.equal((await f.state()).residentTwin.population,2);
+  const family = await advance(f,pages,'birth');
+  assert.equal(family.stage,'infant');
+  const state = await f.state();
+  assert.equal(state.residentTwin.population,3);
+  assert.equal(state.residentTwin.enabled,false);
+  const child = state.conversations.find(chat=>chat.id===family.childId);
+  assert.equal(child.familyOriginId,family.id);
+  assert.deepEqual(child.familyTraits,family.traits);
+  assert.deepEqual(child.familyTraits.interests,['library','lockers']);
+  assert.deepEqual(child.familyTraits.skills,['research','design']);
+  assert.equal(child.messages.length,1);
+  assert.equal(child.messages[0].text,family.question);
+  assert.equal(child.messages[0].residentQuestion,true);
+  assert.match(family.question,/library/);
+  assert.match(family.question,/lockers/);
+  assert.doesNotMatch(JSON.stringify(child),/PRIVATEALPHA|PRIVATEBETA/);
+  assert.equal(child.residentTwin.method,'family-diary');
+  assert.deepEqual(child.residentTwin.sources.map(row=>[row.id,row.messageId]),pages.entries.map(row=>[row.id,row.messageId]));
+  assert.equal(child.workPermitFor,undefined);
+  assert.notEqual(child.workMode,'work');
+  assert.equal(child.threadId,null);
+  assert.equal(child.migration.shareApproved,false);
+  assert.equal(child.migration.contextSent,false);
+  assert.equal(child.apiProvider,undefined);
+  assert.deepEqual(state.chatGroups.items.find(row=>row.id===child.chatGroup.id).conversationIds,[child.id]);
+  for(const parent of [a,b]) {
+    const {family:ignored,...actual} = state.conversations.find(row=>row.id===parent.id);
+    assert.deepEqual(actual,initial.conversations.find(row=>row.id===parent.id));
+  }
+  assert.equal((await submit(f,action(family,'grow'))).status,400);
+  assert.equal((await f.post('send',{id:child.id,text:'Read on',model:'fixture-model'})).status,400);
+  assert.equal((await turns(f)).length,2,'no model calls initiated by diary or unapproved continuation');
+  await talk(f,child.id,'What would you do?',{allowImportedContext:true,importedContextVersion:child.migration.sourceDigest});
+  const request = JSON.stringify((await turns(f)).at(-1));
+  assert.match(request,/library/);
+  assert.doesNotMatch(request,/PRIVATEALPHA|PRIVATEBETA/);
+  const grown = await advance(f,await current(f),'grow');
+  assert.equal(grown.stage,'child');
+  const youth = await advance(f,grown,'learn',{mentorId:b.id,lesson:'Drew a town map together.'});
+  assert.equal(youth.stage,'youth');
+  assert.equal((await submit(f,action(youth,'complete',{result:'Old turn'}))).status,400);
+  await talk(f,child.id,'Plan a reading room alone.');
+  const adult = await advance(f,await current(f),'complete',{result:'Found a reading room.'});
+  assert.equal(adult.stage,'adult');
+  const before = projectVillage((await f.state()).conversations);
+  const independent = await advance(f,adult,'leave');
+  assert.equal(independent.stage,'independent');
+  assert.equal(independent.childId,child.id);
+  const after = projectVillage((await f.state()).conversations);
+  assert.equal(after.stats.population,3);
+  assert.deepEqual(after.projects,before.projects);
+  await talk(f,c.id,'I watch the stars.');
+  const next = await save(f,{...proposal(f),parentIds:[child.id,c.id]});
+  assert.equal(next.families.length,2);
+  const second = next.families.find(row=>row.id!==family.id);
+  assert.equal(second.stage,'proposed');
+  await f.restart({connect:false});
+  const restored = (await f.state()).conversations.find(chat=>chat.id===child.id);
+  assert.equal(restored.family.id,second.id);
+  assert.equal(restored.familyOriginId,family.id);
+  assert.deepEqual(restored.familyTraits,child.familyTraits);
+  assert.deepEqual((await view(f)).families.find(row=>row.id===family.id),independent);
+});
+
+test('ED-04,09 storage failure, concurrent births, lost response and restart retain a single child and notification',async t=>{
+  const f = await residents(t);
+  const pages = await diary(f);
+  const input = action(pages,'birth');
+  const file = path.join(f.dir,'data','conversations.json');
+  const temporary = path.join(f.dir,'data','conversations.tmp');
+  const original = await readFile(file,'utf8');
+  const owner = JSON.parse(original).find(chat=>chat.id===pages.parentIds[0]);
+  assert.equal(owner.family.options,undefined);
+  assert.equal(owner.family.canGrow,undefined);
+  await mkdir(temporary);
+  try {
+    const failed = await submit(f,input);
+    assert.equal(failed.status,400);
+    assert.match(failed.body.error,/save the diary/);
+    assert.equal(await readFile(file,'utf8'),original);
+    assert.deepEqual(await current(f),pages);
+    assert.equal((await f.state()).residentTwin.population,2);
+    assert.equal((await births(f)).length,0);
+  } finally { await rmdir(temporary); }
+  const attempts = await Promise.all([submit(f,input),submit(f,input)]);
+  assert.deepEqual(attempts.map(reply=>reply.status).sort(),[200,400]);
+  const disk = JSON.parse(await readFile(file,'utf8'));
+  const children = disk.filter(row=>row.familyOriginId===pages.id);
+  assert.equal(children.length,1);
+  assert.equal(disk.find(row=>row.id===owner.id).family.childId,children[0].id);
+  const inbox = await births(f);
+  assert.deepEqual(inbox.map(item=>item.source.conversationId),[children[0].id]);
+  await f.restart({connect:false});
+  assert.equal((await submit(f,input)).status,400);
+  assert.equal((await current(f)).childId,children[0].id);
+  assert.equal((await f.state()).residentTwin.population,3);
+  assert.deepEqual(await births(f),inbox);
+  assert.equal((await turns(f)).length,2);
+});
+
+test('ED-01–03 decline survives reload, stale proposals, wrong actors and altered sources are rejected',async t=>{
+  const f = await residents(t);
+  const [a,b] = f.chats;
+  const first = proposal(f);
+  const [pending] = (await save(f,first)).families;
+  assert.equal((await submit(f,action(pending,'accept',{actorId:a.id}))).status,400);
+  assert.equal((await submit(f,{...first,parentIds:[b.id,a.id]})).status,400);
+  const declined = await save(f,action(pending,'decline',{actorId:b.id}));
+  assert.equal(declined.families.length,0);
+  await f.restart({connect:false});
+  assert.equal((await submit(f,first)).status,400);
+  assert.equal((await view(f)).candidates.find(row=>row.id===a.id).epoch,1);
+  const [second] = (await save(f,proposal(f,1))).families;
+  const pair = await advance(f,second,'accept',{actorId:b.id});
+  const firstEntry = entry(pair,0);
+  assert.equal((await submit(f,action(pair,'write',{...firstEntry,digest:'stale'}))).status,400);
+  const one = await advance(f,pair,'write',firstEntry);
+  assert.equal((await submit(f,action(one,'birth'))).status,400);
+  const reset = await advance(f,one,'reset');
+  assert.deepEqual(reset.entries,[]);
+  assert.equal((await f.state()).residentTwin.population,2);
+});
+
+test('ED-01 automatic dialogue and exploration keep their own origin, without a family',async t=>{
+  const f = await residents(t);
+  const sourceIds = proposal(f).parentIds;
+  await f.post('resident-twin/configure',{enabled:true,sourceIds,locale:'en'});
+  await f.post('resident-twin/run');
+  const {conversations} = await f.state();
+  const twin = conversations.find(chat=>chat.residentTwin);
+  assert.ok(twin);
+  assert.equal(twin.familyOriginId,undefined);
+  const roots = conversations.filter(row=>sourceIds.includes(row.id));
+  assert.ok(findGrowthPair([...roots,twin],roots));
+  assert.equal(findGrowthPair([...roots,{...twin,familyOriginId:'synthetic'}],roots),null);
+  const result = await view(f);
+  assert.deepEqual(result.families,[]);
+  assert.equal(result.candidates.some(item=>item.id===twin.id),false);
+});

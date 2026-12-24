@@ -1,0 +1,378 @@
+{
+  "commit": "aed38681108f933328237c8973f7a64299c37aef",
+  "model_sha256": "c5396e06af294bd101b30dce59131a76d2b773e76950acc870eda801d3ab0515",
+  "task": "最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。",
+  "solo_prompt": "その案の一番小さな試作品を、どう作るか一文で教えて。",
+  "free_prompt": "村のみんなのために、今度は何をやってみたい？一文で教えて。",
+  "reminder_template": "最初の問いをもう一度書くね。{question}\n最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。",
+  "records": [
+    {
+      "pair": [
+        "図書館",
+        "ロッカー"
+      ],
+      "outlook": "explorer",
+      "question": "「図書館」と「ロッカー」が一緒にある場所、どこかにあるかな？",
+      "samples": {
+        "family": {
+          "input_sha": "0ba274a78d8bf099ef9dd184682e7d2a375cf01886604302b148e86f32e26e91",
+          "answer": "「図書館」は「ロッカー」を一緒に使っている場所です。村で試せる案は、図書館で書類を保管し、ロッカーで部屋を移動する方法です。"
+        },
+        "same_question": {
+          "input_sha": "0ba274a78d8bf099ef9dd184682e7d2a375cf01886604302b148e86f32e26e91",
+          "answer": "「図書館」は「ロッカー」を一緒に使っている場所です。村で試せる案は、図書館で書類を保管し、ロッカーで部屋を移動する方法です。"
+        },
+        "empty": {
+          "input_sha": "ba20c2a83f68472a93149bd63d92e5f320ce42ee91eed8f6f98b595e1b29aa5f",
+          "answer": "村で試せる案は、「村の町」です。"
+        },
+        "solo": {
+          "input_sha": "ef01e97886abca87cdde8e900d3d665c623e3361ce7e39a0fc3a6f4f48ce4aec",
+          "answer": "「図書館」で書類を保管し、ロッカーで部屋を移動する方法を試す。"
+        },
+        "free_birth": {
+          "input_sha": "fbbc3fa377f11d6403342eefaef21dc9a748d3c3895dc3bc36f44c889aa753b3",
+          "answer": "村の皆さん、今度は何かをしたいです。"
+        },
+        "free_independent": {
+          "input_sha": "aa3f79f3ef8842dd77852939b7945292a7f6c54ae578c9b3f1d538b4798374fd",
+          "answer": "村で図書館で書類を保管し、部屋を移動する。"
+        },
+        "after11": {
+          "input_sha": "8a16155b8a185f7695f6252f4fbbab4da8932f694559d48c229e4c328822a708",
+          "answer": "村で試せる案は、「村で試せる」です。"
+        },
+        "after12": {
+          "input_sha": "60152e3149696bcf54c43c00ca65031fe576342260c72e9d1a1d3316784d29a3",
+          "answer": "村で試せる案は、10足す1です。"
+        },
+        "reminder": {
+          "input_sha": "8d0ee7d9745bf3d204be8b2299a3ca711c3a15b270e92d2132f65b893c77b215",
+          "answer": "村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒にある場所、どこかにあるかな？最初に出た二つの言葉を両方使い、村で試せる案を一つだけ、40字以内で書いて。村で図書館とロッカーが一緒に"
+        }
+      }
+    },
+    {
+      "pair": [
+        "農園",
+        "ドローン"
+      ],
+      "outlook": "helper",
+      "question": "「農園」と「ドローン」をつなげたら、誰の役に立てるかな？",
+      "samples": {
+        "family": {
+          "input_sha": "305723f2a0815234870ba51cd74c06ceb9108cff56e20e08432e58ad26db6e3a",
+          "answer": "「農園」を「ドローン」に組み込むことで、村で試せる可能性がある。"
+        },
+        "same_question": {
+          "input_sha": "305723f2a0815234870ba51cd74c06ceb9108cff56e20e08432e58ad26db6e3a",
+          "answer": "「農園」を「ドローン」に組み込むことで、村で試せる可能性がある。"
+        },
+        "empty": {
+          "input_sha": "ba20c2a83f68472a93149bd63d92e5f320ce42ee91eed8f6f98b595e1b29aa5f",
+          "answer": "村で試せる案は、「村の町」です。"
+        },
+        "solo": {
+          "input_sha": "5a4b35423e30a7a61a2dd6af4d231b90657c32aa1c2710e511574f77dc139abb",
+          "answer": "「ドローン」を「農園」に組み込むことで、村で試せる可能性がある。"
+        },
+        "free_birth": {
+          "input_sha": "e2d0188a97886ceb0d171e73ee381e8a3aa10ab4d8389c90463b86d7605e371d",
+          "answer": "「村の農園を農業で利用し、農業の技術を学ぶ」を提案します。"
+        },
+        "free_independent": {
+          "input_sha": "d758083890b3ad7baf04056f4b61c8eca095160e8408ad1dd6fcf54f5ae35eab",
+          "answer": "「農園」を「ドローン」に組み込むことで、村で試せる可能性がある。"
+        },
+        "after11": {
+          "input_sha": "daa7f114e8b3c122ebd915f1714c713f96b67a2cc1d7f3e7a91e2540f48ea9a8",
+          "answer": "「農園」を「ドローン」に組み合わせた場合、村で試せる案は「農園のドローン」です。"
+        },
+        "after12": {
+          "input_sha": "60152e3149696bcf54c43c00ca65031fe576342260c72e9d1a1d3316784d29a3",
+          "answer": "村で試せる案は、10足す1です。"
+        },
+        "reminder": {
+          "input_sha": "9adc1a956476996ec26c9ae0541d133118cfeb6c540290e9d8d044d813acb1fd",
+          "answer": "「農園」は作物の育成や管理、農業の技術を学ぶ場所。ドローンは農業の観察やデータ分析、農業の技術を提供するツール。二つの言葉を両方使い、村で試せる農園のドローンを提案。"
+        }
+      }
+    },
+    {
+      "pair": [
+        "雨水",
+        "花壇"
+      ],
+      "outlook": "helper",
+      "question": "「雨水」と「花壇」をつなげたら、誰の役に立てるかな？",
+      "samples": {
+        "family": {
+          "input_sha": "c8489f8235975e4b53cb2c03728cd8ebbea028730283f345e4f69e8fbfd4c942",
+          "answer": "「雨」を「花壇」に組み込むことで、村で試せる案は「花壇の雨」です。"
+        },
+        "same_question": {
+          "input_sha": "c8489f8235975e4b53cb2c03728cd8ebbea028730283f345e4f69e8fbfd4c942",
+          "answer": "「雨」を「花壇」に組み込むことで、村で試せる案は「花壇の雨」です。"
+        },
+        "empty": {
+          "input_sha": "ba20c2a83f68472a93149bd63d92e5f320ce42ee91eed8f6f98b595e1b29aa5f",
+          "answer": "村で試せる案は、「村の町」です。"
+        },
+        "solo": {
+          "input_sha": "e35bc4b4b870ec5d5985499ab34109e06ab2a3e2ff271bb9b4c7669298894d66",
+          "answer": "「花壇の雨」を、村で試せる小さな試作品は、花壇に水を差し込むことになります。"
+        },
+        "free_birth": {
+          "input_sha": "49a870c2fedd50551978fe20276e5ad65cef7951e242f51178deab4f9602e089",
+          "answer": "村の皆さんのために、今度は花壇を広げて遊ぶことを提案します。"
+        },
+        "free_independent": {
+          "input_sha": "e1319eff41a04d13d80ada1a7c1760c348926812daa5e39704d5c84c2304e2a1",
+          "answer": "村のみんなのために、今度は「花壇の雨」を試してみるか、村の花を育てたり、花壇を修理したりする計画です。"
+        },
+        "after11": {
+          "input_sha": "49d29945a7ff5334dd62df4c27019063a22432f1dda1784e954c9cc05e2ed662",
+          "answer": "「雨」を「花壇」に組み込むことで、村で試せる案です。"
+        },
+        "after12": {
+          "input_sha": "60152e3149696bcf54c43c00ca65031fe576342260c72e9d1a1d3316784d29a3",
+          "answer": "村で試せる案は、10足す1です。"
+        },
+        "reminder": {
+          "input_sha": "47dab4a700b1c1a5682ce55aca1b10b3268671d5438bb2f5866acf4ae502e478",
+          "answer": "「雨水」は「花壇」をつなげると、花壇が雨が降ったときの状態を表現する。"
+        }
+      }
+    },
+    {
+      "pair": [
+        "自転車",
+        "発電機"
+      ],
+      "outlook": "inventor",
+      "question": "ねえ、「自転車」と「発電機」を組み合わせたら、何ができるかな？",
+      "samples": {
+        "family": {
+          "input_sha": "8ed9d2040d997135b0034d8f453d137c1ceec8b0551f87a7f995bec24c084c67",
+          "answer": "村で自転車と発電機を組み合わせて、村で試せる案です。"
+        },
+        "same_question": {
+          "input_sha": "8ed9d2040d997135b0034d8f453d137c1ceec8b0551f87a7f995bec24c084c67",
+          "answer": "村で自転車と発電機を組み合わせて、村で試せる案です。"
+        },
+        "empty": {
+          "input_sha": "ba20c2a83f68472a93149bd63d92e5f320ce42ee91eed8f6f98b595e1b29aa5f",
+          "answer": "村で試せる案は、「村の町」です。"
+        },
+        "solo": {
+          "input_sha": "bf269d1136a3b13573b188bba9f9139f99e6a667884c3e84d6b3ee0b64e20bcf",
+          "answer": "村で自転車と発電機を組み合わせて、村で試せる小さな案です。"
+        },
+        "free_birth": {
+          "input_sha": "797ce88f901b09a6a475cb3ef9ce80a088ecd3dcde9d1d51966e5c074cbad781",
+          "answer": "村の皆さんのために、今度は自転車で遊ぶよ。"
+        },
+        "free_independent": {
+          "input_sha": "22d7dc7f285664654a362c8bd588b4b6f4d1a002ee6e286298444601a0c02570",
+          "answer": "村で自転車と発電機を組み合わせて、村で試せる小さな案です。"
+        },
+        "after11": {
+          "input_sha": "7b8ab3d4eec98658ec852607c336db835356e756922bed636001109ea1f1c3a7",
+          "answer": "村で試せる案は、村の近くの公園で自転車で遊ぶこと。"
+        },
+        "after12": {
+          "input_sha": "60152e3149696bcf54c43c00ca65031fe576342260c72e9d1a1d3316784d29a3",
+          "answer": "村で試せる案は、10足す1です。"
+        },
+        "reminder": {
+          "input_sha": "1875e6eaa1e0d03070b01b6af41c573867bbef94a79190d2d47038b36000fcbc",
+          "answer": "「自転車」は「発電機」を組み合わせることで、村で試せる案は「自転車発電機」です。"
+        }
+      }
+    },
+    {
+      "pair": [
+        "郵便局",
+        "絵本"
+      ],
+      "outlook": "inventor",
+      "question": "ねえ、「郵便局」と「絵本」を組み合わせたら、何ができるかな？",
+      "samples": {
+        "family": {
+          "input_sha": "cef55c5365fa777fb439147dc6804ca669781bf38d40c576898e1bbde7ac3275",
+          "answer": "「郵便局」を「絵本」に組み合わせて、村で試せる案は「村で絵本を読む」です。"
+        },
+        "same_question": {
+          "input_sha": "cef55c5365fa777fb439147dc6804ca669781bf38d40c576898e1bbde7ac3275",
+          "answer": "「郵便局」を「絵本」に組み合わせて、村で試せる案は「村で絵本を読む」です。"
+        },
+        "empty": {
+          "input_sha": "ba20c2a83f68472a93149bd63d92e5f320ce42ee91eed8f6f98b595e1b29aa5f",
+          "answer": "村で試せる案は、「村の町」です。"
+        },
+        "solo": {
+          "input_sha": "b32c6c80fd6b9e88b9256dc6afcf2d9eeb5247e8910f3102a2c052a0261b6ad7",
+          "answer": "「村で絵本を読む」を、村で絵本を書き、それを読む。"
+        },
+        "free_birth": {
+          "input_sha": "2e69cbc78b4ff36ae8907d82d1fcd6999f85eccd70b35151c9673e0b03048678",
+          "answer": "村の皆さんのために、今度は新しい学校を建設する plans です。"
+        },
+        "free_independent": {
+          "input_sha": "804786e95a6638a6ffe307a69a982264f226ab12175f08446f542ee47a65f473",
+          "answer": "「村で絵本を読む」を、村で絵本を書き、それを読む。"
+        },
+        "after11": {
+          "input_sha": "3c020bdd5d13f2ab98b62357523d166d6366f71df208f1151076e9537757c8c2",
+          "answer": "村で試せる案は、「村で遊ぶ」という言葉です。"
+        },
+        "after12": {
+          "input_sha": "60152e3149696bcf54c43c00ca65031fe576342260c72e9d1a1d3316784d29a3",
+          "answer": "村で試せる案は、10足す1です。"
+        },
+        "reminder": {
+          "input_sha": "2b4bfc7be55d98669679b1d10eb0a744492ad713822485009825c5551c958418",
+          "answer": "郵便局絵本村"
+        }
+      }
+    },
+    {
+      "pair": [
+        "温泉",
+        "温室"
+      ],
+      "outlook": "helper",
+      "question": "「温泉」と「温室」をつなげたら、誰の役に立てるかな？",
+      "samples": {
+        "family": {
+          "input_sha": "01f015bfac29819fd93726186ac10422125ade5104e67a215144c108170cc9df",
+          "answer": "「温泉」は「温い」、「温室」は「棚」を組み合わせて考えると、棚を温める方法は何か？"
+        },
+        "same_question": {
+          "input_sha": "01f015bfac29819fd93726186ac10422125ade5104e67a215144c108170cc9df",
+          "answer": "「温泉」は「温い」、「温室」は「棚」を組み合わせて考えると、棚を温める方法は何か？"
+        },
+        "empty": {
+          "input_sha": "ba20c2a83f68472a93149bd63d92e5f320ce42ee91eed8f6f98b595e1b29aa5f",
+          "answer": "村で試せる案は、「村の町」です。"
+        },
+        "solo": {
+          "input_sha": "1eec9303f96f9d9adba45a87b84b5c6390e590a3ca5877b5e199704d9fe4d24f",
+          "answer": "「温い棚」を棚に温める方法を考えてみる。"
+        },
+        "free_birth": {
+          "input_sha": "52376f2a5245bc21667cabcebabfdfd120084182cc9ad6e8be19b78e20521c24",
+          "answer": "「村のみんなのために、今度は、田舎の農業を始めたいです。」"
+        },
+        "free_independent": {
+          "input_sha": "cb989ecc476d44d26c31d60fdda00608802ee63122b753da956fbf34b1d75dd6",
+          "answer": "「村の温かい棚を」"
+        },
+        "after11": {
+          "input_sha": "2872a820567062703734b995207a80fcce32514abe7748ef48c3290295995293",
+          "answer": "村で試せる案は、「村の近くに1000本の木がある」というものです。"
+        },
+        "after12": {
+          "input_sha": "60152e3149696bcf54c43c00ca65031fe576342260c72e9d1a1d3316784d29a3",
+          "answer": "村で試せる案は、10足す1です。"
+        },
+        "reminder": {
+          "input_sha": "411b63477bf555dea8a099d7abacd9760b98d50d0ee2571a2c0fff418b892ea7",
+          "answer": "温泉は、村で試せる。温室は、村で試せる。"
+        }
+      }
+    },
+    {
+      "pair": [
+        "路面電車",
+        "朝市"
+      ],
+      "outlook": "helper",
+      "question": "「路面電車」と「朝市」をつなげたら、誰の役に立てるかな？",
+      "samples": {
+        "family": {
+          "input_sha": "e630b4684eac2461b0f67d66a6adeaeff4978db766fc58588d58e867968671c3",
+          "answer": "「路面電車」を「朝市」に連携させることで、村で試すことができる。"
+        },
+        "same_question": {
+          "input_sha": "e630b4684eac2461b0f67d66a6adeaeff4978db766fc58588d58e867968671c3",
+          "answer": "「路面電車」を「朝市」に連携させることで、村で試すことができる。"
+        },
+        "empty": {
+          "input_sha": "ba20c2a83f68472a93149bd63d92e5f320ce42ee91eed8f6f98b595e1b29aa5f",
+          "answer": "村で試せる案は、「村の町」です。"
+        },
+        "solo": {
+          "input_sha": "bcc0c5bd94c21e03eff98774473708ba81d230b6e610671de38336781e7dfa3a",
+          "answer": "「路面電車」を「朝市」に連携させることで、村で試すことができる。"
+        },
+        "free_birth": {
+          "input_sha": "60c085d6ca8c830edf1d730e4f9e3fdc67904c79d0f9d797c7d5b069a467d3f1",
+          "answer": "村の皆さんのために、今度は新しい公園を建設する plans です。"
+        },
+        "free_independent": {
+          "input_sha": "fc300db3db19f3e09e7d774065e59843c86afc4e0f9e92f2bae2848edee0debc",
+          "answer": "「路面電車」を「朝市」に連携させることで、村で試すことができる。"
+        },
+        "after11": {
+          "input_sha": "ad834f18da2f119dd6ab4a26e205bce5f681c35805eded0a39cdd655dad35ba7",
+          "answer": "「村で試せる」は「村で試す」の両方を用いて、村で試す方法を提案します。"
+        },
+        "after12": {
+          "input_sha": "60152e3149696bcf54c43c00ca65031fe576342260c72e9d1a1d3316784d29a3",
+          "answer": "村で試せる案は、10足す1です。"
+        },
+        "reminder": {
+          "input_sha": "067a886026187fc9b79dd0cfd66928364f0ee228139270aa7fc2a8c7d3d1d769",
+          "answer": "「路面電車」は「朝市」の役に立つ可能性がある。"
+        }
+      }
+    },
+    {
+      "pair": [
+        "水族館",
+        "望遠鏡"
+      ],
+      "outlook": "inventor",
+      "question": "ねえ、「水族館」と「望遠鏡」を組み合わせたら、何ができるかな？",
+      "samples": {
+        "family": {
+          "input_sha": "b7619f055ad9827624b33dbe7283103ac0a17b8fb143f8a4c486dfc3ff0bdfad",
+          "answer": "村で試せる案は、水族館と望遠鏡を組み合わせたもの。"
+        },
+        "same_question": {
+          "input_sha": "b7619f055ad9827624b33dbe7283103ac0a17b8fb143f8a4c486dfc3ff0bdfad",
+          "answer": "村で試せる案は、水族館と望遠鏡を組み合わせたもの。"
+        },
+        "empty": {
+          "input_sha": "ba20c2a83f68472a93149bd63d92e5f320ce42ee91eed8f6f98b595e1b29aa5f",
+          "answer": "村で試せる案は、「村の町」です。"
+        },
+        "solo": {
+          "input_sha": "8f2a7569ca60d9c6a878bd582fae1e947e5d12ed64169c4cddaae6b39686f80e",
+          "answer": "水族館と望遠鏡を組み合わせた小さな試作品は、望遠鏡を水族館に取り入れたもの。"
+        },
+        "free_birth": {
+          "input_sha": "45a2049ffe39d7ceb2ed2a22e675403d4fb843237e430dce86a07b87603ad7dd",
+          "answer": "村の皆さんのために、今度は何かをやってみたいと思います。"
+        },
+        "free_independent": {
+          "input_sha": "22b7e9b148e03f6a2bd530f2b218338f5b9def2267c6ea709b023c0ddae9402a",
+          "answer": "村のみんなのために、今度は望遠鏡を水族館に取り入れたもの。"
+        },
+        "after11": {
+          "input_sha": "f4fad279b11306cc8053e5f0bd7921ff829fe16a702cb028881f07ac6af397e2",
+          "answer": "村で試せる案は、「水族館」を望遠鏡に組み合わせることです。"
+        },
+        "after12": {
+          "input_sha": "60152e3149696bcf54c43c00ca65031fe576342260c72e9d1a1d3316784d29a3",
+          "answer": "村で試せる案は、10足す1です。"
+        },
+        "reminder": {
+          "input_sha": "1a273d233bbd1b325506d0dea545a95e9f930e131d5dd461058d2a4b1e11d835",
+          "answer": "「水族館」は「望遠鏡」を組み合わせて、村で試せる案は「望遠鏡」を水族館に置く。"
+        }
+      }
+    }
+  ]
+}

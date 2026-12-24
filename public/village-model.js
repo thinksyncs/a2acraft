@@ -284,7 +284,10 @@ export function projectVillage(chats,overrides=[]){
     const status=string(chat.status)||'idle',activity=activities.has(status)?'working':status==='failed'?'attention':'resting';
     const times=[timestamp(chat.updatedAt),...messages.map(message=>timestamp(message.createdAt))].filter(value=>value!==null);
     const seed=hash(chat.id),resident={id:chat.id,conversationId:chat.id,name,title,status,activity,seed,appearance:residentAppearance(seed),messageCount:messages.length,updatedAt:times.reduce((latest,time)=>latest===null||time>latest?time:latest,null),projectId:null,delegation:villageDelegation(chat)};
-    const inspected=inspectedMessages(messages),development=developmentEvidence(title,inspected);
+    const inspected=inspectedMessages(messages);
+    // The diary title and first question express interests, not an assignment.
+    const workMessages=chat.familyOriginId?inspected.filter((_,i)=>!messages[i].residentQuestion):inspected;
+    const development=developmentEvidence(chat.familyOriginId?'':title,workMessages);
     const {projectKeywords,...interest}=conversationInterest(title,inspected);Object.assign(resident,interest);
     const created = chat.workMode === 'work' && chat.workPermitFor === chat.id && !chat.project &&
       Array.isArray(chat.workRevisions) && chat.workRevisions.length > 0;
@@ -292,7 +295,7 @@ export function projectVillage(chats,overrides=[]){
       const delivered=created && status==='completed' && !chat.error &&
         Array.isArray(chat.activity?.workRevisions) &&
         chat.activity.workRevisions.some(version=>chat.workRevisions.includes(version));
-      const estimated=estimatedProgress(inspected);
+      const estimated=estimatedProgress(workMessages);
       const stage=manualStage||(delivered?'complete':created && estimated.stage==='planned'?'building':estimated.stage);
       const stageLabel=VILLAGE_STAGES.find(value=>value.id===stage).label;
       const evidence=manualStage?[{kind:'manual',text:worldText('建物の進み具合を手動で設定しています。')}]:estimated.evidence.length?estimated.evidence:[{kind:'planning',text:development||worldText('進み具合を示す記述がないため、構想として表示しています。')}];

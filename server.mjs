@@ -34,6 +34,7 @@ import {TeamsDraftStore} from './teams-drafts.mjs';
 import {TodoStore} from './todos.mjs';
 import {EncounterRunner} from './encounter-runner.mjs';
 import {ResidentTwinService} from './resident-twin-service.mjs';
+import {familyView,transitionFamily} from './resident-family.mjs';
 import {AdventureStore,adventureRequest} from './adventure.mjs';
 import {DiscoveryStore} from './discovery-store.mjs';
 import {agentExchange} from './agent-exchange.mjs';
@@ -195,6 +196,52 @@ function persistResidentDialogue(pair,dialogue,isCurrent,locale){
   return chat.id;
  });
  return writing;
+}
+function familyChildChat(family,child,now){
+ const chat=newConversation(child.title,conversations.length);
+ // Only the new question is conversation content. Keep the diary on its
+ // owner's record and never spread parent settings, messages or permissions.
+ const messages=[{id:randomUUID(),role:'assistant',text:child.question,createdAt:now,origin:'resident-twin',residentQuestion:true}];
+ Object.assign(chat,{id:family.childId,locale:child.locale,createdAt:now,updatedAt:now,messages,
+  chatGroup:groupMetadata({id:randomUUID(),title:chat.title},groupsFor(conversations).revision+1),
+  familyOriginId:family.id,familyTraits:child.traits,
+  residentTwin:{key:child.key,topic:child.topic,sourceIds:[...family.parentIds],sources:child.sources,
+   method:'family-diary',question:child.question,createdAt:now},
+  migration:{source:'resident-twin',method:'resident-twin',sourceDigest:historyDigest(messages),contextSent:false,shareApproved:false}});
+ assignCharacterNames([...conversations.map(({characterName})=>({characterName})),chat],{locale:child.locale});
+ return chat;
+}
+function persistResidentFamily(input){
+ // Check revision and source evidence *inside* the regular chat write queue.
+ // A committed page and a newborn must always be in the same snapshot.
+ const update=writing.catch(()=>{}).then(async()=>{
+  const now=Date.now();
+  const {family,child}=transitionFamily(conversations,input,{now,familyId:randomUUID(),childId:randomUUID()});
+  const owner=conversations.find(chat=>family?chat.id===family.parentIds[0]:chat.family?.id===input.id);
+  const next={...owner};
+  if(family)next.family=family;
+  else{delete next.family;next.familyEpoch=(owner.familyEpoch??0)+1;}
+  const snapshot=conversations.map(chat=>chat===owner?next:chat);
+  const born=child?familyChildChat(family,child,now):null;
+  if(born)snapshot.push(born);
+  try{await writeConversations(snapshot);}
+  catch{throw Error('Could not save the diary. / 交換日記を保存できませんでした。');}
+  // Keep live chat identities and unrelated updates made while I/O was pending.
+  if(family)owner.family=family;
+  else{delete owner.family;owner.familyEpoch=next.familyEpoch;}
+  if(born){
+   conversations.push(born);
+   residentTwin.lastChatId=born.id;residentTwin.lastCreatedAt=now;
+   broadcast('conversation',born);broadcast('chat-groups',groupsFor(conversations));
+   queueActivitySync();
+  }
+  broadcast('conversation',owner);emit();
+  return familyView(conversations);
+ });
+ // A stale diary request must not make unrelated readers of the write
+ // barrier (e.g. the inbox) fail. The original caller still gets the error.
+ writing=update.then(()=>{},()=>{});
+ return update;
 }
 function hasImportedHistory(id){return conversations.some(c=>c.migration?.sourceThreadId===id||c.threadId===id||c.threadRecovery?.fromThreadId===id);}
 const historyImportIds=new Set();
@@ -1327,6 +1374,7 @@ const server=http.createServer(async(req,res)=>{
    const t=setInterval(()=>res.write(': heartbeat\n\n'),15000);req.on('close',()=>{clearInterval(t);clients.delete(res);});return;
   }
   if(req.method==='GET'&&p==='/api/state')return json(res,200,{...publicState(),conversations,contextBoard:contextBoard.public(),attachmentDrafts:attachments.drafts()});
+  if(req.method==='GET'&&p==='/api/resident-family')return json(res,200,familyView(conversations));
   if(req.method==='GET'&&p==='/api/agent-exchange'){
    const {initialized,card,peers,requests,unavailablePeers}=await agentExchange(path.join(data,'agent-exchange'),'overview');
    return json(res,200,{initialized,card:card?{id:card.id,name:card.name}:null,peers,requests,unavailablePeers});
@@ -1348,6 +1396,7 @@ const server=http.createServer(async(req,res)=>{
    }
    const b=await body(req,p==='/api/history/codex/file'?MAX_CODEX_HISTORY_BYTES*6+4096:p==='/api/reports/save'?650000:65536);
    if(p==='/api/resident-twin/configure')return json(res,200,await residentTwin.configure(b));
+   if(p==='/api/resident-family')return json(res,200,await persistResidentFamily(b));
    if(p==='/api/resident-twin/run')return json(res,200,await residentTwin.run());
    if(p==='/api/rail/timetable'){
     try{return json(res,200,await railTimetable());}catch(error){return json(res,503,{error:error.message});}
