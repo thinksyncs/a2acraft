@@ -69,3 +69,17 @@
 #family-page .family-excerpt {margin:0 0 12px;padding:8px 10px;border-left:3px solid #bca475;color:#ffe6b5}
 #family-page [data-family-action=reset] {margin-top:9px}
 #family-page :is([data-family-action=accept],[data-family-action=birth],[data-family-action=leave]) {color:#102529;background:#edce90}
+#family-page .family-letters {
+  margin:18px 0;
+  padding:14px clamp(9px,3vw,18px);
+  border:1px solid #688c82;
+  border-radius:9px;
+  background:#102b2b;
+}
+#family-page .family-letters > h4 {color:#ffdfa7;letter-spacing:.07em}
+#family-page .family-letters form label {display:block;margin-top:10px}
+#family-page .family-letter {border-top:5px solid #9e563a;display:flow-root}
+#family-page .family-letter .family-picture {float:right;margin-left:6px}
+#family-page .family-letter-text {white-space:pre-wrap;line-height:1.9;margin:12px 0;color:#4a3029}
+#family-page .family-letter-reply {color:#175453}
+#family-page .family-letter:focus-visible {outline:3px solid #ffe3a1;outline-offset:4px}

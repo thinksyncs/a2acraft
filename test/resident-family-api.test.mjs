@@ -208,3 +208,89 @@ test('ED-01 automatic dialogue and exploration keep their own origin, without a 
   assert.deepEqual(result.families,[]);
   assert.equal(result.candidates.some(item=>item.id===twin.id),false);
 });
+
+test('ED-11–13 letters and replies survive failed saves, races, restarts and a second household',async t=>{
+  const f=await residents(t);
+  const [a,b,c]=f.chats;
+  let book=await advance(f,await diary(f),'birth');
+  const child=(await f.state()).conversations.find(row=>row.id===book.childId);
+  await talk(f,child.id,'First conversation.',{allowImportedContext:true,importedContextVersion:child.migration.sourceDigest});
+  book=await advance(f,book,'grow');
+  book=await advance(f,book,'learn',{mentorId:b.id,lesson:'Private lesson.'});
+  await talk(f,child.id,'Private task.');
+  book=await advance(f,book,'complete',{result:'Private achievement.'});
+  book=await advance(f,book,'leave');
+  const quote=book.letterOptions.find(o=>o.turn==='solo');
+  assert.equal(quote.messageId,book.soloTurn.answerId);
+  const letter=action(book,'letter',{actorId:child.id,parentId:a.id,stance:'keep',note:'Leave a shelf outside.',
+    messageId:quote.messageId,digest:quote.digest,workPermitFor:child.id,text:'FORGED'});
+  const file=path.join(f.dir,'data','conversations.json'), temporary=path.join(f.dir,'data','conversations.tmp');
+  const readBook=async()=>(await view(f)).families.find(item=>item.id===book.id);
+  async function commitOnce(input) {
+    const before=await readBook(), original=await readFile(file,'utf8'), calls=await turns(f);
+    await mkdir(temporary);
+    try {
+      const failed=await submit(f,input);
+      assert.equal(failed.status,400);
+      assert.match(failed.body.error,/save the diary/);
+      assert.equal(await readFile(file,'utf8'),original);
+      assert.deepEqual(await readBook(),before);
+    } finally { await rmdir(temporary); }
+    const attempts=await Promise.all([submit(f,input),submit(f,input)]);
+    assert.deepEqual(attempts.map(x=>x.status).sort(),[200,400]);
+    const next=await readBook();
+    assert.equal(next.revision,before.revision+1);
+    assert.equal(next.stage,'independent');
+    const persisted=JSON.parse(await readFile(file,'utf8')).find(row=>row.id===a.id).family;
+    assert.deepEqual(persisted.letter,next.letter);
+    assert.equal(persisted.letterOptions,undefined);
+    assert.equal(persisted.replyOptions,undefined);
+    await f.restart();
+    assert.equal((await submit(f,input)).status,400);
+    assert.deepEqual(await readBook(),next);
+    assert.deepEqual(await turns(f),calls,'saving and replaying must never prompt any model');
+    return next;
+  }
+  const before=(await f.state()).conversations;
+  const sealed=await commitOnce(letter);
+  assert.equal(sealed.letter.quote.excerpt,quote.excerpt);
+  assert.equal(sealed.letter.reply,undefined);
+  assert.doesNotMatch(JSON.stringify(sealed.letter),/PRIVATEALPHA|PRIVATEBETA|Private|FORGED|workPermit/);
+  assert.equal(sealed.letter.checkpoint,before.find(row=>row.id===a.id).messages.length);
+  for(const chat of (await f.state()).conversations) {
+    const old=before.find(row=>row.id===chat.id);
+    assert.deepEqual(chat.messages,old.messages);
+    assert.equal(chat.workPermitFor,old.workPermitFor);
+  }
+
+  // A failed turn can leave visible text behind. A later success must not validate it.
+  const send=()=>f.post('send',{id:a.id,text:sealed.letter.text,model:'fixture-model'});
+  await f.update({failTurnNumber:1});
+  assert.equal((await send()).status,200);
+  const failed=await f.until(s=>s.conversations.find(row=>row.id===a.id).status==='failed');
+  assert.match(failed.conversations.find(row=>row.id===a.id).messages.at(-1).text,/Fixture partial/);
+  await talk(f,a.id,'Unrelated topic.');
+  assert.deepEqual((await readBook()).replyOptions,[]);
+  // A turn can complete with a progress update but no final answer.
+  await f.update({commentaryOnly:true});
+  await talk(f,a.id,sealed.letter.text);
+  assert.deepEqual((await readBook()).replyOptions,[]);
+  await f.update({commentaryOnly:false});
+  await f.update({holdTurnCompletions:true});
+  assert.equal((await send()).status,200);
+  assert.deepEqual((await readBook()).replyOptions,[]);
+  await f.update({holdTurnCompletions:false});
+  const complete=await f.until(s=>s.conversations.find(row=>row.id===a.id).status==='completed');
+  const answer=complete.conversations.find(row=>row.id===a.id).messages.at(-1);
+  await talk(f,c.id,'Watch the stars.');
+  const {families}=await save(f,{...proposal(f),parentIds:[child.id,c.id]});
+  const other=families.find(row=>row.id!==book.id);
+  const [option]=(await readBook()).replyOptions;
+  assert.equal(option.messageId,answer.id);
+  assert.equal(option.excerpt,answer.text);
+  const saved=await commitOnce(action(sealed,'answerLetter',{actorId:a.id,messageId:option.messageId,
+    digest:option.digest,excerpt:'FORGED'}));
+  assert.equal(saved.letter.reply.excerpt,answer.text);
+  assert.deepEqual((await view(f)).families.find(row=>row.id===other.id),other);
+  assert.deepEqual((await births(f)).map(row=>row.source.conversationId),[child.id]);
+});

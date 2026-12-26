@@ -44,7 +44,7 @@ export function renderTwinOrigin(notice, chat, openChat) {
   }
 }
 
-export function initResidentTwin({api, getState, getChats, onState, onOpenChat, onOpenHistory, onVisitBirth, onOpenExample, demo=false}) {
+export function initResidentTwin({api, getState, getChats, onState, onOpenChat, onDraftLetter, onOpenHistory, onVisitBirth, onOpenExample, demo=false}) {
   const get = id => document.getElementById('resident-twin-' + id);
   const dialog = get('dialog'), filter = get('query'), sources = get('sources'), results = get('results');
   const save = get('save'), pause = get('pause'), resume = get('resume'), run = get('run'), status = get('status');
@@ -58,7 +58,8 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
   const openChat = id => { dialog.close(); onOpenChat(id); };
 
   const visit = id => { dialog.close(); onVisitBirth(id); };
-  const diary = initFamilyDiary({api, openChat, visit:onVisitBirth && visit, demo});
+  const draftLetter = onDraftLetter && ((id,text,childId) => { dialog.close(); onDraftLetter(id,text,childId); });
+  const diary = initFamilyDiary({api, openChat, draftLetter, visit:onVisitBirth && visit, demo});
 
   function row(chat, work) {
     const item = node('div', undefined, 'twin-source');

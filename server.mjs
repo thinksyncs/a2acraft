@@ -399,6 +399,16 @@ function rpc(method,params={}){return new Promise((resolve,reject)=>{
  const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error(`${method}: 応答がありません。`));},30000);
  pending.set(id,{resolve:accept,reject,timer});proc.stdin.write(JSON.stringify({id,method,params})+'\n');
 });}
+// A failed or interrupted Codex turn may leave visible text. A later
+// success must not turn a fragment into a diary milestone or a reply.
+function assistantItem(c,id){
+ const item={id,role:'assistant',text:'',createdAt:Date.now()};
+ if(c.familyOriginId||conversations.some(({family})=>family?.letter?.parentId===c.id&&!family.letter.reply)){
+  item.unconfirmedTurn=true;
+ }
+ c.messages.push(item);
+ return item;
+}
 function onMessage(m){
  if(m.method==='item/tool/call'&&m.id!==undefined&&projectCodex){
   const child=proc;
@@ -437,13 +447,18 @@ function onMessage(m){
  if(p.turnId&&c.turnId&&p.turnId!==c.turnId)return;
  if(m.method==='turn/started'){c.turnId=p.turn.id;c.status='running';changed(c);const gate=modelPolicy();if(!gate.ok)rememberScheduledQuotaStop(c,gate.reason);if(scheduledStops.has(c.activity?.schedule?.attemptId)||!gate.ok)interrupt(c).catch(()=>{});if(parties.stopRequested&&partyWaiter?.conversationId===c.id)interruptPartyStep().catch(error=>partyWaiter?.close({error:error.message,needsRetry:true}));}
  if(m.method==='item/agentMessage/delta'){
-  let a=c.messages.find(x=>x.id===p.itemId);if(!a){a={id:p.itemId,role:'assistant',text:'',createdAt:Date.now()};c.messages.push(a);}a.text+=p.delta;changed(c);
+  const a=c.messages.find(x=>x.id===p.itemId)||assistantItem(c,p.itemId);a.text+=p.delta;changed(c);
  }
  if(m.method==='item/completed'&&p.item?.type==='agentMessage'){
-  let a=c.messages.find(x=>x.id===p.item.id);if(a)a.text=p.item.text;else c.messages.push({id:p.item.id,role:'assistant',text:p.item.text,createdAt:Date.now()});changed(c);
+  const a=c.messages.find(x=>x.id===p.item.id)||assistantItem(c,p.item.id);
+  a.text=p.item.text;
+  if(a.unconfirmedTurn&&(p.item.phase==null||p.item.phase==='final_answer'))a.unconfirmedTurn=p.turnId||c.turnId||true;
+  changed(c);
  }
  if(m.method==='turn/completed'){
   if(c.turnId&&p.turn.id!==c.turnId)return;
+  const last=c.messages.at(-1);
+  if(p.turn.status==='completed'&&!p.turn.error&&p.turn.id&&last?.unconfirmedTurn===p.turn.id)delete last.unconfirmedTurn;
   c.status=p.turn.status==='completed'?'completed':p.turn.status==='interrupted'?'cancelled':'failed';c.error=p.turn.error?.message||null;c.turnId=null;changed(c);finishPartyTurn(c,p.turn);refresh().catch(()=>{});emit();
   // File indexing is independent of the transcript and must not fail an AI turn.
   residentWork.finish(c).then(updated => {
