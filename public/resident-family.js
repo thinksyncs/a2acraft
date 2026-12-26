@@ -6,6 +6,7 @@ const stages={proposed:'求婚中',married:'結婚',infant:'幼児',child:'子�
 const skills={research:'調査',build:'ものづくり',design:'設計',review:'検討'};
 const outlooks={inventor:'発明家',explorer:'探検家',helper:'人を助けるのが好き'};
 const reports={
+  letter:'手紙を日記に残しました。まだ送信していません。',answerLetter:'返事を日記に挟みました。',
   propose:'求婚の返事を待っています。',accept:'二人が結婚しました。交換日記の始まりです。',
   decline:'求婚を断りました。',write:'日記に一節を残しました。',reset:'白紙に戻しました。',
   birth:'三人目の筆跡です。{name}が生まれました。',grow:'初めての会話を記録しました。',
@@ -134,6 +135,76 @@ function inheritance(f) {
   return record;
 }
 
+function passageChooser(name,options) {
+  const source=choices(name,[['',t('一節を選ぶ')],...options.map(o=>{
+    const period=o.turn?t(o.turn==='first'?'初めての会話':'一人で取り組んだ日')+' · ':'';
+    return [o.digest,period+o.excerpt];
+  })]);
+  const preview=el('blockquote','','family-excerpt');
+  preview.hidden=true;
+  preview.setAttribute('aria-live','polite');
+  const selected=()=>options.find(o=>o.digest===source.value);
+  source.addEventListener('change',()=>{
+    preview.textContent=selected()?.excerpt||'';
+    preview.hidden=!preview.textContent;
+  });
+  return {source,preview,selected};
+}
+
+function letters(f,act,draftLetter) {
+  const panel=el('section',undefined,'family-letters');
+  const title=el('h4',t('巣立ちの手紙'));
+  panel.append(title);
+  const letter=f.letter;
+  if(!letter) {
+    const options=f.letterOptions||[];
+    if(!options.length){
+      panel.append(hint('今は引用できる返事がありません。会話の終了後に日記を更新してください。'));
+      return panel;
+    }
+    const {source,preview,selected}=passageChooser('source',options);
+    const recipient=choices('parentId',[['',t('宛先を選ぶ')],...f.parentIds.map((id,i)=>[id,
+      t('{name}へ · {word}',{name:f.names[i],word:f.entries[i].focus})])]);
+    const stance=choices('stance',[['',t('今の気持ちを選ぶ')],['keep',t('受け継ぐ')],
+      ['question',t('問い直す')],['open',t('まだわからない')]]);
+    const note=el('input');
+    note.name='note';note.maxLength=160;note.required=true;
+    note.placeholder=t('例　本当に鍵がいるのかな？');
+    panel.append(el('p',t('{name}の役で、あの頃の自分の言葉に今の一筆を添えます。',{name:f.childName})),
+      submission('letter',t('手紙を封じて日記に残す'),({parentId,stance,note})=>{
+        const {digest,messageId}=selected();
+        act('letter',{actorId:f.childId,parentId,stance,note,digest,messageId});
+      },field(t('親と、受け取った言葉'),recipient),field(t('あの頃の自分の言葉'),source),preview,
+      field(t('今、どう思う？'),stance),field(t('今の一筆（160文字まで）'),note),
+      hint('手紙は一冊に一通。封じた後は書き直せません。この操作では送信しません。')));
+    return panel;
+  }
+  const name=f.names[f.parentIds.indexOf(letter.parentId)];
+  const paper=el('article',undefined,'family-book family-letter');
+  paper.append(familyPicture(f,'portrait'),el('h4',t('{child}から{name}へ',{child:f.childName,name})),
+    el('small',t(letter.quote.turn==='first'?'初めての会話':'一人で取り組んだ日')),
+    el('p',letter.text,'family-letter-text'));
+  panel.append(paper);
+  if(letter.reply) {
+    const reply=el('div',undefined,'family-entry family-letter-reply');
+    reply.append(el('strong',t('{name}からの返事',{name})),el('p',letter.reply.excerpt));
+    paper.append(reply);
+  } else if(f.replyOptions?.length) {
+    const {source,preview,selected}=passageChooser('replySource',f.replyOptions);
+    panel.append(submission('answerLetter',t('返事を日記に挟む'),()=>{
+      const {digest,messageId}=selected();
+      act('answerLetter',{actorId:letter.parentId,digest,messageId});
+    },field(t('{name}からの返事',{name}),source),preview,
+    hint('親の会話にあった話題が含まれることがあります。内容を確かめてください。'),
+    hint('残せる返事は一節だけです。後から差し替えることはできません。')));
+  } else if(draftLetter) {
+    panel.append(hint('このまま日記にしまっておいても構いません。下書きには上の手紙だけが入ります。'),
+      button('draftLetter',t('{name}の会話で下書きにする',{name}),()=>draftLetter(letter.parentId,letter.text,f.childId)),
+      hint('送信すると、選択中のAIに手紙が渡ります。文面を変えずに送り、返事を受け取ったら日記を開き直してください。'));
+  }
+  return panel;
+}
+
 function nextStep(f,act) {
   const name=f.childName;
   switch(f.stage) {
@@ -164,7 +235,7 @@ function nextStep(f,act) {
   }
 }
 
-function familyPage(page,f,{openChat,visit},save) {
+function familyPage(page,f,{openChat,visit,draftLetter},save) {
   const act=(action,params={})=>save(action,{id:f.id,revision:f.revision,...params});
   const name=f.names.join(' · ');
   const plate=el('h3',f.marriedAt?t('二人の家 · {name}',{name}):name);
@@ -182,10 +253,11 @@ function familyPage(page,f,{openChat,visit},save) {
     page.append(links);
   }
   page.append(stage,nextStep(f,act));
+  if(f.stage==='independent')page.append(letters(f,act,draftLetter));
   if(f.childId)page.append(inheritance(f));
 }
 
-export function initFamilyDiary({api,openChat,visit,demo}) {
+export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
   const get=id=>document.getElementById(id);
   const root=get('resident-family');
   if(!root || demo)return;
@@ -202,7 +274,7 @@ export function initFamilyDiary({api,openChat,visit,demo}) {
     shelf.value=current?.id||'';
     page.dataset.stage=current?.stage||'new';
     page.replaceChildren();
-    if(current)familyPage(page,current,{openChat,visit},save);
+    if(current)familyPage(page,current,{openChat,visit,draftLetter},save);
     else proposal(page,candidates,save);
   }
   async function read() {
@@ -228,6 +300,7 @@ export function initFamilyDiary({api,openChat,visit,demo}) {
       const current=data.families.find(f=>f.id===selected);
       status.textContent=action?t(reports[action],{name:current?.childName}):'';
       render();
+      if(action==='letter'||action==='answerLetter')reveal=page.querySelector('.family-letter');
       if(action==='birth')reveal=page.querySelector('.family-ink');
       if(action==='leave')reveal=page.querySelector('.family-stage');
     }catch(error){

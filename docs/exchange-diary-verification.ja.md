@@ -35,9 +35,23 @@
 
 [実測結果と再実行手順](exchange-diary-evaluation.ja.md) に、2世代の再起動試験、4経路の入力検査、実モデルを使った日本語画面の操作、誕生時・独立後の通常チャットとの比較をまとめた。
 
+## 2026年12月26日　巣立ちの手紙（ED-11〜13）
+
+基準版は `2cf9d45`。独立後の元の一冊を対象に、封じた手紙の宛先、封印後の同一文面との往復、保存した返事をモデルに加えた。子の立場や文章の意味は状態に含めていない。出典や文面の一致、モデル応答の完了は実装で判定する。下書きの作成や手紙を送らない選択は日記の状態を進めない。
+
+| 検査 | 観測した結果 |
+| --- | --- |
+| Quint 0.35.0 | 家族モデル14件成功。14回の展開で得た21状態の集合が閉じ、31イベントとの全651通りが条件を満たした。全12モデルで83件成功。 |
+| Apalache 0.62.4 | 安全性は14手まで違反なし。14手で親Bへの手紙と返事の記録に到達。「返事は決して記録されない」には14手で反例。 |
+| [モデルと実装の照合](../formal/family.mjs) | 既存9列と追加8列が一致。両方の宛先、独立前の操作、未送信、別人、改変、再起動、二重保存を含む。 |
+| [ドメイン](../test/resident-family.test.mjs)と[HTTP](../test/resident-family-api.test.mjs) | 手紙と返事の双方で、書込み失敗時は変更なし。同じ版の並行要求は一方だけが成功し、再起動後の再送を拒否。失敗した応答や進捗のみのターンを後の成功で誤認しない。別家庭の記録と権限は不変。 |
+| 故障注入 | モデルで宛先の誤りと手紙の上書きを許した2変更を検出。実装で役、回答完了、手紙の一意性、封印後の範囲、文面一致、返事の一意性、添付除外を一つずつ外した7変更も検出。いずれも開発中の一時変更。 |
+
+[画面試験](../scripts/diary_eval/live_ui.py)では日本語390×844と英語1080×844で合成会話を使用。独立、家の訪問、手紙の保存、既存下書きの保護、宛先の空の入力欄への転記、明示送信、返事の選択まで操作した。子への2回の送信後、封印と下書きでは推論回数が増えず、親への送信で3回になった。5か所で再読込し、子の識別子、特性、手紙、選択した返事を各段階で照合した。実モデルでの観察と限界は[評価記録](exchange-diary-evaluation.ja.md)を参照。
+
 ## 再実行
 
-Quint の型・状態検査と9列の照合は既存のモデル用CI、Node の機能試験はデスクトップ用CIで実行される。Apalache と交換日記の画面試験の個別コマンドも以下に示す。実行には Java 21、Node.js 24、Python Playwright と Chromium を使用する。
+Quint の型・状態検査と17列の照合は既存のモデル用CI、Node の機能試験はデスクトップ用CIで実行される。Apalache と交換日記の画面試験の個別コマンドも以下に示す。実行には Java 21、Node.js 24、Python Playwright と Chromium を使用する。
 
 ```sh
 cd formal
@@ -46,9 +60,11 @@ npm test
 q=./node_modules/.bin/quint
 "$q" typecheck family.qnt
 "$q" test family.qnt --backend=typescript
-"$q" verify family.qnt --invariant=invariant --max-steps=12
+"$q" verify family.qnt --invariant=invariant --max-steps=14
 "$q" verify family.qnt --observation=independent --max-steps=11
-# 負の対照。このコマンドだけは noBirth の反例と終了コード1が期待値。
+"$q" verify family.qnt --observation=correspondence --max-steps=14
+# 次の二つは負の対照。各々で反例と終了コード1を期待する。
+"$q" verify family.qnt --invariant=noAnswer --max-steps=14
 "$q" verify family.qnt --invariant=noBirth --max-steps=5
 ```
 
@@ -56,5 +72,7 @@ q=./node_modules/.bin/quint
 # リポジトリ直下。依存関係を導入した環境で実行する。
 node --test test/resident-family*.test.mjs
 python3 scripts/family_diary_check.py
+python3 -B scripts/diary_eval/live_ui.py --fixture
+python3 -B scripts/diary_eval/live_ui.py --fixture --locale en
 npm test
 ```

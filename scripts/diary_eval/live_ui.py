@@ -1,7 +1,8 @@
-"""Exercise the Japanese diary through the composer, reloads and the village map.
+"""Exercise the diary through the composer, reloads, village map and a letter home.
 
 Run python3 scripts/diary_eval/live_ui.py with Playwright and Chromium.
 Use --fixture to exercise the same local UI without a model download.
+Use --locale en to repeat the Japanese story in the English interface.
 """
 
 import argparse
@@ -29,7 +30,7 @@ PARENTS = [
 ]
 
 
-def run(page):
+def run(page, locale):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.emulate_media(reduced_motion="reduce")
@@ -46,6 +47,7 @@ def run(page):
 
     def stage(key):
         expect(area.locator("#family-page")).to_have_attribute("data-stage", key)
+        assert area.evaluate("section => section.scrollWidth <= section.clientWidth + 1")
         assert not errors, errors
 
     def open_book():
@@ -55,6 +57,9 @@ def run(page):
 
     page.goto(url, wait_until="domcontentloaded")
     open_book()
+    expect(area.locator("summary")).to_have_text(
+        "交換日記と家族" if locale == "ja" else "Exchange diary & family"
+    )
     stage("new")
     field("parentA").select_option("a")
     field("parentB").select_option("b")
@@ -129,6 +134,7 @@ def run(page):
     field("result").fill(solo.splitlines()[0][:150])
     button("complete").click()
     stage("adult")
+    expect(button("letter")).to_have_count(0)
     button("leave").click()
     stage("independent")
     reopen("independent")
@@ -145,14 +151,97 @@ def run(page):
     assert not errors, errors
     print("Passed independent home visit and return to the child's chat")
 
+    def back_to_diary():
+        page.locator("#workspace-map-tab").click()
+        open_book()
+        stage("independent")
+
+    # ED-11: the player chooses an actual reply from the child's solo turn.
+    back_to_diary()
+    before = family()
+    chosen = next(o for o in before["letterOptions"] if o["messageId"] == before["soloTurn"]["answerId"])
+    note = "本当に鍵がいるのかな？" if locale == "ja" else "Do we still need a key?"
+    field("parentId").select_option("b")
+    field("source").select_option(value=chosen["digest"])
+    field("stance").select_option("question")
+    field("note").fill(note)
+    button("letter").press("Enter")
+    text = area.locator(".family-letter-text")
+    expect(text).to_be_visible()
+    sealed = family()
+    letter = sealed["letter"]
+    assert sealed["revision"] == before["revision"] + 1
+    assert letter["parentId"] == "b" and letter["stance"] == "question" and letter["quote"] == chosen
+    assert letter["text"].startswith("巣立ちの手紙" if locale == "ja" else "A letter home")
+    assert text.text_content() == letter["text"]
+    for fragment in [note, chosen["excerpt"], "ロッカー"]:
+        assert fragment in letter["text"]
+    assert "非共有" not in letter["text"] and not sealed["replyOptions"]
+    reopen("independent")
+    expect(button("letter")).to_have_count(0)
+    expect(button("answerLetter")).to_have_count(0)
+
+    # ED-12: an occupied draft must survive. Only an explicit click on Send
+    # may add a turn to the selected parent's chat or invoke the model.
+    prompt = page.locator("#prompt")
+    existing = "書きかけのメモ"
+    button("parent").nth(1).click()
+    expect(messages).to_contain_text("駅のロッカー")
+    prompt.fill(existing)
+    back_to_diary()
+    button("draftLetter").click()
+    expect(prompt).to_have_value(existing)
+    prompt.fill("")
+    back_to_diary()
+    button("talk").click()
+    expect(messages).to_contain_text(d.SOLO)
+    back_to_diary()
+    button("draftLetter").click()
+    expect(messages).to_contain_text("駅のロッカー")
+    expect(prompt).to_have_value(letter["text"])
+    assert d.peer.calls == 2
+    assert {c["id"]: len(c["messages"]) for c in d.state()} == {"a": 1, "b": 1, child_id: 5}
+    with page.expect_response(d.origin + "/api/local/send", timeout=200000) as response:
+        page.locator("#send-btn").click()
+    assert response.value.ok, response.value.text()
+    assert d.peer.calls == 3 and d.peer.last[-1]["content"] == letter["text"]
+    assert all("今夜も残業" not in m["content"] for m in d.peer.last)
+    parent = next(c for c in d.state() if c["id"] == "b")
+    assert parent["status"] == "completed" and parent["messages"][-2]["text"] == letter["text"]
+    answer = parent["messages"][-1]
+    assert answer["origin"] == "local-ai" and answer["role"] == "assistant"
+
+    # ED-13: reading the reply is distinct from saving a passage in the book.
+    back_to_diary()
+    expect(button("answerLetter")).to_be_visible()
+    answered = family()
+    assert answered["letter"] == letter
+    passage = answered["replyOptions"][0]
+    assert passage["messageId"] == answer["id"]
+    field("replySource").select_option(value=passage["digest"])
+    button("answerLetter").press("Enter")
+    reply = area.locator(".family-letter-reply")
+    expect(reply).to_contain_text(passage["excerpt"])
+    reopen("independent")
+    expect(reply).to_contain_text(passage["excerpt"])
+    expect(button("answerLetter")).to_have_count(0)
+    final = family()
+    assert final["revision"] == sealed["revision"] + 1
+    assert all(final["letter"]["reply"][key] == value for key, value in passage.items())
+    assert d.peer.calls == 3 and not errors, errors
+    print("Letter home", letter["text"])
+    print("Selected reply", passage["excerpt"])
+    print("Passed sealed letter, protected draft, explicit send and saved reply", locale)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", action="store_true", help="Stub only the inference response")
+    parser.add_argument("--locale", choices=("ja", "en"), default="ja")
     parser.add_argument("--executable", type=Path, default=d.exe)
     args = parser.parse_args()
     d.exe = args.executable.resolve()
-    replies = ["図書館にロッカーを作ろう。", "箱を組み立てた。"]
+    replies = ["図書館にロッカーを作ろう。", "箱を組み立てた。", "鍵のない棚も試そう。明日、一緒に。"]
     stub = patch.object(d, "complete", side_effect=replies) if args.fixture else nullcontext()
     chromium = os.environ.get("CHROMIUM_PATH") or shutil.which("chromium")
     with (
@@ -162,13 +251,16 @@ def main():
         sync_playwright() as pw,
         pw.chromium.launch(executable_path=chromium) as browser,
     ):
-        context = browser.new_context(locale="ja-JP", viewport={"width": 390, "height": 844})
+        ja = args.locale == "ja"
+        context = browser.new_context(
+            locale="ja-JP" if ja else "en-US", viewport={"width": 390 if ja else 1080, "height": 844}
+        )
         context.route(
             "**/*",
             lambda r: r.continue_() if r.request.url.startswith(d.origin + "/") else r.abort(),
         )
         print("Chromium", browser.version, "fixture" if args.fixture else "Qwen " + d.EXPECTED)
-        run(context.new_page())
+        run(context.new_page(), args.locale)
 
 
 if __name__ == "__main__":

@@ -129,6 +129,9 @@ test('ED-06 scheduled, partial, stale, failed and unfinished turns cannot advanc
   child.messages.at(-1).channel='commentary';
   assert.throws(()=>act(rows,'grow'));
   child.messages.at(-1).channel='final';
+  child.messages.at(-1).unconfirmedTurn='incomplete';
+  assert.equal(canGrow(rows),false);
+  delete child.messages.at(-1).unconfirmedTurn;
   for (const status of ['running','cancelled','failed']) {
     child.status=status;
     assert.equal(canGrow(rows),false);
@@ -185,4 +188,124 @@ test('ED-07 a diary about building software is not evidence of an actual project
   assert.equal(village.stats.projects,0);
   chat.messages.push({id:'task',role:'user',text:'Build a calendar app.'});
   assert.equal(projectVillage([chat]).stats.projects,1);
+});
+
+function grownFamily() {
+  const rows=pages();
+  act(rows,'birth');
+  const child=rows[2];
+  turn(child,1);
+  child.messages.at(-1).text='鍵を増やそう。子どもにも届く棚がいい。';
+  act(rows,'grow');
+  act(rows,'learn',{mentorId:'B',lesson:'PRIVATE LESSON'});
+  turn(child,2);
+  child.messages.at(-1).text='駅に棚を作った。';
+  act(rows,'complete',{result:'PRIVATE RESULT'});
+  return rows;
+}
+
+const bookOf = rows => familyView(rows).families.find(f=>f.id==='book');
+function letterForm(rows) {
+  const quote=bookOf(rows).letterOptions.find(o=>o.excerpt==='子どもにも届く棚がいい。');
+  assert.ok(quote,'the second sentence of the first answer remains selectable');
+  return {actorId:'C',parentId:'B',stance:'question',note:'鍵が本当に必要かな？',
+    messageId:quote.messageId,digest:quote.digest};
+}
+
+test('ED-11,12 only an independent child can seal a sourced passage and a separate note',()=>{
+  const rows=grownFamily(), adult=structuredClone(rows);
+  act(rows,'leave');
+  for(let i=3;i<=18;i++) turn(rows[2],i);
+  const {letterOptions}=bookOf(rows);
+  assert.deepEqual(letterOptions.map(o=>[o.turn,o.messageId,o.excerpt]).sort(),[
+    ['first','a1','鍵を増やそう。'],['first','a1','子どもにも届く棚がいい。'],['solo','a2','駅に棚を作った。']
+  ].sort());
+  const form=letterForm(rows);
+  assert.throws(()=>act(adult,'letter',form));
+  const before=structuredClone(rows);
+  for(const invalid of [{actorId:'A'},{parentId:'C'},{parentId:'unknown'},{stance:'yes'},
+    {note:' '},{note:'あ'.repeat(161)},{note:'sk-'+'B'.repeat(30)},{messageId:'q'},{digest:'forged'}])
+    assert.throws(()=>act(rows,'letter',{...form,...invalid}));
+  assert.deepEqual(rows,before);
+  const old=structuredClone(rows);
+  delete old[0].family.firstTurn;
+  delete old[0].family.soloTurn;
+  assert.deepEqual(bookOf(old).letterOptions,[]);
+  assert.throws(()=>act(old,'letter',form));
+  for(const patch of [{text:'別の記録。'},{channel:'commentary'},{role:'user'},{localRecord:true},{unconfirmedTurn:'partial'},
+    {origin:'resident-twin'},{recipient:'tool'}]) {
+    const copy=structuredClone(rows);
+    Object.assign(copy[2].messages.find(m=>m.id==='a1'),patch);
+    assert.throws(()=>act(copy,'letter',form));
+  }
+  const texts=new Set();
+  for(const stance of ['keep','question','open']) {
+    const next=structuredClone(rows);
+    const {letter,...family}=act(next,'letter',{...form,stance,excerpt:'FORGED',text:'FORGED',workPermitFor:'C'});
+    assert.equal(letter.stance,stance);
+    assert.equal(letter.note,form.note);
+    assert.equal(letter.parentId,'B');
+    assert.equal(letter.checkpoint,rows[1].messages.length);
+    assert.equal(letter.quote.turn,'first');
+    assert.equal(letter.quote.excerpt,'子どもにも届く棚がいい。');
+    for(const word of ['ロッカー',letter.quote.excerpt,form.note]) assert.ok(letter.text.includes(word));
+    assert.doesNotMatch(JSON.stringify(letter),/FORGED|PRIVATE|夜も使える|もう閉まって|鍵を増やそう|workPermit/);
+    assert.deepEqual(family,{...before[0].family,revision:before[0].family.revision+1});
+    assert.deepEqual(next.slice(1),before.slice(1));
+    assert.throws(()=>act(next,'letter',{...form,parentId:'A'}));
+    texts.add(letter.text);
+  }
+  assert.equal(texts.size,3,'the child’s stance should be visible in the letter');
+  const limit='あ'.repeat(160);
+  assert.equal(act(rows,'letter',{...form,note:limit}).letter.note,limit);
+});
+
+test('ED-13 only the latest exact, completed reply by the addressee after sealing is selectable',()=>{
+  const rows=grownFamily();
+  act(rows,'leave');
+  const form=letterForm(rows);
+  const {letter:{text}}=act(structuredClone(rows),'letter',form);
+  const [a,b]=rows;
+  turn(b,1,{text});
+  assert.equal(act(rows,'letter',form).letter.text,text);
+  turn(a,2,{text});
+  turn(b,3,{text:text+'？'});
+  const options=()=>bookOf(rows).replyOptions;
+  assert.deepEqual(options(),[],'ignore prior matches, wrong parent and altered text');
+  for(const extra of [{scheduleId:'timer'},{partyQuestId:'quest'},{sentAs:{}},{sentAs:{conversationId:'A'}},{steer:true},{teamsDraftId:'t'},
+    {attachments:[{id:'attachment'}]},{contextIds:['context']}]){
+    turn(b,b.messages.length,{text,...extra});
+    assert.deepEqual(options(),[]);
+  }
+  turn(b,20,{text});
+  b.messages.at(-1).channel='commentary';
+  assert.deepEqual(options(),[]);
+  turn(b,21,{text});
+  for (const status of ['running','failed','cancelled']) {
+    b.status=status;
+    assert.deepEqual(options(),[]);
+  }
+  b.status='completed';
+  const [older]=options();
+  assert.equal(older.messageId,'a21');
+  turn(b,22,{text,sentAs:{conversationId:'C'}});
+  b.messages.at(-1).text='やっぱり棚がいいね。別の街でも試せそう。';
+  for(let i=23;i<36;i++) turn(b,i);
+  const option=options().find(o=>o.excerpt==='別の街でも試せそう。');
+  assert.equal(option.messageId,'a22');
+  assert.throws(()=>act(rows,'answerLetter',{actorId:'B',...older}));
+  const reply={actorId:'B',messageId:option.messageId,digest:option.digest,excerpt:'FORGED'};
+  for(const invalid of [{actorId:'A'},{actorId:'C'},{messageId:'u22'},{digest:'stale'}])
+    assert.throws(()=>act(rows,'answerLetter',{...reply,...invalid}));
+  for (const id of ['u22','a22']) {
+    const copy=structuredClone(rows);
+    copy[1].messages.find(m=>m.id===id).text='書き換えた。';
+    assert.throws(()=>act(copy,'answerLetter',reply));
+  }
+  const before=structuredClone(rows[0].family);
+  const saved=act(rows,'answerLetter',reply);
+  assert.equal(saved.letter.reply.messageId,'a22');
+  assert.equal(saved.letter.reply.excerpt,option.excerpt);
+  assert.deepEqual(saved,{...before,revision:before.revision+1,letter:{...before.letter,reply:saved.letter.reply}});
+  assert.throws(()=>act(rows,'answerLetter',reply));
 });
