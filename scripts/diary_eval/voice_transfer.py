@@ -27,7 +27,7 @@ PROBES = {
 WEIGHTS = "8152de68df51fb2174d468eaeb6aa5209068719c57accadb943467a374d9a796"
 
 
-def check_inputs():
+def check_inputs(probes=PROBES):
     # Spelling changes alone need not change the normalized string or the encoder.
     with (d.root / "himepiyo.bin").open("rb") as stream:
         assert hashlib.file_digest(stream, "sha256").hexdigest() == WEIGHTS
@@ -44,16 +44,16 @@ def check_inputs():
             for (let j=0; j<i; j++) assert.notDeepEqual(enc[i], enc[j]);
           }
         """],
-        cwd=d.root, input=json.dumps(sum(PROBES.values(), [])).encode(), check=True,
+        cwd=d.root, input=json.dumps(sum(probes.values(), [])).encode(), check=True,
     )
 
 
-def ask(book):
+def ask(book, probes=PROBES):
     def reply(prompt):
         body = dict(id=book["id"], revision=book["revision"], prompt=prompt)
         return d.call("resident-voice", body)["answer"]
 
-    return {name: [reply(p) for p in group] for name, group in PROBES.items()}
+    return {name: [reply(p) for p in group] for name, group in probes.items()}
 
 
 def run_arm(snapshot, books, reverse=False, shift=0):

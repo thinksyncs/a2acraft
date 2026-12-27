@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/diary-transfer.yml'
       - 'scripts/diary_eval/voice_transfer.py'
+      - 'scripts/diary_eval/voice_frames.py'
       - 'scripts/diary_eval/opening_transfer.py'
       - 'scripts/diary_eval/diary_effect.py'
 
@@ -52,6 +53,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compare HimePiyo lessons across synthetic families
         run: python3 -B scripts/diary_eval/voice_transfer.py
+      - name: Compare shared and different question frames
+        run: python3 -B scripts/diary_eval/voice_frames.py
       - name: Compare one-word interventions with the packaged Qwen model
         run: |
           python3 -B scripts/diary_eval/prepare.py
