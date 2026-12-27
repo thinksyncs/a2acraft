@@ -25,6 +25,8 @@ const cases = {
   sealedOnce:[...sealed,'restart','letterB','stale'],
   notSent:[...sealed,'answerA'],
   wrongExchange:[...sealed,'matchB','editedLetter','answerA'],
+  orphan:[...sealed,'orphanAnswer','restart','answerA'],
+  recovered:[...sealed,'orphanAnswer','restart','matchA','answerA'],
   wrongReply:[...sealed,'matchA','answerB','badReply'],
   fromA:[...sealed,'matchA','restart','answerA','restart','answerA'],
   fromB:[...independent,'letterB','restart','matchB','editedLetter','answerB'],
@@ -40,16 +42,23 @@ async function observe(name, trace) {
     if (event === 'restart') { chats = JSON.parse(JSON.stringify(chats)); continue; }
     if (event === 'edit') { chats[0].messages[0].text = 'trains'; continue; }
     if (event === 'reply') {
-      chats[2].messages.push({id:'u'+step,role:'user',text:'hello'}, {id:'a'+step,role:'assistant',text:'Hi!'});
+      chats[2].messages.push({id:'u'+step,role:'user',text:'hello',replyTurnId:'t'+step},
+        {id:'a'+step,role:'assistant',text:'Hi!',replyTurnId:'t'+step});
       continue;
     }
     const book = familyView(chats).families[0];
+    if (event === 'orphanAnswer') {
+      const parent = chats.find(c => c.id === book.letter.parentId);
+      parent.messages.push({id:'failed'+step,role:'user',text:book.letter.text,replyTurnId:'failed'+step},
+        {id:'orphan'+step,role:'assistant',text:'Different request.',replyTurnId:'other'+step});
+      continue;
+    }
     if (['matchA','matchB','editedLetter'].includes(event)) {
       const recipient = event === 'editedLetter' ? book.letter.parentId : event.at(-1);
       const parent = chats.find(c => c.id === recipient);
       const text = book.letter.text + (event === 'editedLetter' ? ' edited' : '');
-      parent.messages.push({id:'prompt'+step,role:'user',text},
-        {id:'reply'+step,role:'assistant',text:'I remember our first library.'});
+      parent.messages.push({id:'prompt'+step,role:'user',text,replyTurnId:'t'+step},
+        {id:'reply'+step,role:'assistant',replyTurnId:'t'+step,text:'I remember our first library.'});
       continue;
     }
     const input = {id:book?.id, revision:book?.revision, action:event};

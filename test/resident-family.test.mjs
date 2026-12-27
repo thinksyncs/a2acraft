@@ -35,8 +35,9 @@ function pages() {
   return rows;
 }
 function turn(c, suffix, extra = {}) {
-  c.messages.push({id:'u'+suffix, role:'user', text:'夜の本棚を考えて。', ...extra},
-    {id:'a'+suffix, role:'assistant', text:'受付は駅にしよう。'});
+  const replyTurnId='turn-'+suffix;
+  c.messages.push({id:'u'+suffix, role:'user', replyTurnId, text:'夜の本棚を考えて。', ...extra},
+    {id:'a'+suffix, role:'assistant', replyTurnId, text:'受付は駅にしよう。'});
 }
 const canGrow = rows => familyView(rows).families[0].canGrow;
 
@@ -126,6 +127,9 @@ test('ED-06 scheduled, partial, stale, failed and unfinished turns cannot advanc
     assert.equal(canGrow(rows),false);
   }
   turn(child,10);
+  child.messages.at(-1).replyTurnId='unrelated';
+  assert.equal(canGrow(rows),false);
+  child.messages.at(-1).replyTurnId='turn-10';
   child.messages.at(-1).channel='commentary';
   assert.throws(()=>act(rows,'grow'));
   child.messages.at(-1).channel='final';
@@ -297,6 +301,12 @@ test('ED-13 only the latest exact, completed reply by the addressee after sealin
   const reply={actorId:'B',messageId:option.messageId,digest:option.digest,excerpt:'FORGED'};
   for(const invalid of [{actorId:'A'},{actorId:'C'},{messageId:'u22'},{digest:'stale'}])
     assert.throws(()=>act(rows,'answerLetter',{...reply,...invalid}));
+  for(const [u,r] of [[undefined,undefined],['t',undefined],[undefined,'t'],['',''],['a','b']]) {
+    const copy=structuredClone(rows);
+    copy[1].messages.find(m=>m.id==='u22').replyTurnId=u;
+    copy[1].messages.find(m=>m.id==='a22').replyTurnId=r;
+    assert.throws(()=>act(copy,'answerLetter',reply));
+  }
   for (const id of ['u22','a22']) {
     const copy=structuredClone(rows);
     copy[1].messages.find(m=>m.id===id).text='書き換えた。';

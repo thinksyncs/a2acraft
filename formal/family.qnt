@@ -2,7 +2,8 @@
 // A stale revision represents the losing writer after a conflict or lost reply.
 // 0 single, 1 proposal, 2 married, 3 infant, 4 child, 5 youth, 6 adult, 7 independent.
 // recipient 0 = no letter, 1 = A, 2 = B. A matching exchange means an
-// ordinary, completed reply to the exact text after sealing. Passage checks,
+// acknowledged, completed reply on the same turn to the exact text after sealing.
+// orphanAnswer is completion without the corresponding acknowledgement. Passage checks,
 // message identity, draft editing and storage are exercised by app tests.
 module family {
   type State = { stage: int, pages: int, changed: bool, children: int,
@@ -15,7 +16,7 @@ module family {
     "acceptA", "writeA", "writeB", "edit", "reset", "birth", "reply", "grow",
     "learn", "complete", "leave", "stale", "failure", "restart", "automatic",
     "letterA", "letterB", "badExcerpt", "badAuthor", "matchA", "matchB",
-    "editedLetter", "answerA", "answerB", "badReply")
+    "editedLetter", "orphanAnswer", "answerA", "answerB", "badReply")
   pure def advance(s: State, e: str): State =
     if (s.stage == 0 and e == "propose") { ...s, stage:1 }
     else if (s.stage == 1 and e == "decline") initial
@@ -71,7 +72,7 @@ module family {
     s.answered != t.answered implies (t.answered and s.matched and
       ((e == "answerA" and s.recipient == 1) or (e == "answerB" and s.recipient == 2))),
     s.answered implies s == t,
-    Set("badExcerpt","badAuthor","editedLetter","badReply").contains(e) implies s == t,
+    Set("badExcerpt","badAuthor","editedLetter","orphanAnswer","badReply").contains(e) implies s == t,
     Set("related","occupied","minor","automatic","acceptA","stale","failure","restart").contains(e) implies s == t
   }
 
@@ -111,6 +112,10 @@ module family {
   })
   run unsentTest = assert(not(after(homePath.concat(
     ["matchA","letterA","matchB","editedLetter","answerA"])).matched))
+  run orphanTest = assert(and {
+    not(after(homePath.concat(["letterA","orphanAnswer","restart","answerA"])).matched),
+    after(homePath.concat(["letterA","orphanAnswer","restart","matchA","answerA"])).answered
+  })
   run sealedTest = assert(after(homePath.concat(
     ["letterB","letterA","stale","failure","restart","matchB","answerA","badReply"])) ==
     after(homePath.concat(["letterB","matchB"])))

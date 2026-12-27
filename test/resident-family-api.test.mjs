@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {mkdir,readFile,rmdir} from 'node:fs/promises';
 import path from 'node:path';
@@ -269,18 +270,62 @@ test('ED-11–13 letters and replies survive failed saves, races, restarts and a
   assert.equal((await send()).status,200);
   const failed=await f.until(s=>s.conversations.find(row=>row.id===a.id).status==='failed');
   assert.match(failed.conversations.find(row=>row.id===a.id).messages.at(-1).text,/Fixture partial/);
+  // Let the next turn finish before its start acknowledgement. There is
+  // then a final answer in the transcript with no matching user row.
+  const timeout = process.env.DIARY_TEST_RPC_TIMEOUT === '1';
+  const unrelated='Delayed unrelated request.';
+  await f.update({holdTurnStartReplies:true});
+  const pending=f.post('send',{id:a.id,text:unrelated,model:'fixture-model'});
+  let orphan;
+  try {
+    const early=await f.until(s=>s.conversations.some(row=>row.id===a.id&&row.status==='completed'&&
+      row.messages.at(-1)?.text==='Fixture result 2'));
+    const parent=early.conversations.find(row=>row.id===a.id);
+    assert.ok(!parent.messages.some(m=>m.text===unrelated));
+    orphan=parent.messages.at(-1);
+    assert.deepEqual((await readBook()).replyOptions,[],'a reply without its own request must not match a failed letter');
+    if(timeout) {
+      const error=await pending;
+      assert.notEqual(error.status,200);
+      assert.ok(error.body.error.includes('turn/start'),error.body.error);
+    }
+  } finally {
+    await f.update({holdTurnStartReplies:false});
+    await pending;
+  }
+  if(!timeout)assert.equal((await pending).status,200);
   await talk(f,a.id,'Unrelated topic.');
   assert.deepEqual((await readBook()).replyOptions,[]);
-  // A turn can complete with a progress update but no final answer.
-  await f.update({commentaryOnly:true});
-  await talk(f,a.id,sealed.letter.text);
+  await f.restart();
   assert.deepEqual((await readBook()).replyOptions,[]);
-  await f.update({commentaryOnly:false});
-  await f.update({holdTurnCompletions:true});
+  const evidence=JSON.parse(await readFile(file,'utf8')).find(row=>row.id===a.id).messages;
+  assert.equal(evidence.some(m=>m.text===unrelated),!timeout);
+  const digest=createHash('sha256').update(JSON.stringify([a.id,orphan.id,orphan.text])).digest('hex');
+  const invalid=action(sealed,'answerLetter',{actorId:a.id,messageId:orphan.id,digest});
+  assert.equal((await submit(f,invalid)).status,400);
+  assert.equal((await readBook()).letter.reply,undefined);
+  await f.update({failTurnNumber:0});
+  // A turn can complete with a progress update but no final answer.
+  await f.update({commentaryOnly:true,holdTurnCompletions:true});
   assert.equal((await send()).status,200);
   assert.deepEqual((await readBook()).replyOptions,[]);
   await f.update({holdTurnCompletions:false});
-  const complete=await f.until(s=>s.conversations.find(row=>row.id===a.id).status==='completed');
+  await f.until(s=>s.conversations.find(row=>row.id===a.id).status==='completed');
+  assert.deepEqual((await readBook()).replyOptions,[]);
+  await f.update({commentaryOnly:false});
+  // A valid letter with a late acknowledgement must become selectable
+  // only once both sides are durably associated with the same turn.
+  await f.update({holdTurnStartReplies:true});
+  const retry=send();
+  let complete;
+  try {
+    complete=await f.until(s=>s.conversations.some(row=>row.id===a.id&&row.status==='completed'&&
+      row.messages.at(-1)?.text==='Fixture result 2'&&row.messages.at(-1).id!==orphan.id));
+    assert.deepEqual((await readBook()).replyOptions,[]);
+  } finally {
+    await f.update({holdTurnStartReplies:false});
+    assert.equal((await retry).status,200);
+  }
   const answer=complete.conversations.find(row=>row.id===a.id).messages.at(-1);
   await talk(f,c.id,'Watch the stars.');
   const {families}=await save(f,{...proposal(f),parentIds:[child.id,c.id]});
