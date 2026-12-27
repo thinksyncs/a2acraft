@@ -53,11 +53,11 @@ def run(page, locale):
     def open_book():
         page.locator("#village-resident-twin").click()
         if area.get_attribute("open") is None:
-            area.locator("summary").press("Enter")
+            area.locator(":scope > summary").press("Enter")
 
     page.goto(url, wait_until="domcontentloaded")
     open_book()
-    expect(area.locator("summary")).to_have_text(
+    expect(area.locator(":scope > summary")).to_have_text(
         "交換日記と家族" if locale == "ja" else "Exchange diary & family"
     )
     stage("new")
@@ -165,6 +165,21 @@ def run(page, locale):
     field("source").select_option(value=chosen["digest"])
     field("stance").select_option("question")
     field("note").fill(note)
+
+    # Teach the local model while the letter is still a draft in the same diary.
+    voice = area.locator(".family-voice")
+    voice.locator("summary").click()
+    field("prompt").fill("合言葉は？")
+    field("answer").fill("つきのたね！")
+    button("teachVoice").click()
+    expect(voice.locator("summary")).to_contain_text("(1/12)", timeout=20000)
+    expect(field("note")).to_have_value(note)
+    expect(field("source")).to_have_value(chosen["digest"])
+    expect(field("parentId")).to_have_value("b")
+    expect(field("stance")).to_have_value("question")
+    assert family()["revision"] == before["revision"] + 1
+    before = family()
+    field("prompt").fill("合言葉は？")
     button("letter").press("Enter")
     text = area.locator(".family-letter-text")
     expect(text).to_be_visible()
@@ -177,6 +192,8 @@ def run(page, locale):
     for fragment in [note, chosen["excerpt"], "ロッカー"]:
         assert fragment in letter["text"]
     assert "非共有" not in letter["text"] and not sealed["replyOptions"]
+    assert "つきのたね" not in letter["text"]
+    expect(field("prompt")).to_have_value("合言葉は？")
     reopen("independent")
     expect(button("letter")).to_have_count(0)
     expect(button("answerLetter")).to_have_count(0)
@@ -228,7 +245,13 @@ def run(page, locale):
     final = family()
     assert final["revision"] == sealed["revision"] + 1
     assert all(final["letter"]["reply"][key] == value for key, value in passage.items())
+    voice.locator("summary").click()
+    field("prompt").fill("合言葉は？")
+    button("askVoice").click()
+    expect(voice.locator('[role="status"]')).to_contain_text("「つきのたね！」", timeout=20000)
+    assert family() == final
     assert d.peer.calls == 3 and not errors, errors
+    print("Passed local HimePiyo lesson, draft retention and recall after reload", locale)
     print("Letter home", letter["text"])
     print("Selected reply", passage["excerpt"])
     print("Passed sealed letter, protected draft, explicit send and saved reply", locale)

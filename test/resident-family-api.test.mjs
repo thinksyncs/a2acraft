@@ -214,6 +214,13 @@ test('ED-11–13 letters and replies survive failed saves, races, restarts and a
   const f=await residents(t);
   const [a,b,c]=f.chats;
   let book=await advance(f,await diary(f),'birth');
+  const lesson={prompt:'合言葉は？',answer:'つきのたね！'};
+  book=await advance(f,book,'teachVoice',lesson);
+  const recall=async page=>{
+    const reply=await f.post('resident-voice',{id:page.id,revision:page.revision,prompt:lesson.prompt});
+    assert.equal(reply.status,200);
+    assert.equal(reply.body.answer,lesson.answer);
+  };
   const child=(await f.state()).conversations.find(row=>row.id===book.childId);
   await talk(f,child.id,'First conversation.',{allowImportedContext:true,importedContextVersion:child.migration.sourceDigest});
   book=await advance(f,book,'grow');
@@ -254,6 +261,8 @@ test('ED-11–13 letters and replies survive failed saves, races, restarts and a
   }
   const before=(await f.state()).conversations;
   const sealed=await commitOnce(letter);
+  await recall(sealed);
+  assert.ok(!sealed.letter.text.includes(lesson.answer));
   assert.equal(sealed.letter.quote.excerpt,quote.excerpt);
   assert.equal(sealed.letter.reply,undefined);
   assert.doesNotMatch(JSON.stringify(sealed.letter),/PRIVATEALPHA|PRIVATEBETA|Private|FORGED|workPermit/);
@@ -335,6 +344,7 @@ test('ED-11–13 letters and replies survive failed saves, races, restarts and a
   assert.equal(option.excerpt,answer.text);
   const saved=await commitOnce(action(sealed,'answerLetter',{actorId:a.id,messageId:option.messageId,
     digest:option.digest,excerpt:'FORGED'}));
+  await recall(saved);
   assert.equal(saved.letter.reply.excerpt,answer.text);
   const persistedParent=JSON.parse(await readFile(file,'utf8')).find(row=>row.id===a.id);
   const user=persistedParent.messages.find(row=>row.id===saved.letter.reply.userId);
@@ -348,6 +358,7 @@ test('ED-11–13 letters and replies survive failed saves, races, restarts and a
     const {soak}=await import('../scripts/diary_eval/soak.mjs');
     const check=async index=>{
       await talk(f,a.id,'Unrelated follow-up '+index);
+      await recall(saved);
       assert.deepEqual(await readBook(),saved);
       assert.equal((await submit(f,invalid)).status,400);
       assert.deepEqual((await births(f)).map(row=>row.source.conversationId),[child.id]);
@@ -359,4 +370,30 @@ test('ED-11–13 letters and replies survive failed saves, races, restarts and a
     await f.restart();
     await check('after restart');
   }
+});
+
+test('HP-01–06 local lessons survive restart without starting a provider or growing the child',async t=>{
+  const f=await residents(t), pages=await diary(f);
+  const sample={prompt:'合言葉は？',answer:'つきのたね！'};
+  const ask=book=>f.post('resident-voice',{id:book.id,revision:book.revision,prompt:sample.prompt});
+  const count=(await turns(f)).length;
+  assert.equal((await ask(pages)).status,400);
+  assert.equal((await submit(f,action(pages,'teachVoice',sample))).status,400);
+  const born=await advance(f,pages,'birth');
+  const original=await ask(born);
+  assert.equal(original.status,200);
+  assert.notEqual(original.body.answer,sample.answer);
+  const taught=await advance(f,born,'teachVoice',sample);
+  assert.equal((await submit(f,action(born,'resetVoice'))).status,400);
+  assert.equal((await submit(f,action(taught,'teachVoice',{...sample,answer:'X'}))).status,400);
+  assert.equal((await ask(taught)).body.answer,sample.answer);
+  assert.equal((await turns(f)).length,count);
+  await f.restart({connect:false});
+  const saved=await current(f);
+  assert.equal(saved.revision,taught.revision);
+  assert.equal(saved.stage,'infant');
+  assert.equal(saved.canGrow,false);
+  assert.equal((await ask(saved)).body.answer,sample.answer);
+  const reset=await advance(f,saved,'resetVoice');
+  assert.deepEqual((await ask(reset)).body,original.body);
 });

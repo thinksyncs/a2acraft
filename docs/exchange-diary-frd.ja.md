@@ -52,4 +52,6 @@ propose 以外はすべて `id,revision` が必要。actorId はプレイヤー�
 | `letter` | `actorId` は子、`parentId` は親一人、`stance` は `keep`、`question`、`open` の一つ。手書きの `note` は1〜160文字。選択した `messageId,digest` | 元の本に `letter` を保存し、親の会話の現在の長さを記録。未対応の旧データにも一律の書換えは行わない。 |
 | `answerLetter` | `actorId` は宛先の親、選択した `messageId,digest` | 出典を含む一節を `letter.reply` に一度だけ追加。 |
 
+[姫ピヨの教材](himepiyo-frd.ja.md)は手紙の出典や成長の証拠に使わない。同じ日記で教材を保存・リセットしたときは編集中の手紙を、手紙や返事の保存時には入力中の教材を画面上に残す。未保存の項目は別の日記へ移さない。
+
 どちらも `independent` のまま版を一つ進める。手紙と返事の変更、別宛先への転送、送信済みの推定、返信の自動登録は扱わない。

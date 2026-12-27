@@ -83,3 +83,24 @@
 #family-page .family-letter-text {white-space:pre-wrap;line-height:1.9;margin:12px 0;color:#4a3029}
 #family-page .family-letter-reply {color:#175453}
 #family-page .family-letter:focus-visible {outline:3px solid #ffe3a1;outline-offset:4px}
+
+#resident-family .family-voice {
+  margin:12px 0;
+  padding:10px 14px;
+  border:1px solid #77988c;
+  border-radius:9px;
+  background:#102529;
+}
+#resident-family .family-voice summary {
+  padding:8px 0;
+  color:#ffe0a0;
+  font-weight:700;
+  cursor:pointer;
+}
+#resident-family .family-voice input[type=checkbox] {
+  display:inline-block;
+  width:22px;
+  min-height:22px;
+  margin:8px;
+  vertical-align:middle;
+}

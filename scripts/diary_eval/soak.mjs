@@ -33,6 +33,7 @@ export async function soak(minutes, check) {
     }
     assert.match(out,/^ok \d+ - ED-11.*letters and replies/m);
     assert.match(out,/^ok \d+ - ED-02.*two generations/m);
+    assert.match(out,/^ok \d+ - HP-01.*local lessons/m);
     for(const key of ['fail','cancelled','skipped','todo'])assert.ok(out.includes('# '+key+' 0'),key);
     const report=JSON.parse(out.match(/\{"households":\d+[^\n]+?\}/)?.[0]||'null');
     assert.equal(report?.households,36);

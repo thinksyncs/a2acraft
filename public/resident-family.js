@@ -6,6 +6,7 @@ const stages={proposed:'求婚中',married:'結婚',infant:'幼児',child:'子�
 const skills={research:'調査',build:'ものづくり',design:'設計',review:'検討'};
 const outlooks={inventor:'発明家',explorer:'探検家',helper:'人を助けるのが好き'};
 const reports={
+  teachVoice:'ことばを覚えました。',resetVoice:'初めのことばに戻しました。',
   letter:'手紙を日記に残しました。まだ送信していません。',answerLetter:'返事を日記に挟みました。',
   propose:'求婚の返事を待っています。',accept:'二人が結婚しました。交換日記の始まりです。',
   decline:'求婚を断りました。',write:'日記に一節を残しました。',reset:'白紙に戻しました。',
@@ -235,7 +236,45 @@ function nextStep(f,act) {
   }
 }
 
-function familyPage(page,f,{openChat,visit,draftLetter},save) {
+function voicePanel(f,act,api) {
+  const panel=el('details',undefined,'family-voice'), prompt=input('prompt',48), answer=input('answer',24);
+  const pairs=f.voiceLessons??[], output=el('p');
+  output.setAttribute('role','status');
+  const ask=button('askVoice',t('聞く'),async()=>{
+    if(!prompt.reportValidity())return;
+    ask.disabled=true;
+    const text=prompt.value;
+    output.textContent=t('考え中…');
+    try {
+      const result=await api('resident-voice',{id:f.id,revision:f.revision,prompt:text});
+      output.textContent=text+' → '+f.childName+'「'+result.answer+'」';
+    } catch(error) {
+      output.textContent=error.displayReason||t('日記を更新してください。');
+    } finally {ask.disabled=false;}
+  });
+  const topics=f.traits.interests.map(topic=>button('topic',topic,()=>{
+    prompt.value=topic;prompt.focus();
+  }));
+  panel.append(el('summary',t('姫ピヨ · {name}のことば',{name:f.childName})+' ('+pairs.length+'/12)'),
+    hint('日本語の練習です。聞くだけでは覚えません。教えた組だけをこの日記に保存します。'),
+    row(...topics),field(t('呼びかけ'),prompt),ask,output,
+    field(t('教える返事（ひらがな・姫ピヨ・記号）'),answer),
+    button('teachVoice',t('教える'),()=>{
+      if(prompt.reportValidity()&&answer.reportValidity())
+        act('teachVoice',{prompt:prompt.value,answer:answer.value});
+    }));
+  for(const [q,a] of pairs)panel.append(el('p',q+' → '+a));
+  if(pairs.length){
+    const check=el('input');check.type='checkbox';
+    const reset=button('resetVoice',t('ことばをリセット'),()=>act('resetVoice'));
+    reset.disabled=true;
+    check.onchange=()=>{reset.disabled=!check.checked;};
+    panel.append(field(t('この子の教材をすべて消す'),check),reset);
+  }
+  return panel;
+}
+
+function familyPage(page,f,{openChat,visit,draftLetter,api},save) {
   const act=(action,params={})=>save(action,{id:f.id,revision:f.revision,...params});
   const name=f.names.join(' · ');
   const plate=el('h3',f.marriedAt?t('二人の家 · {name}',{name}):name);
@@ -250,7 +289,7 @@ function familyPage(page,f,{openChat,visit,draftLetter},save) {
     const links=row(button('talk',t('{name}と話す',{name:f.childName}),()=>openChat(f.childId)));
     if(visit)links.append(button('visit',t('地図で見る'),()=>visit(f.childId)));
     if(f.independentAt)page.append(row(familyPicture(f,'independent'),el('h3',t('独立した家 · {name}',{name:f.childName}))));
-    page.append(links);
+    page.append(links,voicePanel(f,act,api));
   }
   page.append(stage,nextStep(f,act));
   if(f.stage==='independent')page.append(letters(f,act,draftLetter));
@@ -263,19 +302,37 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
   if(!root || demo)return;
   const shelf=get('family-select'),refresh=get('family-refresh'),page=get('family-page'),status=get('family-status');
   root.hidden=false;
-  let selected=null, data, busy=false;
-  function render() {
+  let selected=null, renderedId=null, data, busy=false;
+  function render(action) {
     if(!data)return;
+    // Both panels share a revision. Updating one must not erase an unsent
+    // draft in the other. Never persist it or carry it to a different book.
+    const voiceEdit=action==='teachVoice'||action==='resetVoice';
+    const letterEdit=action==='letter'||action==='answerLetter';
+    const panel=voiceEdit?'.family-letters':letterEdit?'.family-voice':null;
+    const previous=panel&&selected===renderedId&&page.querySelector(panel);
+    const draft=previous?Array.from(previous.querySelectorAll('[name]'),el=>[el.name,el.value]):[];
     const {families,candidates}=data;
     const current=families.find(f=>f.id===selected);
     const titles=families.map(f=>[f.id,f.names.join(' · ')+' — '+t(stages[f.stage])]);
     const options=choices('family',[...titles,['',t('新しい交換日記')]]);
     shelf.replaceChildren(...options.children);
     shelf.value=current?.id||'';
+    renderedId=current?.id??null;
     page.dataset.stage=current?.stage||'new';
     page.replaceChildren();
-    if(current)familyPage(page,current,{openChat,visit,draftLetter},save);
+    if(current)familyPage(page,current,{openChat,visit,draftLetter,api},save);
     else proposal(page,candidates,save);
+    const next=previous&&current&&page.querySelector(panel);
+    if(next){
+      if(letterEdit)next.open=previous.open;
+      for(const [key,value] of draft){
+        const control=next.querySelector('[name="'+key+'"]');
+        if(!control)continue;
+        control.value=value;
+        if(control.tagName==='SELECT')control.dispatchEvent(new Event('change'));
+      }
+    }
   }
   async function read() {
     const response=await fetch('/api/resident-family',{headers:{'X-Chat-UI':'1'},cache:'no-store'});
@@ -299,7 +356,8 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
       if(selected==null)selected=data.families[0]?.id||'';
       const current=data.families.find(f=>f.id===selected);
       status.textContent=action?t(reports[action],{name:current?.childName}):'';
-      render();
+      render(action);
+      if(action==='teachVoice'||action==='resetVoice')page.querySelector('.family-voice').open=true;
       if(action==='letter'||action==='answerLetter')reveal=page.querySelector('.family-letter');
       if(action==='birth')reveal=page.querySelector('.family-ink');
       if(action==='leave')reveal=page.querySelector('.family-stage');
@@ -310,7 +368,7 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
           data=latest;
           if(action==='propose')selected=findProposal()||'';
           // Keep the user's draft on validation errors. Never replay a write.
-          if(JSON.stringify(previous)!==JSON.stringify(latest))render();
+          if(JSON.stringify(previous)!==JSON.stringify(latest))render(action);
         }catch{page.replaceChildren();}
       }
       status.textContent=error.displayReason||t('日記を取得できませんでした。日記を更新してから、もう一度お試しください。');

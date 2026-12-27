@@ -1,6 +1,7 @@
 // A player-directed book is independent of automatic pair selection. These
 // functions never mutate conversations. The server commits the returned family
 // and (only on birth) a fresh, isolated conversation in one snapshot.
+import {lessons} from './resident-voice.mjs';
 import {createHash} from 'node:crypto';
 import {redactHistoryText, visibleHistoryText} from './codex-history.mjs';
 import {mapTranscriptText} from './public/world-dialogue.js';
@@ -270,7 +271,11 @@ export function transitionFamily(chats, input, {now, familyId, childId}) {
     return {family, child:born};
   } else {
     require(!busy(child) && child.familyOriginId === current.id);
-    if (action === 'grow' || action === 'complete') {
+    if (action === 'teachVoice') {
+      family.voiceLessons=lessons(current.voiceLessons??[],field(input.prompt,48),field(input.answer,24));
+    } else if (action === 'resetVoice') {
+      delete family.voiceLessons;
+    } else if (action === 'grow' || action === 'complete') {
       const turn = exchange(current, child);
       require(turn && (action === 'grow' ? stage === 'infant' : stage === 'youth'),
         '子の会話で新しい返事を受け取ってください。', 'Wait for a new reply in the child’s chat.');
