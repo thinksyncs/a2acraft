@@ -374,12 +374,12 @@ $('#history-village').append(birthBar);
 birthReturn.addEventListener('click',()=>village.returnFromResidentVisit());
 // Use the normal composer and explicit Send path. Neither sealing a letter
 // nor placing it in a draft grants consent or invokes a provider.
-function draftFamilyLetter(id,text,childId){
+function draftFamilyLetter(id,text,childId,consultation=false){
   const unavailable=()=>toast(worldText('下書きを置けませんでした。相手、操作中の役、会話の状態を確認してください。'));
   if(!historyLoaded||!chats.some(c=>c.id===id)||!text||text.length>8000||demo)return unavailable();
   syncDraftRole();
   const role=draftRole;
-  if(role.actorId&&role.actorId!==childId)return toast(worldText('自分か、この手紙を書いた子に操作を切り替えてください。'));
+  if(role.actorId&&role.actorId!==childId)return consultation?unavailable():toast(worldText('自分か、この手紙を書いた子に操作を切り替えてください。'));
   endResidentConversation();
   select(id,'chat',()=>{
     syncDraftRole();
@@ -388,8 +388,16 @@ function draftFamilyLetter(id,text,childId){
        role.squadId!==draftRole.squadId||active(chat)||chat.project||chat.workMode==='work'||
        pendingSends.has(id)||sendRequests[id]||attachments.get(id).length||attachments.busy(id)||
        desktopDraftReadError||desktopDraftReloading||$('#composer').hidden||prompt.disabled||prompt.readOnly)return unavailable();
+    if(consultation){
+      const mode=replyMode(chat);
+      if(connectionBusy||connectionReadiness?.busy||serverUnavailable||conversationModeRequests.get(id)?.pending||
+         !chats.some(c=>c.family?.childId===childId&&c.family.consultation?.parentId===id&&c.family.consultation.text===text))
+        return unavailable();
+      if(mode!=='responses'&&!(mode==='online'&&state.connected&&state.account?.type==='chatgpt'&&/^gpt-/i.test($('#model').value)))
+        return toast(worldText('この会話で GPT を選び、日記からもう一度相談を開いてください。'));
+    }
     if(contextBoard.some(entry=>entry.targetId===id&&entry.status==='pending'))
-      return toast(worldText('共有待ちの資料があります。先に共有を終えてから、手紙を開いてください。'));
+      return consultation?unavailable():toast(worldText('共有待ちの資料があります。先に共有を終えてから、手紙を開いてください。'));
     if(drafts[id]||prompt.value)return toast(worldText('書きかけの内容はそのままです。入力欄を空にしてから、もう一度日記を開いてください。'));
     prompt.value=text;
     prompt.dispatchEvent(new Event('input'));

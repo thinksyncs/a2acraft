@@ -249,3 +249,31 @@ test('a team reassignment during thread preparation is checked again before the 
   await f.dispatch('/api/send',f.message);
   assert.equal(f.calls.length,1);
 });
+
+test('a pending parent question cannot be steered, shared or sent in another role', async () => {
+  for (const change of ['steer','share','attachment','visit','role']) {
+    const f=await fixture({running:change==='steer'});
+    const {recipient,body,context}=f;
+    recipient.family={childId:'other',consultation:{parentId:recipient.id,id:'consult/1',text:body.text}};
+    context.state.account.type='chatgpt';
+    context.state.models=[{model:'gpt-fixture'}];
+    const request={...body,model:'gpt-fixture',residentVisit:undefined};
+    let reason=/添付や共有待ち/;
+    if(change==='steer'){
+      reason=/新しいターン/;
+      request.expectedTurnId=recipient.turnId;
+    }else if(change==='share')context.contextBoard.reserve=async()=>[{id:'pending'}];
+    else if(change==='attachment'){
+      request.attachmentIds=['attachment'];
+      context.attachments.reserve=async()=>[{id:'attachment'}];
+    }else{
+      reason=/本人か子/;
+      if(change==='visit')request.residentVisit=body.residentVisit;
+      else request.senderId=f.companion.id;
+    }
+    await assert.rejects(f.dispatch(change==='steer'?'/api/steer':'/api/send',request),reason);
+    assert.deepEqual(f.calls,[]);
+    assert.deepEqual(recipient.messages,[]);
+    if(change==='share'||change==='attachment')assert.equal(f.released.length,2);
+  }
+});

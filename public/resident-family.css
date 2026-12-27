@@ -104,3 +104,14 @@
   margin:8px;
   vertical-align:middle;
 }
+
+#resident-family .family-consultation {
+  margin:14px 0;
+  padding:12px;
+  background:#233e39;
+  border-inline-start:3px solid #edce90;
+  border-radius:6px;
+}
+#resident-family .family-question {white-space:pre-wrap;margin:8px 0}
+#resident-family .family-advice {margin:8px 0;padding:10px;background:#102529;border-radius:6px;color:#ffe0a0}
+#resident-family .family-consultation button {max-width:100%;white-space:normal;margin-block:5px}

@@ -397,3 +397,51 @@ test('HP-01–06 local lessons survive restart without starting a provider or gr
   const reset=await advance(f,saved,'resetVoice');
   assert.deepEqual((await ask(reset)).body,original.body);
 });
+
+test('HP-07–11 a parent can answer without training, growing or disclosing the child',async t=>{
+  const f=await residents(t), [a,b,c]=f.chats;
+  const born=await advance(f,await diary(f),'birth');
+  const taught=await advance(f,born,'teachVoice',{prompt:'合言葉は？',answer:'つきのたね！'});
+  const actorId=born.childId, prompt='そらはなぜあおい？';
+  const child=async()=> (await f.state()).conversations.find(chat=>chat.id===actorId);
+  const before=(await child()).messages, count=(await turns(f)).length;
+  const ask=(book,q)=>f.post('resident-voice',{id:book.id,revision:book.revision,prompt:q});
+  assert.equal((await ask(taught,'合言葉は!')).body.suggestParent,false);
+  assert.equal((await ask(taught,prompt)).body.suggestParent,true);
+  const choose=action(taught,'askParent',{actorId,parentId:a.id,prompt});
+  for(const changes of [{actorId:b.id},{parentId:c.id},{prompt:'合言葉は！'},{revision:born.revision}]){
+    assert.equal((await submit(f,{...choose,...changes})).status,400);
+  }
+  const [pending]=(await save(f,choose)).families;
+  assert.equal((await submit(f,choose)).status,400);
+  assert.equal((await submit(f,{...choose,revision:pending.revision,parentId:b.id})).status,400);
+  assert.equal((await ask(pending,prompt)).body.suggestParent,false);
+  const {text}=pending.consultation;
+  assert.ok(text.includes(prompt));
+  assert.doesNotMatch(text,/PRIVATE|library|lockers|つきのたね|Keep a shared/);
+  assert.equal((await turns(f)).length,count);
+  await f.update({gptParent:true});
+  await f.restart();
+  assert.deepEqual(await current(f),pending);
+  const gpt={model:'gpt-fixture'};
+  assert.equal((await f.post('send',{id:a.id,text,model:'fixture-model'})).status,400);
+  assert.equal((await turns(f)).length,count);
+  await talk(f,b.id,text,gpt);
+  await talk(f,a.id,text+' Edited',gpt);
+  assert.equal((await current(f)).parentAdvice,null);
+  await talk(f,a.id,text,gpt);
+  const answered=await current(f);
+  assert.match(answered.parentAdvice?.excerpt??'',/Fixture result/);
+  assert.deepEqual(answered.voiceLessons,taught.voiceLessons);
+  assert.deepEqual((await child()).messages,before);
+  assert.equal(answered.stage,'infant');
+  assert.equal(answered.canGrow,false);
+  await f.restart();
+  assert.deepEqual(await current(f),answered);
+  const closed=await advance(f,answered,'closeParent',{actorId});
+  assert.ok(!closed.consultation&&!closed.parentAdvice);
+  const again=await advance(f,closed,'askParent',{actorId,parentId:a.id,prompt});
+  assert.notEqual(again.consultation.id,pending.consultation.id);
+  assert.equal(again.parentAdvice,null);
+  assert.equal((await turns(f)).length,count+3);
+});
