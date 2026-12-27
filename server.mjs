@@ -414,13 +414,18 @@ function tracksDiaryTurns(c){
 }
 // Check the actual send path again. The parent can switch providers after
 // the player placed the question in the normal composer.
-function parentConsultation(c,text,mode,model){
- const open=conversations.find(({family})=>family?.consultation&&family.consultation.parentId===c.id&&family.consultation.text===text)?.family.consultation;
- if(!open)return {};
+function parentQuestion(c,text){
+ return conversations.find(({family})=>family?.consultation?.parentId===c.id&&family?.consultation?.text===text)?.family;
+}
+function parentConsultation(c,text,mode,model,context){
+ const family=parentQuestion(c,text);
+ if(!family)return {};
+ if(context?.input?.length||context?.metadata||(context?.sentAs&&context.sentAs.conversationId!==family.childId))
+  throw Error('本人か子の役で相談だけを送ってください。 / Send only the question as yourself or the child.');
  if(!(mode==='responses'||(mode==='online'&&state.account?.type==='chatgpt'))||
     !/^gpt-/i.test(model)||c.project||c.workMode==='work')
   throw Error('親の会話で GPT を選んでください。 / Select GPT in the parent’s chat.');
- return {parentConsultId:open.id,parentConsultModel:model};
+ return {parentConsultId:family.consultation.id,parentConsultModel:model};
 }
 function assistantItem(c,id){
  const item={id,role:'assistant',text:'',createdAt:Date.now()};
@@ -551,6 +556,7 @@ function rememberScheduledQuotaStop(chat,reason){
  if(attemptId)scheduledQuotaStops.set(attemptId,reason||'利用枠を確認できないため処理を停止しました。');
 }
 async function steer(c,text,expectedTurnId,attachmentIds=[],delivery=null,residentContext=null){
+ if(parentQuestion(c,text))throw Error('親への相談は新しいターンで送ってください。 / Send the question in a new turn.');
  if(conversationApiProvider(c)||providerChanges.has(c.id))throw Error('Select Codex for this conversation before sending.');
  requireOnline();
  assertBoardAvailable();
@@ -679,7 +685,7 @@ async function submitLocalConversation(c,b,provider=null){
  const text=b.text.trim();
  return deliverSend(c,{kind:mode,requestId:b.requestId,model:b.model,text,senderId:b.senderId},async receipt=>{
   const attribution=senderAttribution(b.senderId);
-  const consultation=parentConsultation(c,text,mode,b.model);
+  const consultation=parentConsultation(c,text,mode,b.model,attribution);
   if(closing||providerChanges.has(c.id)||(conversationApiProvider(c)||state.executionMode)!==mode)throw Error('Reply mode changed. Select the provider again.');
   if(historyImportIds.has(c.id))throw Error('履歴の保存が終わるまでお待ちください。');
   if(!cloud&&c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
@@ -744,7 +750,7 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
  if(c.migration&&c.migration.shareApproved!==true&&approval!==(c.migration.sourceDigest||String(c.migration.importedAt??'')))throw Error('取り込んだこの会話の履歴をAIに共有するには、内容を確認して送信してください。');
  if(c.migration&&(partyStep||scheduled))throw Error('取り込み履歴は自動実行できません。会話を開いて送信してください。');
  assertMapChatRecipient(mapSquadId,c);
- const consultation=scheduled||partyStep?{}:parentConsultation(c,text,'online',model);
+ const consultation=scheduled||partyStep?{}:parentConsultation(c,text,'online',model,residentContext);
  const scope=conversationWorkspaces.snapshot(c,{readOnly:Boolean(partyStep||scheduled)||mapSquadId!==undefined});
  if(projects?.active.size)throw Error('projectの隊が作業中です。相談への回答はprojectの会話から送れます。');
  assertBoardAvailable(partyStep?.questId===parties.currentId?parties.state.quest?.board?.attemptId:null);
@@ -771,6 +777,8 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
   if(partyStep&&!partyStep.canContinue())throw Error('クエストの停止を要求したため、この役割は開始しませんでした。');
   await ensureThread(c,model,scope);
   contexts=await contextBoard.reserve(c.id);
+  if(consultation.parentConsultId&&(rows.length||contexts.length))
+   throw Error('添付や共有待ちの資料を外してから相談してください。 / Remove attachments and pending shares before asking.');
   await residentWork.begin(c, scope);
   const index=c.messages.length;
   if(partyStep&&!partyStep.canContinue())throw Error('クエストの停止を要求したため、この役割は開始しませんでした。');

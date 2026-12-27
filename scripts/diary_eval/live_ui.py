@@ -278,6 +278,17 @@ def run(page, locale, fixture=False):
         expect(area.locator(".family-advice")).to_have_text("空の青は光の散らばり方で決まるよ。")
         expect(field("prompt")).to_have_value(question)
         expect(button("draftParent")).to_have_count(0)
+        # A failed request leaves the previous complete exchange as the last
+        # pair in the parent transcript. It must not hide that exchange.
+        advice = family()["parentAdvice"]
+        try:
+            d.call("responses/send", dict(id="a", model="gpt-4.1", text="unrelated failure",
+                                          requestId="other-parent-turn", confirmed=True))
+        except RuntimeError:
+            assert next(c for c in d.state() if c["id"] == "a")["status"] == "failed"
+        else:
+            raise AssertionError("the injected service failure was ignored")
+        assert family()["parentAdvice"] == advice
         button("closeParent").click()
         expect(area.locator(".family-consultation")).to_have_count(0)
         after = family()

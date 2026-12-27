@@ -128,13 +128,16 @@ export function suggestParent(book, prompt) {
 // A consultation is open from birth and does not consume the letter home.
 function replyOptions(book, parent, consultation = false) {
   const letter = consultation ? book.consultation : book.letter;
-  if (!letter || letter.reply || (!consultation && book.stage !== 'independent') || busy(parent) ||
+  if (!letter || letter.reply || !parent || (!consultation && (book.stage !== 'independent' || busy(parent))) ||
       parent.id !== letter.parentId || !book.parentIds.includes(parent.id) ||
       !Number.isSafeInteger(letter.checkpoint) || letter.checkpoint < 0) return [];
   // Do not join an earlier request to an unrelated answer. Messages before
   // sealing never qualify, even if the exact letter was previously typed.
   const answers = new Map();
-  let latest = true;
+  // The parent may be working on another task, or a later request may have
+  // failed without adding a row. Only acknowledged, completed turns have a
+  // matching pair of IDs. Keep the first such answer for this consultation.
+  let latest = true, advice = [];
   for (let i = parent.messages.length - 1; i >= letter.checkpoint; --i) {
     const m = parent.messages[i];
     if (m.role === 'assistant') {
@@ -145,17 +148,19 @@ function replyOptions(book, parent, consultation = false) {
         /^gpt-/i.test(m.parentConsultModel ?? '') &&
         (!answer?.origin || (answer.origin === 'responses' && answer.provider === 'openai' &&
           answer.model === m.parentConsultModel)));
-      if (fromParent && sameTurn(m, answer) && quotableAnswer(answer) && (!latest || (parent.status === 'completed' && !parent.error)) &&
+      if (fromParent && sameTurn(m, answer) && quotableAnswer(answer) && (consultation || !latest || (parent.status === 'completed' && !parent.error)) &&
           m.text === letter.text && visible(m) && !m.scheduleId && !m.partyQuestId && !m.steer &&
           (!m.sentAs || m.sentAs.conversationId === book.childId) && !m.teamsDraftId &&
           !m.attachments?.length && !m.contextIds?.length) {
-        return excerpts(parent, [answer]).map(option => ({...option, userId:m.id}));
+        const options = excerpts(parent, [answer]).map(option => ({...option, userId:m.id}));
+        if (!consultation) return options;
+        if (options.length) advice = options;
       }
       answers.clear();
       latest = false;
     }
   }
-  return [];
+  return advice;
 }
 
 // Freeze the exact text the player can inspect and put in a draft. Keep

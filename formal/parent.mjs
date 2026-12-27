@@ -6,6 +6,7 @@ const cases = {
   local:['offer','chooseA','draft','restart'],
   success:['chooseA','draft','replyA','unrelated','restart'],
   rejected:['chooseB','replyA','orphan','chooseA','otherModel','failed','stale','restart'],
+  retained:['chooseB','replyB','failed','restart'],
   reuse:['chooseA','close','chooseB','replyA','replyB'],
   closeAgain:['chooseB','replyB','close','restart'],
   replay:['chooseA','replyA','close','chooseA','stale'],
@@ -31,6 +32,11 @@ function observe(name,trace) {
     }
     const id=e.startsWith('reply')?e.at(-1):q.parentId;
     const parent=chats.find(c=>c.id===id), turn=String(++serial);
+    if(e==='failed' && name==='retained'){
+      parent.status='failed';
+      parent.error='unrelated later failure';
+      continue;
+    }
     parent.messages.push(
       {role:'user',id:'u'+turn,text:e==='unrelated'?'Another question':q.text,
         parentConsultId:e==='stale'?(old?.id??'old'):q.id,parentConsultModel:'gpt-test',replyTurnId:turn},

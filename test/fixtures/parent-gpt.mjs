@@ -8,6 +8,7 @@ globalThis.fetch=async (url,options)=>{
   const {model,input,store}=JSON.parse(options.body);
   assert.equal(model,'gpt-4.1');
   assert.equal(store,false);
+  if(input.at(-1).content==='unrelated failure')return Response.json({}, {status:503});
   assert.equal(input.length,1);
   assert.equal(input[0].role,'user');
   assert.match(input[0].content,/^(?:姫ピヨからの相談（\d+）\nそらはなぜあおい？\nわたしにもわかるように、短いひとことで教えて。|HimePiyo asks \(#\d+\)\nそらはなぜあおい？\nPlease explain it to me in one short sentence\.)$/u);
