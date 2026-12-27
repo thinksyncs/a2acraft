@@ -48,7 +48,8 @@ function* examples() {
     const prompt = '確認'+depth;
     yield {chats,question,prompt,depth};
     for (const chat of chats) {
-      chat.messages.push({id:'u'+depth,role:'user',text:prompt},{id:'a'+depth,role:'assistant',text:answer});
+      const ids=chat.familyOriginId?{replyTurnId:'t'+depth}:{};
+      chat.messages.push({id:'u'+depth,role:'user',text:prompt,...ids},{id:'a'+depth,role:'assistant',text:answer,...ids});
       chat.status = 'completed';
     }
     if (depth===0) {
@@ -123,5 +124,28 @@ test('ED-05,08 Codex imports the child transcript once after approval, without i
     const sent = approved(family);
     sent.migration.contextSent = true;
     assert.deepEqual(await prepareImportedHistoryInput(sent,{cwd}),[]);
+  }
+});
+
+test('ED-13 local, Responses and Gemini persist matching IDs for each diary exchange',async()=>{
+  const {session}=await import('../formal/session-fixture.mjs');
+  for (const mode of ['local','responses','gemini']) {
+    const parent={id:'B',messages:[]};
+    const owner={id:'A',family:{letter:{parentId:parent.id}}};
+    const service={model:'fixture',reply:async()=>({answer,commit(){}})};
+    const app=session([owner,parent],{mode,localInference:{reply:async()=>answer},
+      responsesChat:service,geminiChat:service});
+    const ids=new Set();
+    for (const requestId of ['first','again']) {
+      const payload={text:'Same letter',model:'fixture',requestId,confirmed:true};
+      await app.submitLocalConversation(parent,payload,mode==='local'?false:mode);
+      const [request,response]=app.saved.at(-1).find(c=>c.id===parent.id).messages.slice(-2);
+      assert.equal(request.role,'user');
+      assert.equal(response.text,answer);
+      assert.ok(request.replyTurnId,mode);
+      assert.equal(request.replyTurnId,response.replyTurnId,mode);
+      ids.add(request.replyTurnId);
+    }
+    assert.equal(ids.size,2,mode);
   }
 });

@@ -21,7 +21,7 @@ async function fixture({running = false, executionMode = 'online'} = {}) {
     return source.slice(first, last);
   };
   const executionPolicy = section('const localModeReason=', '\nconst clients='),
-    send = section('function senderAttribution(',  '\nlet partyWaiter='),
+    send = section('function tracksDiaryTurns(', 'function assistantItem(') + section('function senderAttribution(',  '\nlet partyWaiter='),
     steer = section('async function steer(c,', '\nasync function attachContexts');
   const routes = ['/api/send', '/api/steer'].map(route => {
     const line = source.split('\n').find(line => line.startsWith("   if(p==='" + route + "')"));
@@ -85,6 +85,7 @@ test('actual send route forwards companion context to turn/start and stores only
   assert.equal(f.recipient.messages.length, 1);
   const message = f.recipient.messages[0];
   assert.equal(message.text, f.body.text);
+  assert.equal(Object.hasOwn(message, 'replyTurnId'), false, 'an ordinary chat should not acquire diary metadata');
   assert.equal(message.residentContext.companions[0].name, 'リナ');
   assert.equal(message.residentContext.companions[0].role, '実装と検証');
   assert.doesNotMatch(JSON.stringify(message.residentContext), /下書きを保持する|起動失敗時も保存を確認/);

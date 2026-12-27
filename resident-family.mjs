@@ -72,6 +72,13 @@ function indexVillage(chats) {
   return {people, books, available, compatible};
 }
 
+// Completion alone cannot identify a request. A timed-out turn/start may
+// leave an answer without its own user row between two ordinary turns.
+function sameTurn(request, answer) {
+  return typeof request.replyTurnId === 'string' && request.replyTurnId.length > 0 &&
+    request.replyTurnId === answer?.replyTurnId;
+}
+
 // A completed, user-driven exchange must start strictly after the checkpoint.
 // An old reply, a scheduled run or a party assignment cannot earn a milestone.
 function exchange(book, child) {
@@ -84,12 +91,75 @@ function exchange(book, child) {
   for (let i = messages.length - 1; i >= start; --i) {
     const m = messages[i];
     if (m.role === 'user') {
-      if (!answer || !visible(m) || m.scheduleId || m.partyQuestId || m.steer || m.sentAs || m.teamsDraftId) return null;
+      if (!sameTurn(m, answer) || !visible(m) || m.scheduleId || m.partyQuestId || m.steer || m.sentAs || m.teamsDraftId) return null;
       return {userId:m.id, answerId:answer.id};
     }
-    if (!answer && m.role === 'assistant' && m.origin !== 'resident-twin' && visible(m)) answer = m;
+    if (!answer && quotableAnswer(m)) answer = m;
   }
   return null;
+}
+
+// Quote only a recorded milestone, even when it has left the chat window.
+// A later chat (or a new family of the child's own) cannot replace its source.
+function quotableAnswer(m) {
+  return m?.role === 'assistant' && !m.unconfirmedTurn && m.origin !== 'resident-twin' && visible(m);
+}
+
+function letterOptions(book, child) {
+  if (book.stage !== 'independent' || book.letter || busy(child) ||
+      child.familyOriginId !== book.id || child.id !== book.childId) return [];
+  return [['first', book.firstTurn], ['solo', book.soloTurn]].flatMap(([turn, source]) => {
+    if (!source?.answerId || !source.userId) return [];
+    const start = child.messages.findIndex(m => m.id === source.userId && m.role === 'user');
+    const end = child.messages.findIndex(m => m.id === source.answerId);
+    if (start < 0 || end <= start || child.messages.slice(start + 1, end).some(m => m.role === 'user')) return [];
+    const request = child.messages[start], answer = child.messages[end];
+    // Already recorded milestones from before turn tracking pin both message IDs.
+    if ((request.replyTurnId != null || answer.replyTurnId != null) && !sameTurn(request, answer)) return [];
+    return quotableAnswer(answer) ? excerpts(child, [answer]).map(option => ({...option, turn})) : [];
+  });
+}
+
+function replyOptions(book, parent) {
+  const letter = book.letter;
+  if (!letter || letter.reply || book.stage !== 'independent' || busy(parent) ||
+      parent.id !== letter.parentId || !book.parentIds.includes(parent.id) ||
+      !Number.isSafeInteger(letter.checkpoint) || letter.checkpoint < 0) return [];
+  // Do not join an earlier request to an unrelated answer. Messages before
+  // sealing never qualify, even if the exact letter was previously typed.
+  const answers = new Map();
+  let latest = true;
+  for (let i = parent.messages.length - 1; i >= letter.checkpoint; --i) {
+    const m = parent.messages[i];
+    if (m.role === 'assistant') {
+      if (m.replyTurnId && !answers.has(m.replyTurnId)) answers.set(m.replyTurnId, m);
+    } else if (m.role === 'user') {
+      const answer = answers.get(m.replyTurnId);
+      if (sameTurn(m, answer) && quotableAnswer(answer) && (!latest || (parent.status === 'completed' && !parent.error)) &&
+          m.text === letter.text && visible(m) && !m.scheduleId && !m.partyQuestId && !m.steer &&
+          (!m.sentAs || m.sentAs.conversationId === book.childId) && !m.teamsDraftId &&
+          !m.attachments?.length && !m.contextIds?.length) {
+        return excerpts(parent, [answer]).map(option => ({...option, userId:m.id}));
+      }
+      answers.clear();
+      latest = false;
+    }
+  }
+  return [];
+}
+
+// Freeze the exact text the player can inspect and put in a draft. Keep
+// other diary pages, internal IDs, permissions and parent transcripts out.
+function letterText(book, parentId, stance, quote, note, locale) {
+  const word = book.entries.find(entry => entry.id === parentId).focus;
+  if (locale === 'en') {
+    const thoughts = {keep:'I want to carry it forward.', question:'I see it differently now.', open:'I am still wondering.'};
+    return [`A letter home about “${word}”`, `I once said, “${quote.excerpt}”`,
+      '', thoughts[stance], note, '', `Could you tell me what you think about “${word}” and give me one example?`].join('\n');
+  }
+  const thoughts = {keep:'これからも大切にしたい。', question:'今は、少し違う考えがある。', open:'まだ、答えは出ていない。'};
+  return [`巣立ちの手紙　「${word}」のこと`, 'あの頃の私の言葉', quote.excerpt,
+    '', thoughts[stance], note, '', `「${word}」のこと、あなたの考えを具体例を一つ挙げて聞かせてください。`].join('\n');
 }
 
 export function familyView(chats) {
@@ -99,7 +169,10 @@ export function familyView(chats) {
     const author = people.get(book.parentIds[book.entries.length]);
     const options = book.stage === 'married' && !busy(author) ? excerpts(author) : [];
     const child = people.get(book.childId);
-    return {...book, options, canGrow:Boolean(exchange(book, child)), ...(child ? {childName:nameOf(child)} : {})};
+    const letters = book.stage === 'independent' ? {
+      letterOptions:letterOptions(book, child), replyOptions:replyOptions(book, people.get(book.letter?.parentId))
+    } : {};
+    return {...book, ...letters, options, canGrow:Boolean(exchange(book, child)), ...(child ? {childName:nameOf(child)} : {})};
   });
   return {families, candidates};
 }
@@ -215,6 +288,20 @@ export function transitionFamily(chats, input, {now, familyId, childId}) {
     } else if (action === 'leave') {
       require(stage === 'adult');
       Object.assign(family, {stage:'independent', independentAt:now});
+    } else if (action === 'letter') {
+      const parent = people.get(input.parentId);
+      require(actorId === child.id && current.parentIds.includes(input.parentId) && !busy(parent));
+      require(['keep','question','open'].includes(input.stance));
+      const quote = letterOptions(current, child).find(o => o.messageId === input.messageId && o.digest === input.digest);
+      require(quote, '子の一節を選び直してください。', 'Choose the child’s passage again.');
+      const note = field(input.note, 160);
+      family.letter = {parentId:parent.id, stance:input.stance, quote, note, sealedAt:now,
+        checkpoint:parent.messages.length, text:letterText(current, parent.id, input.stance, quote, note, input.locale ?? current.locale)};
+    } else if (action === 'answerLetter') {
+      require(current.letter && actorId === current.letter.parentId);
+      const reply = replyOptions(current, people.get(actorId)).find(o => o.messageId === input.messageId && o.digest === input.digest);
+      require(reply, 'この手紙への返事を選び直してください。', 'Choose a reply to this letter again.');
+      family.letter = {...current.letter, reply:{...reply, savedAt:now}};
     } else require(false);
   }
   return {family};

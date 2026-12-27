@@ -35,9 +35,42 @@
 
 [実測結果と再実行手順](exchange-diary-evaluation.ja.md) に、2世代の再起動試験、4経路の入力検査、実モデルを使った日本語画面の操作、誕生時・独立後の通常チャットとの比較をまとめた。
 
+## 2026年12月26日　巣立ちの手紙（ED-11〜13）
+
+基準版は `2cf9d45`。独立後の元の一冊を対象に、封じた手紙の宛先、封印後の同一文面との往復、保存した返事をモデルに加えた。子の立場や文章の意味は状態に含めていない。出典や文面の一致、モデル応答の完了は実装で判定する。下書きの作成や手紙を送らない選択は日記の状態を進めない。
+
+| 検査 | 観測した結果 |
+| --- | --- |
+| Quint 0.35.0 | 家族モデル14件成功。14回の展開で得た21状態の集合が閉じ、31イベントとの全651通りが条件を満たした。全12モデルで83件成功。 |
+| Apalache 0.62.4 | 安全性は14手まで違反なし。14手で親Bへの手紙と返事の記録に到達。「返事は決して記録されない」には14手で反例。 |
+| [モデルと実装の照合](../formal/family.mjs) | 既存9列と追加8列が一致。両方の宛先、独立前の操作、未送信、別人、改変、再起動、二重保存を含む。 |
+| [ドメイン](../test/resident-family.test.mjs)と[HTTP](../test/resident-family-api.test.mjs) | 手紙と返事の双方で、書込み失敗時は変更なし。同じ版の並行要求は一方だけが成功し、再起動後の再送を拒否。失敗した応答や進捗のみのターンを後の成功で誤認しない。別家庭の記録と権限は不変。 |
+| 故障注入 | モデルで宛先の誤りと手紙の上書きを許した2変更を検出。実装で役、回答完了、手紙の一意性、封印後の範囲、文面一致、返事の一意性、添付除外を一つずつ外した7変更も検出。いずれも開発中の一時変更。 |
+
+[画面試験](../scripts/diary_eval/live_ui.py)では日本語390×844と英語1080×844で合成会話を使用。独立、家の訪問、手紙の保存、既存下書きの保護、宛先の空の入力欄への転記、明示送信、返事の選択まで操作した。子への2回の送信後、封印と下書きでは推論回数が増えず、親への送信で3回になった。5か所で再読込し、子の識別子、特性、手紙、選択した返事を各段階で照合した。実モデルでの観察と限界は[評価記録](exchange-diary-evaluation.ja.md)を参照。
+
+## 2026年12月27日　送信確認が遅れる場合（ED-06、ED-13）
+
+[修正前の照合](https://github.com/thinksyncs/a2acraft/actions/runs/52108557010/job/161125979104) では、Quint の独立後の `orphanAnswer` を「対応する要求を確認できない完了通知」とした。モデルは21状態と32イベントの672通りで条件を満たした。アプリは `family.orphan` の操作列で別件の回答を候補にし、再起動後に保存できた。上の12月26日の結果はこの事象を含まない。
+
+新しい試験では、実際の HTTP サーバーと模擬 Codex で、失敗した手紙の後に別件の `turn/start` 応答だけを保留する。回答が先着した時点、次の会話後と再起動後の候補、および保存要求の拒否を検査する。同文を再送した場合は開始応答が届いた後にだけ保存でき、保存した両メッセージでターンIDが一致することを確かめる。通常の試験ではゲートをすぐに解放できる。30秒の実タイムアウトは次のコマンドで検査する。
+
+```sh
+# リポジトリ直下で Node.js 24 と npm ci --ignore-scripts による依存関係を使用
+DIARY_TEST_RPC_TIMEOUT=1 DIARY_SOAK_MINUTES=30 node --test --test-reporter=spec --test-name-pattern=ED-11 test/resident-family-api.test.mjs
+```
+
+[連続試験](../scripts/diary_eval/soak.mjs) は一つのサーバーを指定時間以上稼働させ、別件の会話を重ねても手紙、返事、子の人数と通知が変わらないことを各周回と最後の再起動後に確認する。並行して毎回新しい保存先で手紙の HTTP 試験と36家庭の二世代試験を実行する。最初の周回と以降10周ごとに30秒のタイムアウトを発生させる。全周回の完了と最終再起動の成功を必要とし、失敗、スキップ、中断した回を合格扱いにしない。時間の分位点はタイムアウトを含む周回全体の値。件数の合計は二世代試験だけを数える。負荷試験の対象は会話の対応と永続化で、実モデルによる返事の質やメモリーリークの有無は判定しない。
+
+## 姫ピヨ600K と巣立ちの手紙の併用
+
+同じ日記で、幼児期に合言葉「合言葉は？」と返事「つきのたね！」を明示的に教える。独立後の手紙の封印と返事の保存、それぞれの再起動後にも尋ねる。連続試験では、別件の会話を重ねるたびに同じ子が答えを再現し、手紙、返事と出生記録が変化しないことを調べる。これとは別に、姫ピヨの教材を消すと初期の応答に戻ることも毎周確認する。
+
+日本語と英語の画面試験では、独立後の手紙を書きかけの状態で教材を保存する。選択した宛先・引用・立場と書きかけの一筆が残り、手紙に合言葉の返事が混入しないこと、返事を保存した後も姫ピヨが合言葉に答えることを確認する。姫ピヨはリポジトリ同梱のモデルを使用する。通常の会話に使うモデルの返答は `--fixture` で模擬する。教えた組の再現から、未学習の質問への汎化や親の個性の継承は判断できない。
+
 ## 再実行
 
-Quint の型・状態検査と9列の照合は既存のモデル用CI、Node の機能試験はデスクトップ用CIで実行される。Apalache と交換日記の画面試験の個別コマンドも以下に示す。実行には Java 21、Node.js 24、Python Playwright と Chromium を使用する。
+Quint の型・状態検査と19通りの操作列の照合は既存のモデル用CI、Node の機能試験はデスクトップ用CIで実行される。Apalache と交換日記の画面試験の個別コマンドも以下に示す。実行には Java 21、Node.js 24、Python Playwright と Chromium を使用する。
 
 ```sh
 cd formal
@@ -46,9 +79,11 @@ npm test
 q=./node_modules/.bin/quint
 "$q" typecheck family.qnt
 "$q" test family.qnt --backend=typescript
-"$q" verify family.qnt --invariant=invariant --max-steps=12
+"$q" verify family.qnt --invariant=invariant --max-steps=14
 "$q" verify family.qnt --observation=independent --max-steps=11
-# 負の対照。このコマンドだけは noBirth の反例と終了コード1が期待値。
+"$q" verify family.qnt --observation=correspondence --max-steps=14
+# 次の二つは負の対照。各々で反例と終了コード1を期待する。
+"$q" verify family.qnt --invariant=noAnswer --max-steps=14
 "$q" verify family.qnt --invariant=noBirth --max-steps=5
 ```
 
@@ -56,5 +91,7 @@ q=./node_modules/.bin/quint
 # リポジトリ直下。依存関係を導入した環境で実行する。
 node --test test/resident-family*.test.mjs
 python3 scripts/family_diary_check.py
+python3 -B scripts/diary_eval/live_ui.py --fixture
+python3 -B scripts/diary_eval/live_ui.py --fixture --locale en
 npm test
 ```

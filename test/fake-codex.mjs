@@ -155,7 +155,7 @@ createInterface({input:process.stdin}).on('line',line=>{
     ]};
     output=typeof plan==='string'?plan:JSON.stringify(plan);
    }
-   if(options.emptyTurnNumber!==current.number)emit({method:'item/completed',params:{threadId:p.threadId,turnId:current.id,item:{type:'agentMessage',id:'fixture-result-'+process.pid+'-'+current.number,text:output}}});
+   if(options.emptyTurnNumber!==current.number)emit({method:'item/completed',params:{threadId:p.threadId,turnId:current.id,item:{type:'agentMessage',id:'fixture-result-'+process.pid+'-'+current.number,text:output,...(options.commentaryOnly?{phase:'commentary'}:{})}}});
    emit({method:'turn/completed',params:{threadId:p.threadId,turn:{id:current.id,status:failed?'failed':'completed',error:failed?{message:'Fixture failed turn '+current.number}:null}}});
   },(workQuestPlan?control.workQuestDelay:undefined)??control.turnDelay??80);
  }

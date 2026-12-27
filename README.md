@@ -24,6 +24,12 @@ In A2ACraft 0.4.40 for Mac, use **View → Set Gemini API Key…** or **View →
 
 See the [acceptance criteria and Google integration research (Japanese)](docs/chat-experience.ja.md).
 
+## Open an exchange diary (development build)
+
+In the village, open **Resident conversations → Exchange diary & family**. Choose two residents. After they marry, each contributes a passage from their chat. Their child starts with a question connecting two words from those pages. Chat with the child, record a shared project and a solo achievement, then help them move into their own home.
+
+After the move, you can write **A letter home** as the child. Choose something you once said and add what you think today. You can seal one letter per diary. Keep it there or open it as a draft in a parent’s chat. If you send it unchanged, reopen the diary to keep a passage from the reply. [Diary rules (Japanese)](docs/exchange-diary-frd.ja.md)
+
 ## Use a resident’s work in their building
 
 On Mac, you can give one resident a job without forming a team.
