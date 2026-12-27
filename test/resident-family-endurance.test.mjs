@@ -103,7 +103,14 @@ test('ED-02–09 two generations survive concurrent commands, retries and restar
   async function checkpoint() {
     const label = `checkpoint ${totals.restarts+1}, ${books.size} households`;
     const before=await view();
+    // Live state can say "completed" before the last atomic rename. Reading
+    // the inbox waits for pending writes without forcing another chat save.
+    const early = await readFile(file,'utf8');
+    const live = JSON.stringify((await f.state()).conversations);
+    await post('inbox');
     const rows=await readFile(file,'utf8');
+    assert.ok(rows===live,`${label}: last completed turn was not persisted`);
+    if(early!==rows) t.diagnostic(`${label}: observed pending write before inbox barrier`);
     assert.equal(before.families.length,books.size,label);
     for(const b of before.families) assert.deepEqual(b,books.get(b.id),`${label}: family ${b.id}`);
     const persisted=JSON.parse(rows);

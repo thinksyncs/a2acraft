@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../../',import.meta.url));
 export async function soak(minutes, check) {
   assert.ok(Number.isSafeInteger(minutes) && minutes>=1 && minutes<=1440);
   const start=performance.now(), elapsed=()=>Math.round((performance.now()-start)/1000);
-  const durations=[], totals={};
+  const durations=[], totals={pendingWritesObserved:0};
   const env={...process.env,NO_COLOR:'1'};
   // Child suites have their own runner and may never start a nested soak.
   for(const key of ['DIARY_SOAK_MINUTES','NODE_TEST_CONTEXT','FORCE_COLOR']) delete env[key];
@@ -36,6 +36,7 @@ export async function soak(minutes, check) {
     for(const key of ['fail','cancelled','skipped','todo'])assert.ok(out.includes('# '+key+' 0'),key);
     const report=JSON.parse(out.match(/\{"households":\d+[^\n]+?\}/)?.[0]||'null');
     assert.equal(report?.households,36);
+    totals.pendingWritesObserved+=(out.match(/observed pending write before inbox barrier/g)||[]).length;
     for(const key of ['households','restarts','turns','duplicateBirthsRejected','retriesRejected','readChecks'])
       totals[key]=(totals[key]||0)+report[key];
     const seconds=Math.round((performance.now()-before)/100)/10;
