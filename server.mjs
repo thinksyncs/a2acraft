@@ -34,6 +34,7 @@ import {TeamsDraftStore} from './teams-drafts.mjs';
 import {TodoStore} from './todos.mjs';
 import {EncounterRunner} from './encounter-runner.mjs';
 import {ResidentTwinService} from './resident-twin-service.mjs';
+import {question,voice} from './resident-voice.mjs';
 import {familyView,transitionFamily} from './resident-family.mjs';
 import {AdventureStore,adventureRequest} from './adventure.mjs';
 import {DiscoveryStore} from './discovery-store.mjs';
@@ -211,7 +212,13 @@ function familyChildChat(family,child,now){
  assignCharacterNames([...conversations.map(({characterName})=>({characterName})),chat],{locale:child.locale});
  return chat;
 }
-function persistResidentFamily(input){
+async function persistResidentFamily(input){
+ // Test every lesson before queueing a write. The revision is checked again
+ // in the queue, so a concurrent save invalidates this candidate.
+ if(input.action==='teachVoice'){
+  const {family}=transitionFamily(conversations,input,{now:Date.now()});
+  await voice(family.voiceLessons);
+ }
  // Check revision and source evidence *inside* the regular chat write queue.
  // A committed page and a newborn must always be in the same snapshot.
  const update=writing.catch(()=>{}).then(async()=>{
@@ -1396,6 +1403,13 @@ const server=http.createServer(async(req,res)=>{
    }
    const b=await body(req,p==='/api/history/codex/file'?MAX_CODEX_HISTORY_BYTES*6+4096:p==='/api/reports/save'?650000:65536);
    if(p==='/api/resident-twin/configure')return json(res,200,await residentTwin.configure(b));
+   if(p==='/api/resident-voice'){
+    const book=conversations.find(c=>c.family?.id===b.id && c.family)?.family;
+    if(!book?.childId || book.revision!==b.revision ||
+       !conversations.some(c=>c.id===book.childId && c.familyOriginId===book.id))
+      throw Error('日記を更新してください。 / Refresh the diary.');
+    return json(res,200,{answer:await voice(book.voiceLessons??[],question(b.prompt))});
+   }
    if(p==='/api/resident-family')return json(res,200,await persistResidentFamily(b));
    if(p==='/api/resident-twin/run')return json(res,200,await residentTwin.run());
    if(p==='/api/rail/timetable'){

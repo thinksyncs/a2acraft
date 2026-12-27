@@ -69,3 +69,24 @@
 #family-page .family-excerpt {margin:0 0 12px;padding:8px 10px;border-left:3px solid #bca475;color:#ffe6b5}
 #family-page [data-family-action=reset] {margin-top:9px}
 #family-page :is([data-family-action=accept],[data-family-action=birth],[data-family-action=leave]) {color:#102529;background:#edce90}
+
+#resident-family .family-voice {
+  margin:12px 0;
+  padding:10px 14px;
+  border:1px solid #77988c;
+  border-radius:9px;
+  background:#102529;
+}
+#resident-family .family-voice summary {
+  padding:8px 0;
+  color:#ffe0a0;
+  font-weight:700;
+  cursor:pointer;
+}
+#resident-family .family-voice input[type=checkbox] {
+  display:inline-block;
+  width:22px;
+  min-height:22px;
+  margin:8px;
+  vertical-align:middle;
+}
