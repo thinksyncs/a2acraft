@@ -64,7 +64,7 @@ DIARY_TEST_RPC_TIMEOUT=1 DIARY_SOAK_MINUTES=30 node --test --test-reporter=spec 
 
 ## 再実行
 
-Quint の型・状態検査と17列の照合は既存のモデル用CI、Node の機能試験はデスクトップ用CIで実行される。Apalache と交換日記の画面試験の個別コマンドも以下に示す。実行には Java 21、Node.js 24、Python Playwright と Chromium を使用する。
+Quint の型・状態検査と19通りの操作列の照合は既存のモデル用CI、Node の機能試験はデスクトップ用CIで実行される。Apalache と交換日記の画面試験の個別コマンドも以下に示す。実行には Java 21、Node.js 24、Python Playwright と Chromium を使用する。
 
 ```sh
 cd formal
