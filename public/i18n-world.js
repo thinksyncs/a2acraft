@@ -1,6 +1,20 @@
 import {applyTranslations, getLocale, onLocaleChange, registerMessages, t} from './i18n.js';
 
 const english = {
+  "この会話で GPT を選び、日記からもう一度相談を開いてください。": "Choose GPT in this chat, then reopen the question in the diary.",
+  "日記に相談を置きました。まだ送信していません。": "Question saved in the diary. Nothing has been sent.",
+  "日記の相談を閉じました。": "Question closed in the diary.",
+  "{name}への相談": "Question for {name}",
+  "{name}からのひとこと（GPT）": "A word from {name} (GPT)",
+  "返事は親の会話の一節です。覚えてほしいときは、下で短い返事を教えてください。": "This is an excerpt from the parent’s chat. To teach HimePiyo, enter a short reply below.",
+  "親の会話で GPT を選び、下書きを確認して送信してください。利用枠や料金がかかり、親の会話履歴も使われることがあります。": "Select GPT in the parent’s chat, review the draft, then send. This may use the parent’s chat history and count toward billing or usage limits.",
+  "親の会話に下書きを置く": "Draft in the parent’s chat",
+  "文面を変えずに送信してから日記を更新すると、ここに返事が届きます。": "Send the draft unchanged and refresh the diary to see the reply here.",
+  "日記の相談を閉じる": "Close question in diary",
+  "閉じても親の会話や下書きは残ります。": "The parent’s chat and drafts will remain.",
+  "まだ教わってないよ。親に聞いてみてもいい？": "I haven’t learned this yet. Can I ask a parent?",
+  "どちらか一人を選ぶと、相談をこの日記に残します。まだ送信しません。": "Choose a parent to save this question in the diary. Nothing will be sent yet.",
+  "{name}に相談する": "Ask {name}",
   "巣立ちの手紙": "A letter home",
   "親の会話にあった話題が含まれることがあります。内容を確かめてください。": "The reply may mention earlier parts of this parent’s chat. Check the passage before keeping it.",
   "自分か、この手紙を書いた子に操作を切り替えてください。": "Switch to yourself or the child who wrote this letter.",

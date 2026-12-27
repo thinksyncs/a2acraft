@@ -74,7 +74,10 @@ createInterface({input:process.stdin}).on('line',line=>{
  }
  if(m.method==='account/logout'){loggedIn=false;loginId=null;}
  if(m.method==='account/rateLimits/read')result={rateLimits:{limitId:'codex',primary:{usedPercent:Number.isInteger(control.quotaAfter)&&completedTurns>=control.quotaAfter?99:turnNumber>0&&control.quotaUpdateBeforeTurnStarted!==undefined?control.quotaUpdateBeforeTurnStarted:control.quotaUsedPercent??20,windowDurationMins:300,resetsAt:Math.floor(Date.now()/1000)+3600}}};
- if(m.method==='model/list')result={data:[{model:'fixture-model',displayName:'Fixture',supportedReasoningEfforts:[{reasoningEffort:'medium'}]}],nextCursor:null};
+ if(m.method==='model/list'){
+  result={data:[{model:'fixture-model',displayName:'Fixture',supportedReasoningEfforts:[{reasoningEffort:'medium'}]}],nextCursor:null};
+  if(control.gptParent)result.data.push({...result.data[0],model:'gpt-fixture',displayName:'GPT fixture'});
+ }
  if(m.method==='skills/list')result={data:[{cwd:p.cwds[0],errors:[],skills:(control.skills||[
   {name:'code-review',description:'コードを読んで調べる。',path:'/fixture/skills/code-review/SKILL.md'},
   {name:'shared-gmail-workflow',description:'一通ずつメールを送信する。',path:'/fixture/skills/mail/SKILL.md'},

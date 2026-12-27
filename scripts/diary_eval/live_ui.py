@@ -30,7 +30,7 @@ PARENTS = [
 ]
 
 
-def run(page, locale):
+def run(page, locale, fixture=False):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.emulate_media(reduced_motion="reduce")
@@ -250,6 +250,42 @@ def run(page, locale):
     button("askVoice").click()
     expect(voice.locator('[role="status"]')).to_contain_text("「つきのたね！」", timeout=20000)
     assert family() == final
+    if fixture:
+        # HP-07–11. The parent can advise without consuming the child's
+        # letter or adding a lesson. No real GPT transport is installed.
+        expect(button("askParent")).to_have_count(0)
+        question = "そらはなぜあおい？"
+        field("prompt").fill(question)
+        button("askVoice").click()
+        expect(button("askParent")).to_have_count(2, timeout=20000)
+        field("prompt").fill("ちがうしつもん")
+        expect(button("askParent")).to_have_count(0)
+        field("prompt").fill(question)
+        button("askVoice").click()
+        expect(button("askParent")).to_have_count(2, timeout=20000)
+        button("askParent").first.click()
+        expect(button("draftParent")).to_be_visible()
+        consultation = family()["consultation"]
+        assert consultation["parentId"] == "a" and consultation["prompt"] == question
+        stage("independent")
+        button("draftParent").click()
+        expect(prompt).to_have_value(consultation["text"])
+        assert len(next(c for c in d.state() if c["id"] == "a")["messages"]) == 1
+        with page.expect_response(d.origin + "/api/responses/send") as sent:
+            page.locator("#send-btn").click()
+        assert sent.value.ok, sent.value.text()
+        back_to_diary()
+        expect(area.locator(".family-advice")).to_have_text("空の青は光の散らばり方で決まるよ。")
+        expect(field("prompt")).to_have_value(question)
+        expect(button("draftParent")).to_have_count(0)
+        button("closeParent").click()
+        expect(area.locator(".family-consultation")).to_have_count(0)
+        after = family()
+        assert "consultation" not in after and "parentAdvice" not in after
+        assert after["letter"] == final["letter"] and after["voiceLessons"] == final["voiceLessons"]
+        assert after["revision"] == final["revision"] + 2
+        assert len(next(c for c in d.state() if c["id"] == "a")["messages"]) == 3
+        print("Passed HimePiyo parent consultation via simulated Responses", locale)
     assert d.peer.calls == 3 and not errors, errors
     print("Passed local HimePiyo lesson, draft retention and recall after reload", locale)
     print("Letter home", letter["text"])
@@ -265,12 +301,13 @@ def main():
     args = parser.parse_args()
     d.exe = args.executable.resolve()
     replies = ["図書館にロッカーを作ろう。", "箱を組み立てた。", "鍵のない棚も試そう。明日、一緒に。"]
+    parents = [dict(PARENTS[0], apiProvider="responses"), PARENTS[1]] if args.fixture else PARENTS
     stub = patch.object(d, "complete", side_effect=replies) if args.fixture else nullcontext()
     chromium = os.environ.get("CHROMIUM_PATH") or shutil.which("chromium")
     with (
         stub,
         d.inference(fixture=args.fixture),
-        d.server(PARENTS),
+        d.server(parents, parent_fixture=args.fixture),
         sync_playwright() as pw,
         pw.chromium.launch(executable_path=chromium) as browser,
     ):
@@ -283,7 +320,7 @@ def main():
             lambda r: r.continue_() if r.request.url.startswith(d.origin + "/") else r.abort(),
         )
         print("Chromium", browser.version, "fixture" if args.fixture else "Qwen " + d.EXPECTED)
-        run(context.new_page(), args.locale)
+        run(context.new_page(), args.locale, args.fixture)
 
 
 if __name__ == "__main__":

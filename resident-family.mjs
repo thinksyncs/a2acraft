@@ -1,7 +1,8 @@
 // A player-directed book is independent of automatic pair selection. These
 // functions never mutate conversations. The server commits the returned family
 // and (only on birth) a fresh, isolated conversation in one snapshot.
-import {lessons} from './resident-voice.mjs';
+import {lessons, question as voiceQuestion} from './resident-voice.mjs';
+import {normalize as voiceKey} from './resident-himepiyo.mjs';
 import {createHash} from 'node:crypto';
 import {redactHistoryText, visibleHistoryText} from './codex-history.mjs';
 import {mapTranscriptText} from './public/world-dialogue.js';
@@ -120,9 +121,14 @@ function letterOptions(book, child) {
   });
 }
 
-function replyOptions(book, parent) {
-  const letter = book.letter;
-  if (!letter || letter.reply || book.stage !== 'independent' || busy(parent) ||
+export function suggestParent(book, prompt) {
+  return !book.consultation && !(book.voiceLessons ?? []).some(([q]) => voiceKey(q) === voiceKey(prompt));
+}
+
+// A consultation is open from birth and does not consume the letter home.
+function replyOptions(book, parent, consultation = false) {
+  const letter = consultation ? book.consultation : book.letter;
+  if (!letter || letter.reply || (!consultation && book.stage !== 'independent') || busy(parent) ||
       parent.id !== letter.parentId || !book.parentIds.includes(parent.id) ||
       !Number.isSafeInteger(letter.checkpoint) || letter.checkpoint < 0) return [];
   // Do not join an earlier request to an unrelated answer. Messages before
@@ -135,7 +141,11 @@ function replyOptions(book, parent) {
       if (m.replyTurnId && !answers.has(m.replyTurnId)) answers.set(m.replyTurnId, m);
     } else if (m.role === 'user') {
       const answer = answers.get(m.replyTurnId);
-      if (sameTurn(m, answer) && quotableAnswer(answer) && (!latest || (parent.status === 'completed' && !parent.error)) &&
+      const fromParent = !consultation || (letter.id && m.parentConsultId === letter.id &&
+        /^gpt-/i.test(m.parentConsultModel ?? '') &&
+        (!answer?.origin || (answer.origin === 'responses' && answer.provider === 'openai' &&
+          answer.model === m.parentConsultModel)));
+      if (fromParent && sameTurn(m, answer) && quotableAnswer(answer) && (!latest || (parent.status === 'completed' && !parent.error)) &&
           m.text === letter.text && visible(m) && !m.scheduleId && !m.partyQuestId && !m.steer &&
           (!m.sentAs || m.sentAs.conversationId === book.childId) && !m.teamsDraftId &&
           !m.attachments?.length && !m.contextIds?.length) {
@@ -172,7 +182,10 @@ export function familyView(chats) {
     const letters = book.stage === 'independent' ? {
       letterOptions:letterOptions(book, child), replyOptions:replyOptions(book, people.get(book.letter?.parentId))
     } : {};
-    return {...book, ...letters, options, canGrow:Boolean(exchange(book, child)), ...(child ? {childName:nameOf(child)} : {})};
+    const advice = book.consultation ? {
+      parentAdvice:replyOptions(book, people.get(book.consultation.parentId), true)[0] ?? null
+    } : {};
+    return {...book, ...letters, ...advice, options, canGrow:Boolean(exchange(book, child)), ...(child ? {childName:nameOf(child)} : {})};
   });
   return {families, candidates};
 }
@@ -271,7 +284,21 @@ export function transitionFamily(chats, input, {now, familyId, childId}) {
     return {family, child:born};
   } else {
     require(!busy(child) && child.familyOriginId === current.id);
-    if (action === 'teachVoice') {
+    if (action === 'askParent') {
+      const parent = people.get(input.parentId);
+      require(actorId === child.id && child.id === current.childId &&
+        current.parentIds.includes(input.parentId) && !busy(parent) && !parent.project);
+      const prompt = voiceQuestion(field(input.prompt,48));
+      require(suggestParent(current,prompt), '相談を閉じるか、問いを選び直してください。', 'Close the open question or choose another prompt.');
+      const text = (input.locale ?? current.locale) === 'en'
+        ? `HimePiyo asks (#${family.revision})\n${prompt}\nPlease explain it to me in one short sentence.`
+        : `姫ピヨからの相談（${family.revision}）\n${prompt}\nわたしにもわかるように、短いひとことで教えて。`;
+      family.consultation = {id:current.id + '/' + family.revision, parentId:parent.id,
+        checkpoint:parent.messages.length, prompt, text};
+    } else if (action === 'closeParent') {
+      require(actorId === child.id && current.consultation);
+      delete family.consultation;
+    } else if (action === 'teachVoice') {
       family.voiceLessons=lessons(current.voiceLessons??[],field(input.prompt,48),field(input.answer,24));
     } else if (action === 'resetVoice') {
       delete family.voiceLessons;

@@ -8,7 +8,6 @@ for (const model of models) {
   // The composition imports all five component suites. Run those only once.
   const filter = model === 'village' ? ['--match', '^village.*Test$'] : [];
   execFileSync('quint', ['test', file, '--backend=typescript', ...filter], {stdio: 'inherit'});
-  if (model === 'parent') continue;
   const test = model === 'encounters' ? 'conformance.mjs' : model + '.mjs';
   execFileSync(process.execPath, [test], {stdio: 'inherit', timeout: 60000});
 }

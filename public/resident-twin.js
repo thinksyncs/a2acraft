@@ -58,7 +58,9 @@ export function initResidentTwin({api, getState, getChats, onState, onOpenChat, 
   const openChat = id => { dialog.close(); onOpenChat(id); };
 
   const visit = id => { dialog.close(); onVisitBirth(id); };
-  const draftLetter = onDraftLetter && ((id,text,childId) => { dialog.close(); onDraftLetter(id,text,childId); });
+  const draftLetter = onDraftLetter && ((id,text,childId,consultation=false) => {
+    dialog.close(); onDraftLetter(id,text,childId,consultation);
+  });
   const diary = initFamilyDiary({api, openChat, draftLetter, visit:onVisitBirth && visit, demo});
 
   function row(chat, work) {

@@ -159,7 +159,7 @@ class LocalPeer(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def server(rows):
+def server(rows, *, parent_fixture=False):
     global origin
     with tempfile.TemporaryDirectory(prefix="diary-eval-") as tmp:
         folder = Path(tmp)
@@ -186,8 +186,11 @@ http.request=function(opts,...args){{
   return req.call(this,opts,...args);
 }};"""
         )
+        node = ["node", "--import", str(pre)]
+        if parent_fixture:
+            node.extend(["--import", str(root / "test/fixtures/parent-gpt.mjs")])
         proc = subprocess.Popen(
-            ["node", "--import", str(pre), "server.mjs"],
+            [*node, "server.mjs"],
             cwd=root,
             stdout=subprocess.PIPE,
             text=True,
@@ -197,6 +200,7 @@ http.request=function(opts,...args){{
                 "HOME": tmp,
                 "CHAT_UI_DATA_DIR": tmp,
                 "CODEX_BIN": str(root / "test/fake-codex.mjs"),
+                **({"A2ACRAFT_OPENAI_API_KEY": "sk-synthetic-parent"} if parent_fixture else {}),
             },
         )
         try:

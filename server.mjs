@@ -35,7 +35,7 @@ import {TodoStore} from './todos.mjs';
 import {EncounterRunner} from './encounter-runner.mjs';
 import {ResidentTwinService} from './resident-twin-service.mjs';
 import {question,voice} from './resident-voice.mjs';
-import {familyView,transitionFamily} from './resident-family.mjs';
+import {familyView,transitionFamily,suggestParent} from './resident-family.mjs';
 import {AdventureStore,adventureRequest} from './adventure.mjs';
 import {DiscoveryStore} from './discovery-store.mjs';
 import {agentExchange} from './agent-exchange.mjs';
@@ -409,7 +409,18 @@ function rpc(method,params={}){return new Promise((resolve,reject)=>{
 // A failed or interrupted Codex turn may leave visible text. A later
 // success must not turn a fragment into a diary milestone or a reply.
 function tracksDiaryTurns(c){
- return c.familyOriginId||conversations.some(({family})=>family?.letter?.parentId===c.id&&!family.letter.reply);
+ return c.familyOriginId||conversations.some(({family})=>family?.consultation?.parentId===c.id||
+  (family?.letter?.parentId===c.id&&!family.letter.reply));
+}
+// Check the actual send path again. The parent can switch providers after
+// the player placed the question in the normal composer.
+function parentConsultation(c,text,mode,model){
+ const open=conversations.find(({family})=>family?.consultation&&family.consultation.parentId===c.id&&family.consultation.text===text)?.family.consultation;
+ if(!open)return {};
+ if(!(mode==='responses'||(mode==='online'&&state.account?.type==='chatgpt'))||
+    !/^gpt-/i.test(model)||c.project||c.workMode==='work')
+  throw Error('親の会話で GPT を選んでください。 / Select GPT in the parent’s chat.');
+ return {parentConsultId:open.id,parentConsultModel:model};
 }
 function assistantItem(c,id){
  const item={id,role:'assistant',text:'',createdAt:Date.now()};
@@ -668,6 +679,7 @@ async function submitLocalConversation(c,b,provider=null){
  const text=b.text.trim();
  return deliverSend(c,{kind:mode,requestId:b.requestId,model:b.model,text,senderId:b.senderId},async receipt=>{
   const attribution=senderAttribution(b.senderId);
+  const consultation=parentConsultation(c,text,mode,b.model);
   if(closing||providerChanges.has(c.id)||(conversationApiProvider(c)||state.executionMode)!==mode)throw Error('Reply mode changed. Select the provider again.');
   if(historyImportIds.has(c.id))throw Error('履歴の保存が終わるまでお待ちください。');
   if(!cloud&&c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
@@ -691,7 +703,7 @@ async function submitLocalConversation(c,b,provider=null){
     // Local and API providers commit both sides together, without a Codex RPC.
     const pair=tracksDiaryTurns(c)?{replyTurnId:randomUUID()}:{};
     const now=Date.now(),messages=[...c.messages,
-     {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution,...pair},
+     {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution,...pair,...consultation},
      {id:randomUUID(),role:'assistant',text:reply,createdAt:now,...pair,origin:cloud?mode:'local-ai',provider:cloud?(mode==='gemini'?'google':'openai'):b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
     const patch={messages,...(cloud?{}:{localModel:b.model}),updatedAt:now,status:'completed',error:null,activity:{...c.activity,completedAt:now}};
     // Commit both messages and the idempotency receipt before exposing success.
@@ -732,6 +744,7 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
  if(c.migration&&c.migration.shareApproved!==true&&approval!==(c.migration.sourceDigest||String(c.migration.importedAt??'')))throw Error('取り込んだこの会話の履歴をAIに共有するには、内容を確認して送信してください。');
  if(c.migration&&(partyStep||scheduled))throw Error('取り込み履歴は自動実行できません。会話を開いて送信してください。');
  assertMapChatRecipient(mapSquadId,c);
+ const consultation=scheduled||partyStep?{}:parentConsultation(c,text,'online',model);
  const scope=conversationWorkspaces.snapshot(c,{readOnly:Boolean(partyStep||scheduled)||mapSquadId!==undefined});
  if(projects?.active.size)throw Error('projectの隊が作業中です。相談への回答はprojectの会話から送れます。');
  assertBoardAvailable(partyStep?.questId===parties.currentId?parties.state.quest?.board?.attemptId:null);
@@ -771,7 +784,7 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
   if(c.migration){c.migration.contextSent=true;c.migration.shareApproved=true;}
   consumeShot(c,skills);
   const pair=tracksDiaryTurns(c)?{replyTurnId:r.turn.id}:{};
-  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),...pair,...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(residentContext?.sentAs?{sentAs:residentContext.sentAs}:{}),...(scheduled?{scheduleId:scheduled.id,scheduleAttemptId:scheduled.attemptId}:{}),...(partyStep?{partyQuestId:partyStep.questId,partyStepId:partyStep.stepId,partyRole:partyStep.role}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});c.model=model;await changed(c);
+  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),...pair,...consultation,...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(residentContext?.sentAs?{sentAs:residentContext.sentAs}:{}),...(scheduled?{scheduleId:scheduled.id,scheduleAttemptId:scheduled.attemptId}:{}),...(partyStep?{partyQuestId:partyStep.questId,partyStepId:partyStep.stepId,partyRole:partyStep.role}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});c.model=model;await changed(c);
   await commitAttachments(rows);await attachContexts(contexts);
   if(c.status==='starting'){c.turnId=r.turn.id;c.status='running';changed(c);}
   return r.turn.id;
@@ -1432,7 +1445,8 @@ const server=http.createServer(async(req,res)=>{
     if(!book?.childId || book.revision!==b.revision ||
        !conversations.some(c=>c.id===book.childId && c.familyOriginId===book.id))
       throw Error('日記を更新してください。 / Refresh the diary.');
-    return json(res,200,{answer:await voice(book.voiceLessons??[],question(b.prompt))});
+    const prompt=question(b.prompt);
+    return json(res,200,{answer:await voice(book.voiceLessons??[],prompt),suggestParent:suggestParent(book,prompt)});
    }
    if(p==='/api/resident-family')return json(res,200,await persistResidentFamily(b));
    if(p==='/api/resident-twin/run')return json(res,200,await residentTwin.run());

@@ -6,6 +6,7 @@ const stages={proposed:'求婚中',married:'結婚',infant:'幼児',child:'子�
 const skills={research:'調査',build:'ものづくり',design:'設計',review:'検討'};
 const outlooks={inventor:'発明家',explorer:'探検家',helper:'人を助けるのが好き'};
 const reports={
+  askParent:'日記に相談を置きました。まだ送信していません。',closeParent:'日記の相談を閉じました。',
   teachVoice:'ことばを覚えました。',resetVoice:'初めのことばに戻しました。',
   letter:'手紙を日記に残しました。まだ送信していません。',answerLetter:'返事を日記に挟みました。',
   propose:'求婚の返事を待っています。',accept:'二人が結婚しました。交換日記の始まりです。',
@@ -236,29 +237,70 @@ function nextStep(f,act) {
   }
 }
 
-function voicePanel(f,act,api) {
+function parentCard(f,act,draftLetter) {
+  const q=f.consultation, name=f.names[f.parentIds.indexOf(q.parentId)];
+  const box=el('section',undefined,'family-consultation');
+  box.append(el('strong',t('{name}への相談',{name})),el('p',q.text,'family-question'));
+  if(f.parentAdvice){
+    box.append(el('strong',t('{name}からのひとこと（GPT）',{name})),
+      el('blockquote',f.parentAdvice.excerpt,'family-advice'),
+      hint('返事は親の会話の一節です。覚えてほしいときは、下で短い返事を教えてください。'));
+  }else{
+    box.append(hint('親の会話で GPT を選び、下書きを確認して送信してください。利用枠や料金がかかり、親の会話履歴も使われることがあります。'));
+    if(draftLetter)box.append(button('draftParent',t('親の会話に下書きを置く'),
+      ()=>draftLetter(q.parentId,q.text,f.childId,true)));
+    box.append(hint('文面を変えずに送信してから日記を更新すると、ここに返事が届きます。'));
+  }
+  box.append(button('closeParent',t('日記の相談を閉じる'),()=>act('closeParent',{actorId:f.childId})),
+    hint('閉じても親の会話や下書きは残ります。'));
+  return box;
+}
+
+function voicePanel(f,act,api,draftLetter) {
   const panel=el('details',undefined,'family-voice'), prompt=input('prompt',48), answer=input('answer',24);
   const pairs=f.voiceLessons??[], output=el('p');
   output.setAttribute('role','status');
+  const offer=el('div');
+  let edit=0;
+  function invalidate(){
+    edit++;
+    output.textContent='';
+    offer.replaceChildren();
+  }
+  prompt.addEventListener('input',invalidate);
   const ask=button('askVoice',t('聞く'),async()=>{
     if(!prompt.reportValidity())return;
     ask.disabled=true;
-    const text=prompt.value;
+    invalidate();
+    const text=prompt.value, submitted=edit;
     output.textContent=t('考え中…');
     try {
       const result=await api('resident-voice',{id:f.id,revision:f.revision,prompt:text});
+      if(submitted!==edit||text!==prompt.value)return;
       output.textContent=text+' → '+f.childName+'「'+result.answer+'」';
+      if(result.suggestParent&&!f.consultation){
+        offer.append(el('strong',t('まだ教わってないよ。親に聞いてみてもいい？')),
+          hint('どちらか一人を選ぶと、相談をこの日記に残します。まだ送信しません。'),
+          row(...f.parentIds.map((parentId,i)=>button('askParent',t('{name}に相談する',{name:f.names[i]}),()=>{
+            if(submitted===edit&&text===prompt.value)act('askParent',{actorId:f.childId,parentId,prompt:text});
+          }))));
+      }
     } catch(error) {
-      output.textContent=error.displayReason||t('日記を更新してください。');
+      if(submitted===edit)output.textContent=error.displayReason||t('日記を更新してください。');
     } finally {ask.disabled=false;}
   });
   const topics=f.traits.interests.map(topic=>button('topic',topic,()=>{
-    prompt.value=topic;prompt.focus();
+    invalidate();prompt.value=topic;prompt.focus();
   }));
   panel.append(el('summary',t('姫ピヨ · {name}のことば',{name:f.childName})+' ('+pairs.length+'/12)'),
     hint('日本語の練習です。聞くだけでは覚えません。教えた組だけをこの日記に保存します。'),
-    row(...topics),field(t('呼びかけ'),prompt),ask,output,
-    field(t('教える返事（ひらがな・姫ピヨ・記号）'),answer),
+    row(...topics),field(t('呼びかけ'),prompt),ask,output,offer);
+  if(f.consultation){
+    panel.open=true;
+    prompt.value=f.consultation.prompt;
+    panel.append(parentCard(f,act,draftLetter));
+  }
+  panel.append(field(t('教える返事（ひらがな・姫ピヨ・記号）'),answer),
     button('teachVoice',t('教える'),()=>{
       if(prompt.reportValidity()&&answer.reportValidity())
         act('teachVoice',{prompt:prompt.value,answer:answer.value});
@@ -289,7 +331,7 @@ function familyPage(page,f,{openChat,visit,draftLetter,api},save) {
     const links=row(button('talk',t('{name}と話す',{name:f.childName}),()=>openChat(f.childId)));
     if(visit)links.append(button('visit',t('地図で見る'),()=>visit(f.childId)));
     if(f.independentAt)page.append(row(familyPicture(f,'independent'),el('h3',t('独立した家 · {name}',{name:f.childName}))));
-    page.append(links,voicePanel(f,act,api));
+    page.append(links,voicePanel(f,act,api,draftLetter));
   }
   page.append(stage,nextStep(f,act));
   if(f.stage==='independent')page.append(letters(f,act,draftLetter));
@@ -307,11 +349,13 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
     if(!data)return;
     // Both panels share a revision. Updating one must not erase an unsent
     // draft in the other. Never persist it or carry it to a different book.
-    const voiceEdit=action==='teachVoice'||action==='resetVoice';
+    const consultEdit=action==='askParent'||action==='closeParent';
+    const voiceEdit=action==='teachVoice'||action==='resetVoice'||consultEdit;
     const letterEdit=action==='letter'||action==='answerLetter';
     const panel=voiceEdit?'.family-letters':letterEdit?'.family-voice':null;
     const previous=panel&&selected===renderedId&&page.querySelector(panel);
     const draft=previous?Array.from(previous.querySelectorAll('[name]'),el=>[el.name,el.value]):[];
+    const voiceDraft=consultEdit&&renderedId===selected?page.querySelector('.family-voice'):null;
     const {families,candidates}=data;
     const current=families.find(f=>f.id===selected);
     const titles=families.map(f=>[f.id,f.names.join(' · ')+' — '+t(stages[f.stage])]);
@@ -323,6 +367,12 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
     page.replaceChildren();
     if(current)familyPage(page,current,{openChat,visit,draftLetter,api},save);
     else proposal(page,candidates,save);
+    if(voiceDraft&&current?.childId){
+      for(const old of voiceDraft.querySelectorAll('[name]')){
+        const control=page.querySelector('.family-voice [name="'+old.name+'"]');
+        if(control)control.value=old.value;
+      }
+    }
     const next=previous&&current&&page.querySelector(panel);
     if(next){
       if(letterEdit)next.open=previous.open;
@@ -357,7 +407,8 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
       const current=data.families.find(f=>f.id===selected);
       status.textContent=action?t(reports[action],{name:current?.childName}):'';
       render(action);
-      if(action==='teachVoice'||action==='resetVoice')page.querySelector('.family-voice').open=true;
+      if(action==='teachVoice'||action==='resetVoice'||action==='closeParent')page.querySelector('.family-voice').open=true;
+      if(action==='askParent')reveal=page.querySelector('.family-consultation');
       if(action==='letter'||action==='answerLetter')reveal=page.querySelector('.family-letter');
       if(action==='birth')reveal=page.querySelector('.family-ink');
       if(action==='leave')reveal=page.querySelector('.family-stage');

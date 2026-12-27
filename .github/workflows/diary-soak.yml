@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/diary-soak.yml'
       - 'scripts/diary_eval/soak.mjs'
+      - 'scripts/diary_eval/live_ui.py'
+      - 'test/fixtures/parent-gpt.mjs'
 
 permissions:
   contents: read
@@ -49,7 +51,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check send routes and provider fixtures
-        run: node --test test/resident-send-integration.test.mjs test/resident-family-providers.test.mjs
+        run: node --test test/resident-send-integration.test.mjs test/resident-family-providers.test.mjs test/resident-family-api.test.mjs
       - name: Exercise the diary in both languages
         run: |
           python3 -m venv "$RUNNER_TEMP/diary-ui"
