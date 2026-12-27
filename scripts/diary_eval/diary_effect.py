@@ -231,10 +231,10 @@ def book_step(book, action, **values):
     return next(x for x in result["families"] if x["id"] == book["id"])
 
 
-def generate():
+def generate(pairs=PAIRS):
     before = peer.calls
     parents = []
-    for i, pair in enumerate(PAIRS):
+    for i, pair in enumerate(pairs):
         for j, w in enumerate(pair):
             id = f"p{i}-{j}"
             parents.append(
@@ -253,7 +253,7 @@ def generate():
             )
     books = []
     with server(parents):
-        for i, pair in enumerate(PAIRS):
+        for i, pair in enumerate(pairs):
             ids = [f"p{i}-0", f"p{i}-1"]
             result = call(
                 "resident-family",
