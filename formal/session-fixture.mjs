@@ -18,6 +18,7 @@ const functions = [
   section('const historyDigest=', '// Cloud execution'),
   section('function requireOnline()', 'const clients='),
   section('async function interrupt(c)', '\n'),
+  section('function tracksDiaryTurns(', 'function assistantItem('),
   section('function conversationApiProvider(', 'async function submitConversation('),
   section('async function submitConversation(c,b)', '\n}\nasync function send(') + '\n}',
   section('async function send(c,text,model,', '\n}\n') + '\n}',
