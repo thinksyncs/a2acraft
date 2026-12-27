@@ -208,3 +208,29 @@ test('ED-01 automatic dialogue and exploration keep their own origin, without a 
   assert.deepEqual(result.families,[]);
   assert.equal(result.candidates.some(item=>item.id===twin.id),false);
 });
+
+test('HP-01–06 local lessons survive restart without starting a provider or growing the child',async t=>{
+  const f=await residents(t), pages=await diary(f);
+  const sample={prompt:'合言葉は？',answer:'つきのたね！'};
+  const ask=book=>f.post('resident-voice',{id:book.id,revision:book.revision,prompt:sample.prompt});
+  const count=(await turns(f)).length;
+  assert.equal((await ask(pages)).status,400);
+  assert.equal((await submit(f,action(pages,'teachVoice',sample))).status,400);
+  const born=await advance(f,pages,'birth');
+  const original=await ask(born);
+  assert.equal(original.status,200);
+  assert.notEqual(original.body.answer,sample.answer);
+  const taught=await advance(f,born,'teachVoice',sample);
+  assert.equal((await submit(f,action(born,'resetVoice'))).status,400);
+  assert.equal((await submit(f,action(taught,'teachVoice',{...sample,answer:'X'}))).status,400);
+  assert.equal((await ask(taught)).body.answer,sample.answer);
+  assert.equal((await turns(f)).length,count);
+  await f.restart({connect:false});
+  const saved=await current(f);
+  assert.equal(saved.revision,taught.revision);
+  assert.equal(saved.stage,'infant');
+  assert.equal(saved.canGrow,false);
+  assert.equal((await ask(saved)).body.answer,sample.answer);
+  const reset=await advance(f,saved,'resetVoice');
+  assert.deepEqual((await ask(reset)).body,original.body);
+});

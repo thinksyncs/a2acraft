@@ -6,6 +6,7 @@ const stages={proposed:'求婚中',married:'結婚',infant:'幼児',child:'子�
 const skills={research:'調査',build:'ものづくり',design:'設計',review:'検討'};
 const outlooks={inventor:'発明家',explorer:'探検家',helper:'人を助けるのが好き'};
 const reports={
+  teachVoice:'ことばを覚えました。',resetVoice:'初めのことばに戻しました。',
   propose:'求婚の返事を待っています。',accept:'二人が結婚しました。交換日記の始まりです。',
   decline:'求婚を断りました。',write:'日記に一節を残しました。',reset:'白紙に戻しました。',
   birth:'三人目の筆跡です。{name}が生まれました。',grow:'初めての会話を記録しました。',
@@ -164,7 +165,45 @@ function nextStep(f,act) {
   }
 }
 
-function familyPage(page,f,{openChat,visit},save) {
+function voicePanel(f,act,api) {
+  const panel=el('details',undefined,'family-voice'), prompt=input('prompt',48), answer=input('answer',24);
+  const pairs=f.voiceLessons??[], output=el('p');
+  output.setAttribute('role','status');
+  const ask=button('askVoice',t('聞く'),async()=>{
+    if(!prompt.reportValidity())return;
+    ask.disabled=true;
+    const text=prompt.value;
+    output.textContent=t('考え中…');
+    try {
+      const result=await api('resident-voice',{id:f.id,revision:f.revision,prompt:text});
+      output.textContent=text+' → '+f.childName+'「'+result.answer+'」';
+    } catch(error) {
+      output.textContent=error.displayReason||t('日記を更新してください。');
+    } finally {ask.disabled=false;}
+  });
+  const topics=f.traits.interests.map(topic=>button('topic',topic,()=>{
+    prompt.value=topic;prompt.focus();
+  }));
+  panel.append(el('summary',t('姫ピヨ · {name}のことば',{name:f.childName})+' ('+pairs.length+'/12)'),
+    hint('日本語の練習です。聞くだけでは覚えません。教えた組だけをこの日記に保存します。'),
+    row(...topics),field(t('呼びかけ'),prompt),ask,output,
+    field(t('教える返事（ひらがな・姫ピヨ・記号）'),answer),
+    button('teachVoice',t('教える'),()=>{
+      if(prompt.reportValidity()&&answer.reportValidity())
+        act('teachVoice',{prompt:prompt.value,answer:answer.value});
+    }));
+  for(const [q,a] of pairs)panel.append(el('p',q+' → '+a));
+  if(pairs.length){
+    const check=el('input');check.type='checkbox';
+    const reset=button('resetVoice',t('ことばをリセット'),()=>act('resetVoice'));
+    reset.disabled=true;
+    check.onchange=()=>{reset.disabled=!check.checked;};
+    panel.append(field(t('この子の教材をすべて消す'),check),reset);
+  }
+  return panel;
+}
+
+function familyPage(page,f,{openChat,visit,api},save) {
   const act=(action,params={})=>save(action,{id:f.id,revision:f.revision,...params});
   const name=f.names.join(' · ');
   const plate=el('h3',f.marriedAt?t('二人の家 · {name}',{name}):name);
@@ -179,7 +218,7 @@ function familyPage(page,f,{openChat,visit},save) {
     const links=row(button('talk',t('{name}と話す',{name:f.childName}),()=>openChat(f.childId)));
     if(visit)links.append(button('visit',t('地図で見る'),()=>visit(f.childId)));
     if(f.independentAt)page.append(row(familyPicture(f,'independent'),el('h3',t('独立した家 · {name}',{name:f.childName}))));
-    page.append(links);
+    page.append(links,voicePanel(f,act,api));
   }
   page.append(stage,nextStep(f,act));
   if(f.childId)page.append(inheritance(f));
@@ -202,7 +241,7 @@ export function initFamilyDiary({api,openChat,visit,demo}) {
     shelf.value=current?.id||'';
     page.dataset.stage=current?.stage||'new';
     page.replaceChildren();
-    if(current)familyPage(page,current,{openChat,visit},save);
+    if(current)familyPage(page,current,{openChat,visit,api},save);
     else proposal(page,candidates,save);
   }
   async function read() {
@@ -228,6 +267,7 @@ export function initFamilyDiary({api,openChat,visit,demo}) {
       const current=data.families.find(f=>f.id===selected);
       status.textContent=action?t(reports[action],{name:current?.childName}):'';
       render();
+      if(action==='teachVoice'||action==='resetVoice')page.querySelector('.family-voice').open=true;
       if(action==='birth')reveal=page.querySelector('.family-ink');
       if(action==='leave')reveal=page.querySelector('.family-stage');
     }catch(error){
