@@ -336,6 +336,27 @@ test('ED-11–13 letters and replies survive failed saves, races, restarts and a
   const saved=await commitOnce(action(sealed,'answerLetter',{actorId:a.id,messageId:option.messageId,
     digest:option.digest,excerpt:'FORGED'}));
   assert.equal(saved.letter.reply.excerpt,answer.text);
+  const persistedParent=JSON.parse(await readFile(file,'utf8')).find(row=>row.id===a.id);
+  const user=persistedParent.messages.find(row=>row.id===saved.letter.reply.userId);
+  assert.ok(user.replyTurnId);
+  assert.equal(user.replyTurnId,answer.replyTurnId);
+  assert.notEqual(orphan.replyTurnId,answer.replyTurnId);
   assert.deepEqual((await view(f)).families.find(row=>row.id===other.id),other);
   assert.deepEqual((await births(f)).map(row=>row.source.conversationId),[child.id]);
+
+  if(process.env.DIARY_SOAK_MINUTES) {
+    const {soak}=await import('../scripts/diary_eval/soak.mjs');
+    const check=async index=>{
+      await talk(f,a.id,'Unrelated follow-up '+index);
+      assert.deepEqual(await readBook(),saved);
+      assert.equal((await submit(f,invalid)).status,400);
+      assert.deepEqual((await births(f)).map(row=>row.source.conversationId),[child.id]);
+      const rows=JSON.parse(await readFile(file,'utf8'));
+      assert.deepEqual(rows.find(row=>row.id===a.id).family.letter,saved.letter);
+      assert.equal(rows.filter(row=>row.familyOriginId===saved.id).length,1);
+    };
+    await soak(Number(process.env.DIARY_SOAK_MINUTES),check);
+    await f.restart();
+    await check('after restart');
+  }
 });

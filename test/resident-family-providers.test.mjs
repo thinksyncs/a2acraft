@@ -48,7 +48,8 @@ function* examples() {
     const prompt = '確認'+depth;
     yield {chats,question,prompt,depth};
     for (const chat of chats) {
-      chat.messages.push({id:'u'+depth,role:'user',text:prompt},{id:'a'+depth,role:'assistant',text:answer});
+      const ids=chat.familyOriginId?{replyTurnId:'t'+depth}:{};
+      chat.messages.push({id:'u'+depth,role:'user',text:prompt,...ids},{id:'a'+depth,role:'assistant',text:answer,...ids});
       chat.status = 'completed';
     }
     if (depth===0) {

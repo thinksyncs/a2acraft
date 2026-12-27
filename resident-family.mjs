@@ -71,6 +71,13 @@ function indexVillage(chats) {
   return {people, books, available, compatible};
 }
 
+// Completion alone cannot identify a request. A timed-out turn/start may
+// leave an answer without its own user row between two ordinary turns.
+function sameTurn(request, answer) {
+  return typeof request.replyTurnId === 'string' && request.replyTurnId.length > 0 &&
+    request.replyTurnId === answer?.replyTurnId;
+}
+
 // A completed, user-driven exchange must start strictly after the checkpoint.
 // An old reply, a scheduled run or a party assignment cannot earn a milestone.
 function exchange(book, child) {
@@ -83,7 +90,7 @@ function exchange(book, child) {
   for (let i = messages.length - 1; i >= start; --i) {
     const m = messages[i];
     if (m.role === 'user') {
-      if (!answer || !visible(m) || m.scheduleId || m.partyQuestId || m.steer || m.sentAs || m.teamsDraftId) return null;
+      if (!sameTurn(m, answer) || !visible(m) || m.scheduleId || m.partyQuestId || m.steer || m.sentAs || m.teamsDraftId) return null;
       return {userId:m.id, answerId:answer.id};
     }
     if (!answer && quotableAnswer(m)) answer = m;
@@ -105,7 +112,9 @@ function letterOptions(book, child) {
     const start = child.messages.findIndex(m => m.id === source.userId && m.role === 'user');
     const end = child.messages.findIndex(m => m.id === source.answerId);
     if (start < 0 || end <= start || child.messages.slice(start + 1, end).some(m => m.role === 'user')) return [];
-    const answer = child.messages[end];
+    const request = child.messages[start], answer = child.messages[end];
+    // Already recorded milestones from before turn tracking pin both message IDs.
+    if ((request.replyTurnId != null || answer.replyTurnId != null) && !sameTurn(request, answer)) return [];
     return quotableAnswer(answer) ? excerpts(child, [answer]).map(option => ({...option, turn})) : [];
   });
 }
@@ -117,19 +126,21 @@ function replyOptions(book, parent) {
       !Number.isSafeInteger(letter.checkpoint) || letter.checkpoint < 0) return [];
   // Do not join an earlier request to an unrelated answer. Messages before
   // sealing never qualify, even if the exact letter was previously typed.
-  let answer, latest = true;
+  const answers = new Map();
+  let latest = true;
   for (let i = parent.messages.length - 1; i >= letter.checkpoint; --i) {
     const m = parent.messages[i];
     if (m.role === 'assistant') {
-      answer ??= m;
+      if (m.replyTurnId && !answers.has(m.replyTurnId)) answers.set(m.replyTurnId, m);
     } else if (m.role === 'user') {
-      if (answer && quotableAnswer(answer) && (!latest || (parent.status === 'completed' && !parent.error)) &&
+      const answer = answers.get(m.replyTurnId);
+      if (sameTurn(m, answer) && quotableAnswer(answer) && (!latest || (parent.status === 'completed' && !parent.error)) &&
           m.text === letter.text && visible(m) && !m.scheduleId && !m.partyQuestId && !m.steer &&
           (!m.sentAs || m.sentAs.conversationId === book.childId) && !m.teamsDraftId &&
           !m.attachments?.length && !m.contextIds?.length) {
         return excerpts(parent, [answer]).map(option => ({...option, userId:m.id}));
       }
-      answer = null;
+      answers.clear();
       latest = false;
     }
   }

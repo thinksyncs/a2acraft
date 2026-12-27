@@ -242,6 +242,12 @@ test('ED-11,12 only an independent child can seal a sourced passage and a separa
     Object.assign(copy[2].messages.find(m=>m.id==='a1'),patch);
     assert.throws(()=>act(copy,'letter',form));
   }
+  const legacy=structuredClone(rows);
+  for(const m of legacy[2].messages) delete m.replyTurnId;
+  assert.deepEqual(bookOf(legacy).letterOptions,letterOptions,'previously recorded milestones still have their pinned sources');
+  const broken=structuredClone(rows);
+  broken[2].messages.find(m=>m.id==='a1').replyTurnId='other';
+  assert.throws(()=>act(broken,'letter',form));
   const texts=new Set();
   for(const stance of ['keep','question','open']) {
     const next=structuredClone(rows);

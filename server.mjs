@@ -401,11 +401,12 @@ function rpc(method,params={}){return new Promise((resolve,reject)=>{
 });}
 // A failed or interrupted Codex turn may leave visible text. A later
 // success must not turn a fragment into a diary milestone or a reply.
+function tracksDiaryTurns(c){
+ return c.familyOriginId||conversations.some(({family})=>family?.letter?.parentId===c.id&&!family.letter.reply);
+}
 function assistantItem(c,id){
  const item={id,role:'assistant',text:'',createdAt:Date.now()};
- if(c.familyOriginId||conversations.some(({family})=>family?.letter?.parentId===c.id&&!family.letter.reply)){
-  item.unconfirmedTurn=true;
- }
+ if(tracksDiaryTurns(c))item.unconfirmedTurn=true;
  c.messages.push(item);
  return item;
 }
@@ -452,13 +453,18 @@ function onMessage(m){
  if(m.method==='item/completed'&&p.item?.type==='agentMessage'){
   const a=c.messages.find(x=>x.id===p.item.id)||assistantItem(c,p.item.id);
   a.text=p.item.text;
-  if(a.unconfirmedTurn&&(p.item.phase==null||p.item.phase==='final_answer'))a.unconfirmedTurn=p.turnId||c.turnId||true;
+  if(a.unconfirmedTurn&&(p.item.phase==null||p.item.phase==='final_answer'))a.unconfirmedTurn=p.turnId||true;
   changed(c);
  }
  if(m.method==='turn/completed'){
   if(c.turnId&&p.turn.id!==c.turnId)return;
   const last=c.messages.at(-1);
-  if(p.turn.status==='completed'&&!p.turn.error&&p.turn.id&&last?.unconfirmedTurn===p.turn.id)delete last.unconfirmedTurn;
+  if(p.turn.status==='completed'&&!p.turn.error&&typeof p.turn.id==='string'&&last?.unconfirmedTurn===p.turn.id){
+   // Completion may precede the turn/start result, or that result may never arrive.
+   // Only the independent acknowledgement below can bind a user row to this answer.
+   last.replyTurnId=p.turn.id;
+   delete last.unconfirmedTurn;
+  }
   c.status=p.turn.status==='completed'?'completed':p.turn.status==='interrupted'?'cancelled':'failed';c.error=p.turn.error?.message||null;c.turnId=null;changed(c);finishPartyTurn(c,p.turn);refresh().catch(()=>{});emit();
   // File indexing is independent of the transcript and must not fail an AI turn.
   residentWork.finish(c).then(updated => {
@@ -675,9 +681,11 @@ async function submitLocalConversation(c,b,provider=null){
     const reply=cloud?turn.answer:await localInference.reply(c,text,b.model,run.controller.signal,()=>{c.status='running';return changed(c);});
     run.controller.signal.throwIfAborted();
     run.saving=true;
+    // Local and API providers commit both sides together, without a Codex RPC.
+    const pair=tracksDiaryTurns(c)?{replyTurnId:randomUUID()}:{};
     const now=Date.now(),messages=[...c.messages,
-     {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution},
-     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,origin:cloud?mode:'local-ai',provider:cloud?(mode==='gemini'?'google':'openai'):b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
+     {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution,...pair},
+     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,...pair,origin:cloud?mode:'local-ai',provider:cloud?(mode==='gemini'?'google':'openai'):b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
     const patch={messages,...(cloud?{}:{localModel:b.model}),updatedAt:now,status:'completed',error:null,activity:{...c.activity,completedAt:now}};
     // Commit both messages and the idempotency receipt before exposing success.
     writing=writing.catch(()=>{}).then(async()=>{
@@ -755,7 +763,8 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
   const r=await rpc('turn/start',{threadId:c.threadId,input:[...importedInput,...(residentContext?.input||[]),...skillInput(skills),...attachments.input(rows),...contextInput(contexts,text)],model,effort,...scope.turn});
   if(c.migration){c.migration.contextSent=true;c.migration.shareApproved=true;}
   consumeShot(c,skills);
-  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(residentContext?.sentAs?{sentAs:residentContext.sentAs}:{}),...(scheduled?{scheduleId:scheduled.id,scheduleAttemptId:scheduled.attemptId}:{}),...(partyStep?{partyQuestId:partyStep.questId,partyStepId:partyStep.stepId,partyRole:partyStep.role}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});c.model=model;await changed(c);
+  const pair=tracksDiaryTurns(c)?{replyTurnId:r.turn.id}:{};
+  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),...pair,...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(residentContext?.sentAs?{sentAs:residentContext.sentAs}:{}),...(scheduled?{scheduleId:scheduled.id,scheduleAttemptId:scheduled.attemptId}:{}),...(partyStep?{partyQuestId:partyStep.questId,partyStepId:partyStep.stepId,partyRole:partyStep.role}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});c.model=model;await changed(c);
   await commitAttachments(rows);await attachContexts(contexts);
   if(c.status==='starting'){c.turnId=r.turn.id;c.status='running';changed(c);}
   return r.turn.id;
