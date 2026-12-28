@@ -34,4 +34,37 @@ module parent {
   run retryTest = assert(after(["chooseB","replyA","orphan","chooseA","otherModel","stale","restart"]) == {target:2,answer:0})
   run reuseTest = assert(after(["chooseA","close","chooseB","replyA","replyB"]) == {target:2,answer:2})
   run negativeControlTest = assert(not(legal({target:1,answer:0},"orphan",{target:1,answer:1})))
+  // One prompt. Phase 0 = closed, 1 = asked, 2 = matching answer.
+  // Entry 0 = unknown, 1 = manually taught, 2 = accepted parent advice.
+  type Lesson = { phase: int, entry: int }
+  pure val emptyLesson = {phase:0, entry:0}
+  pure val actions = Set("ask","answer","manual","reset","accept","dismiss",
+    "stale","invalid","full","trainFailed","saveFailed","restart")
+  pure def teach(s:Lesson, e:str): Lesson =
+    if (e == "ask" and s == emptyLesson) {phase:1,entry:0}
+    else if (e == "answer" and s.phase == 1) {...s,phase:2}
+    else if (e == "manual") {...s,entry:1}
+    else if (e == "reset") {...s,entry:0}
+    else if (e == "dismiss") {...s,phase:0}
+    else if (e == "accept" and s.phase == 2 and s.entry == 0) {phase:0,entry:2}
+    else s
+  pure def safeLesson(s:Lesson,e:str,t:Lesson): bool = and {
+    (t.entry == 2) implies t.phase == 0,
+    (s.entry != 2 and t.entry == 2) implies (s == {phase:2,entry:0} and e == "accept"),
+    (e == "accept" and s != {phase:2,entry:0}) implies t == s,
+    (e == "answer" or e == "ask" or e == "dismiss") implies t.entry == s.entry,
+    (e == "accept" and s == {phase:2,entry:0}) implies t == {phase:0,entry:2},
+    Set("invalid","stale","full","trainFailed","saveFailed","restart").contains(e) implies t == s
+  }
+  pure def growLessons(xs:Set[Lesson]): Set[Lesson] =
+    xs.fold(xs, (acc,s) => acc.union(actions.map(e => teach(s,e))))
+  pure val lessons = growLessons(growLessons(growLessons(Set(emptyLesson))))
+  pure def lessonAfter(trace:List[str]): Lesson = trace.foldl(emptyLesson, (s,e) => teach(s,e))
+  run lessonClosureTest = assert(growLessons(lessons) == lessons and lessons.size() == 7)
+  run lessonSafetyTest = assert(lessons.forall(s => actions.forall(e => safeLesson(s,e,teach(s,e)))))
+  run lessonRetryTest = assert(lessonAfter(["ask","answer","saveFailed","restart","accept","accept","restart"]) == {phase:0,entry:2})
+  run lessonResetTest = assert(lessonAfter(["ask","answer","accept","reset"]) == emptyLesson)
+  run noOverwriteTest = assert(lessonAfter(["ask","manual","answer","accept"]) == {phase:2,entry:1})
+  run noImplicitLessonTest = assert(not(safeLesson({phase:1,entry:0},"answer",{phase:0,entry:2})))
+  run noPartialCommitTest = assert(not(safeLesson({phase:2,entry:0},"saveFailed",emptyLesson)))
 }
