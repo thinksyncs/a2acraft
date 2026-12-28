@@ -121,8 +121,29 @@ function letterOptions(book, child) {
   });
 }
 
+function hasLesson(book, prompt) {
+  return (book.voiceLessons ?? []).some(([q]) => voiceKey(q) === voiceKey(prompt));
+}
+
 export function suggestParent(book, prompt) {
-  return !book.consultation && !(book.voiceLessons ?? []).some(([q]) => voiceKey(q) === voiceKey(prompt));
+  return !book.consultation && !hasLesson(book, prompt);
+}
+
+// Re-read the original question and the first verified excerpt, never a
+// client-supplied draft. A manual lesson can arrive while waiting for GPT.
+function parentLesson(book, people) {
+  const q = book.consultation;
+  if (!q) return {};
+  const advice = replyOptions(book, people.get(q.parentId), true)[0];
+  if (!advice) return {advice:null};
+  if (hasLesson(book, q.prompt)) return {advice, status:'known'};
+  const prior = book.voiceLessons ?? [];
+  if (prior.length >= 12) return {advice, status:'full'};
+  try {
+    return {advice, status:'ready', pairs:lessons(prior, q.prompt, advice.excerpt)};
+  } catch {
+    return {advice, status:'unsupported'};
+  }
 }
 
 // A consultation is open from birth and does not consume the letter home.
@@ -187,9 +208,8 @@ export function familyView(chats) {
     const letters = book.stage === 'independent' ? {
       letterOptions:letterOptions(book, child), replyOptions:replyOptions(book, people.get(book.letter?.parentId))
     } : {};
-    const advice = book.consultation ? {
-      parentAdvice:replyOptions(book, people.get(book.consultation.parentId), true)[0] ?? null
-    } : {};
+    const lesson = parentLesson(book, people);
+    const advice = book.consultation ? {parentAdvice:lesson.advice, parentLessonStatus:lesson.status} : {};
     return {...book, ...letters, ...advice, options, canGrow:Boolean(exchange(book, child)), ...(child ? {childName:nameOf(child)} : {})};
   });
   return {families, candidates};
@@ -296,10 +316,17 @@ export function transitionFamily(chats, input, {now, familyId, childId}) {
       const prompt = voiceQuestion(field(input.prompt,48));
       require(suggestParent(current,prompt), '相談を閉じるか、問いを選び直してください。', 'Close the open question or choose another prompt.');
       const text = (input.locale ?? current.locale) === 'en'
-        ? `HimePiyo asks (#${family.revision})\n${prompt}\nPlease explain it to me in one short sentence.`
-        : `姫ピヨからの相談（${family.revision}）\n${prompt}\nわたしにもわかるように、短いひとことで教えて。`;
+        ? `HimePiyo asks (#${family.revision})\n${prompt}\nPlease answer in one line of Japanese hiragana, up to 24 characters including punctuation.`
+        : `姫ピヨからの相談（${family.revision}）\n${prompt}\nひらがなで、句読点を入れて24文字以内のひとことを教えて。`;
       family.consultation = {id:current.id + '/' + family.revision, parentId:parent.id,
         checkpoint:parent.messages.length, prompt, text};
+    } else if (action === 'learnParent') {
+      require(actorId === child.id && current.consultation);
+      const {advice, pairs} = parentLesson(current, people);
+      require(pairs && advice.messageId === input.messageId && advice.digest === input.digest,
+        'この返事は教えられません。日記を更新してください。', 'Refresh the diary to check the reply and lessons.');
+      family.voiceLessons = pairs;
+      delete family.consultation;
     } else if (action === 'closeParent') {
       require(actorId === child.id && current.consultation);
       delete family.consultation;

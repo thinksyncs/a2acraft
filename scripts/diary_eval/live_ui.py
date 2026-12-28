@@ -50,6 +50,22 @@ def run(page, locale, fixture=False):
         assert area.evaluate("section => section.scrollWidth <= section.clientWidth + 1")
         assert not errors, errors
 
+    def inspect_card(name, card):
+        stage("independent")
+        assert card.evaluate("""c => c.scrollWidth <= c.clientWidth + 1 &&
+            [...c.querySelectorAll("p, strong, button, blockquote")].every(e =>
+                parseFloat(getComputedStyle(e).fontSize) >= (e.matches("blockquote") ? 18 : 16))""")
+        folder = os.environ.get("DIARY_SCREEN_DIR")
+        if fixture and folder:
+            # Only the isolated synthetic story may produce screenshots.
+            size = page.viewport_size
+            try:
+                page.set_viewport_size({**size, "height": 1500})
+                card.evaluate('e => e.scrollIntoView({block:"center", behavior:"instant"})')
+                card.screenshot(path=Path(folder) / f"himepiyo-{name}-{locale}.png")
+            finally:
+                page.set_viewport_size(size)
+
     def open_book():
         page.locator("#village-resident-twin").click()
         if area.get_attribute("open") is None:
@@ -258,6 +274,7 @@ def run(page, locale, fixture=False):
         field("prompt").fill(question)
         button("askVoice").click()
         expect(button("askParent")).to_have_count(2, timeout=20000)
+        inspect_card("before", voice.locator(".family-spoken"))
         field("prompt").fill("ちがうしつもん")
         expect(button("askParent")).to_have_count(0)
         field("prompt").fill(question)
@@ -275,7 +292,11 @@ def run(page, locale, fixture=False):
             page.locator("#send-btn").click()
         assert sent.value.ok, sent.value.text()
         back_to_diary()
-        expect(area.locator(".family-advice")).to_have_text("空の青は光の散らばり方で決まるよ。")
+        learned = "あおいひかりがちらばるからだよ。"
+        expect(area.locator(".family-advice")).to_have_text(learned)
+        expect(button("learnParent")).to_have_text("姫ピヨに教える" if locale == "ja" else "Teach HimePiyo")
+        assert family()["voiceLessons"] == final["voiceLessons"]
+        inspect_card("parent", voice.locator(".family-consultation"))
         expect(field("prompt")).to_have_value(question)
         expect(button("draftParent")).to_have_count(0)
         # A failed request leaves the previous complete exchange as the last
@@ -289,11 +310,28 @@ def run(page, locale, fixture=False):
         else:
             raise AssertionError("the injected service failure was ignored")
         assert family()["parentAdvice"] == advice
-        button("closeParent").click()
+        # HP-12–14. Editing the local form must not change the lesson.
+        field("prompt").fill("べつのしつもん")
+        field("answer").fill("かきかけ")
+        with page.expect_response(d.origin + "/api/resident-voice", timeout=20000) as recall:
+            button("learnParent").click()
+        assert recall.value.request.post_data_json["prompt"] == question
+        assert recall.value.json() == {"answer": learned, "suggestParent": False}
         expect(area.locator(".family-consultation")).to_have_count(0)
+        expect(voice.locator(".family-spoken .family-advice")).to_have_text("「" + learned + "」")
+        expect(field("prompt")).to_have_value("べつのしつもん")
+        expect(field("answer")).to_have_value("かきかけ")
+        inspect_card("after", voice.locator(".family-spoken"))
         after = family()
         assert "consultation" not in after and "parentAdvice" not in after
-        assert after["letter"] == final["letter"] and after["voiceLessons"] == final["voiceLessons"]
+        assert after["letter"] == final["letter"] and after["traits"] == final["traits"]
+        assert after["voiceLessons"] == final["voiceLessons"] + [[question, learned]]
+        reopen("independent")
+        voice.locator("summary").click()
+        field("prompt").fill(question)
+        button("askVoice").click()
+        expect(voice.locator(".family-spoken .family-advice")).to_have_text("「" + learned + "」", timeout=20000)
+        expect(button("askParent")).to_have_count(0)
         assert after["revision"] == final["revision"] + 2
         assert len(next(c for c in d.state() if c["id"] == "a")["messages"]) == 3
         print("Passed HimePiyo parent consultation via simulated Responses", locale)
@@ -324,7 +362,8 @@ def main():
     ):
         ja = args.locale == "ja"
         context = browser.new_context(
-            locale="ja-JP" if ja else "en-US", viewport={"width": 390 if ja else 1080, "height": 844}
+            locale="ja-JP" if ja else "en-US", viewport={"width": 390 if ja else 1080, "height": 844},
+            device_scale_factor=2 if ja else 1,
         )
         context.route(
             "**/*",
