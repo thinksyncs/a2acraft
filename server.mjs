@@ -215,7 +215,7 @@ function familyChildChat(family,child,now){
 async function persistResidentFamily(input){
  // Test every lesson before queueing a write. The revision is checked again
  // in the queue, so a concurrent save invalidates this candidate.
- if(input.action==='teachVoice'){
+ if(input.action==='teachVoice'||input.action==='learnParent'){
   const {family}=transitionFamily(conversations,input,{now:Date.now()});
   await voice(family.voiceLessons);
  }

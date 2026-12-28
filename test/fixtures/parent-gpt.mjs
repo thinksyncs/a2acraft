@@ -11,7 +11,7 @@ globalThis.fetch=async (url,options)=>{
   if(input.at(-1).content==='unrelated failure')return Response.json({}, {status:503});
   assert.equal(input.length,1);
   assert.equal(input[0].role,'user');
-  assert.match(input[0].content,/^(?:姫ピヨからの相談（\d+）\nそらはなぜあおい？\nわたしにもわかるように、短いひとことで教えて。|HimePiyo asks \(#\d+\)\nそらはなぜあおい？\nPlease explain it to me in one short sentence\.)$/u);
+  assert.match(input[0].content,/^(?:姫ピヨからの相談（\d+）\nそらはなぜあおい？\nひらがなで、句読点を入れて24文字以内のひとことを教えて。|HimePiyo asks \(#\d+\)\nそらはなぜあおい？\nPlease answer in one line of Japanese hiragana, up to 24 characters including punctuation\.)$/u);
   return Response.json({status:'completed',output:[{type:'message',
-    content:[{type:'output_text',text:'空の青は光の散らばり方で決まるよ。二文目。'}]}]});
+    content:[{type:'output_text',text:'あおいひかりがちらばるからだよ。二文目。'}]}]});
 };

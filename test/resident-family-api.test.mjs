@@ -432,6 +432,9 @@ test('HP-07–11 a parent can answer without training, growing or disclosing the
   await talk(f,a.id,text,gpt);
   const answered=await current(f);
   assert.match(answered.parentAdvice?.excerpt??'',/Fixture result/);
+  assert.equal(answered.parentLessonStatus,'unsupported');
+  assert.equal((await submit(f,action(answered,'learnParent',{actorId,...answered.parentAdvice}))).status,400);
+  assert.deepEqual(await current(f),answered);
   assert.deepEqual(answered.voiceLessons,taught.voiceLessons);
   assert.deepEqual((await child()).messages,before);
   assert.equal(answered.stage,'infant');
@@ -444,4 +447,68 @@ test('HP-07–11 a parent can answer without training, growing or disclosing the
   assert.notEqual(again.consultation.id,pending.consultation.id);
   assert.equal(again.parentAdvice,null);
   assert.equal((await turns(f)).length,count+3);
+});
+
+test('HP-12–13 a single confirmed excerpt is replayed, saved once and remembered after restart',async t=>{
+  const f=await residents(t), [a,b]=f.chats;
+  const born=await advance(f,await diary(f),'birth');
+  const prompt='そらはなぜあおい？', actorId=born.childId, answer='あおいひかりがちらばるからだよ。';
+  const ask=book=>f.post('resident-voice',{id:book.id,revision:book.revision,prompt});
+  const original=(await ask(born)).body;
+  assert.notEqual(original.answer,answer);
+  await f.update({gptParent:true,parentReply:answer+'別の話。'});
+  await f.restart();
+  const pending=await advance(f,born,'askParent',{actorId,parentId:a.id,prompt});
+  assert.equal((await submit(f,action(pending,'learnParent',{actorId}))).status,400);
+  await talk(f,a.id,pending.consultation.text,{model:'gpt-fixture'});
+  const answered=await current(f), {messageId,digest}=answered.parentAdvice;
+  assert.equal(answered.parentLessonStatus,'ready');
+  assert.equal(answered.parentAdvice.excerpt,answer);
+  assert.equal((await ask(answered)).body.answer,original.answer);
+  assert.equal(answered.voiceLessons,undefined);
+  const count=(await turns(f)).length;
+  const accept=action(answered,'learnParent',{actorId,messageId,digest,prompt:'偽の問い',answer:'うそ'});
+  for(const bad of [{actorId:b.id},{revision:born.revision},{messageId:'other'},{digest:'other'}])
+    assert.equal((await submit(f,{...accept,...bad})).status,400);
+  assert.deepEqual(await current(f),answered);
+
+  const temporary=path.join(f.dir,'data','conversations.tmp');
+  await mkdir(temporary);
+  try {
+    const failure=await submit(f,accept);
+    assert.notEqual(failure.status,200);
+    assert.match(failure.body.error,/Could not save/);
+    assert.deepEqual(await current(f),answered);
+  } finally {await rmdir(temporary);}
+  await f.restart();
+  assert.deepEqual(await current(f),answered);
+  const [saved]=(await save(f,accept)).families;
+  assert.equal((await submit(f,accept)).status,400);
+  assert.equal(saved.revision,answered.revision+1);
+  assert.deepEqual(saved.voiceLessons,[[prompt,answer]]);
+  assert.ok(!saved.consultation&&!saved.parentAdvice);
+  assert.deepEqual(saved.traits,born.traits);
+  assert.equal(saved.stage,born.stage);
+  await f.restart({connect:false});
+  assert.deepEqual(await current(f),saved);
+  assert.deepEqual((await ask(saved)).body,{answer,suggestParent:false});
+  assert.equal((await turns(f)).length,count);
+  const reset=await advance(f,saved,'resetVoice');
+  assert.deepEqual((await ask(reset)).body,original);
+});
+
+test('HP-12 a pending parent answer cannot replace a manually taught normalized question',async t=>{
+  const f=await residents(t), [a]=f.chats;
+  const born=await advance(f,await diary(f),'birth'), actorId=born.childId;
+  await f.update({gptParent:true,parentReply:'あおいひかり。'});
+  await f.restart();
+  const pending=await advance(f,born,'askParent',{actorId,parentId:a.id,prompt:'そら？'});
+  await advance(f,pending,'teachVoice',{prompt:'ソラ！',answer:'ひろいね。'});
+  await talk(f,a.id,pending.consultation.text,{model:'gpt-fixture'});
+  const answered=await current(f);
+  assert.equal(answered.parentLessonStatus,'known');
+  assert.equal((await submit(f,action(answered,'learnParent',{actorId,...answered.parentAdvice}))).status,400);
+  assert.deepEqual(await current(f),answered);
+  const closed=await advance(f,answered,'closeParent',{actorId});
+  assert.deepEqual(closed.voiceLessons,[['ソラ！','ひろいね。']]);
 });

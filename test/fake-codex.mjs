@@ -131,6 +131,7 @@ createInterface({input:process.stdin}).on('line',line=>{
    if(activeTurns.get(p.threadId)!==current)return;activeTurns.delete(p.threadId);completedTurns++;
    const options=controls(),failed=options.failTurnNumber===current.number;
    let output=(failed?'Fixture partial ':'Fixture result ')+current.number+'.'.repeat(options.outputLength||0);
+   if(!failed && options.gptParent && options.parentReply)output=options.parentReply;
    if (options.encounterReplies) {
     const input = (p.input || []).map(item => item.text || '').join('\n');
     const phase = input.match(/A2ACRAFT_ENCOUNTER_(OPENING|REPLY|DECISION)\b/)?.[1];

@@ -105,13 +105,77 @@
   vertical-align:middle;
 }
 
-#resident-family .family-consultation {
-  margin:14px 0;
-  padding:12px;
-  background:#233e39;
-  border-inline-start:3px solid #edce90;
-  border-radius:6px;
+#resident-family .family-voice,
+#resident-family .family-voice :is(input,label,button,p,.history-help,strong) {
+  font-size:max(16px,1rem);
+  line-height:1.65;
+  color:#f6f6e9;
 }
-#resident-family .family-question {white-space:pre-wrap;margin:8px 0}
-#resident-family .family-advice {margin:8px 0;padding:10px;background:#102529;border-radius:6px;color:#ffe0a0}
-#resident-family .family-consultation button {max-width:100%;white-space:normal;margin-block:5px}
+#resident-family .family-voice summary {font-size:max(18px,1.125rem)}
+#resident-family .family-voice label {display:block;margin-top:14px}
+#resident-family .family-voice button {
+  height:auto;
+  min-height:44px;
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  padding:8px 12px;
+  border:1px solid #8fb4a6;
+  border-radius:8px;
+  margin-block:4px;
+}
+#resident-family .family-voice .history-help {margin:10px 0;color:#d3e2d9}
+#resident-family .family-voice :is(.family-consultation,.family-spoken:not(:empty)) {
+  margin:10px 0 16px;
+  padding:clamp(12px,3vw,20px);
+  background:#203b38;
+  border:1px solid #729c90;
+  border-radius:12px;
+}
+#resident-family .family-voice .family-spoken:empty {display:none}
+#resident-family .family-voice .family-question {
+  white-space:pre-wrap;
+  font-size:max(18px,1.125rem);
+  font-weight:600;
+  margin:2px 0 16px;
+  color:#fffdf4;
+}
+#resident-family .family-voice .family-speaker {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding-top:12px;
+  border-top:1px solid #61847a;
+  color:#ffe1a0;
+}
+#resident-family .family-voice .family-speaker :is(.character-portrait,.family-picture) {
+  flex:none;
+  width:40px;
+  height:40px;
+  margin:0;
+}
+#resident-family .family-voice .family-advice {
+  margin:10px 0 14px;
+  padding:12px 14px;
+  border:0;
+  background:#fff3d6;
+  border-radius:3px 12px 12px;
+  color:#402b20;
+  white-space:pre-wrap;
+  font:700 max(20px,1.25rem)/1.7 var(--font-ui);
+  line-break:strict;
+}
+#resident-family .family-voice .family-spoken .family-advice {background:#d9f5e6;color:#143832}
+#resident-family .family-voice .family-spoken :is(.family-speaker,.family-learned) {color:#a6f0cf}
+#resident-family .family-consultation button {display:block;width:100%}
+#resident-family .family-voice :is([data-family-action=learnParent],[data-family-action=askVoice]) {
+  color:#102529;
+  background:#ffdc92;
+  border-color:#ffdc92;
+  font-weight:700;
+}
+#resident-family .family-voice [data-family-action=learnParent] {margin-bottom:10px}
+#resident-family .family-voice :is(.family-consultation,.family-spoken):focus-visible {
+  outline:3px solid #ffe3a1;
+  outline-offset:3px;
+}

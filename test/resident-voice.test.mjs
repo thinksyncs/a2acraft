@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {familyView,transitionFamily} from '../resident-family.mjs';
 import {restore} from '../resident-himepiyo.mjs';
 import {lessons,voice,question} from '../resident-voice.mjs';
 
@@ -18,4 +19,31 @@ test('HP-05 limits and normalized replacement',async()=>{
   for(const text of ['','？？','a'.repeat(49)]) assert.throws(()=>question(text));
   for(const text of ['','¤','猫','あ'.repeat(25)]) assert.throws(()=>lessons([],'猫',text));
   await assert.rejects(voice([['同じ','はい'],['同じ','いいえ']]),/Conflicting/);
+});
+
+test('HP-12 advice is readable even if the excerpt or lesson count prevents teaching',()=>{
+  const chats=['A','B','C'].map(id=>({id,status:'completed',messages:[]}));
+  const book={id:'F',revision:1,stage:'infant',childId:'C',entries:[],parentIds:['A','B'],
+    consultation:{id:'F/1',parentId:'A',prompt:'そら？',text:'question',checkpoint:0}};
+  chats[0].family=book;
+  chats[2].familyOriginId='F';
+  const answer={role:'assistant',id:'a',replyTurnId:'turn',origin:'responses',provider:'openai',model:'gpt-test'};
+  chats[0].messages=[{role:'user',id:'u',text:'question',parentConsultId:'F/1',
+    parentConsultModel:'gpt-test',replyTurnId:'turn'},answer];
+  for(const [text,count,status] of [['あ'.repeat(25),0,'unsupported'],['空。',0,'unsupported'],
+    ['あお。',12,'full'],['あ'.repeat(24),11,'ready']]){
+    answer.text=text;
+    book.voiceLessons=Array.from({length:count},(_,i)=>['問い'+i,'はい']);
+    const [{parentAdvice,parentLessonStatus}]=familyView(chats).families;
+    assert.equal(parentAdvice.excerpt,text);
+    assert.equal(parentLessonStatus,status);
+    const learn=()=>transitionFamily(chats,{id:'F',revision:1,action:'learnParent',actorId:'C',...parentAdvice},{now:1});
+    if(status==='ready'){
+      assert.equal(learn().family.voiceLessons.length,12);
+      answer.text='ちがう。';
+    }
+    assert.throws(learn);
+    assert.equal(book.voiceLessons.length,count);
+    assert.ok(book.consultation);
+  }
 });
