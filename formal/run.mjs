@@ -9,7 +9,7 @@ for (const model of models) {
   const filter = model === 'village' ? ['--match', '^village.*Test$'] : [];
   execFileSync('quint', ['test', file, '--backend=typescript', ...filter], {stdio: 'inherit'});
   // Bundle file and process checks require OS fixtures and run in test/local-bundled.test.mjs.
-  if (model === 'bundled' || model === 'upbringing') continue;
+  if (model === 'bundled') continue;
   const test = model === 'encounters' ? 'conformance.mjs' : model + '.mjs';
   execFileSync(process.execPath, [test], {stdio: 'inherit', timeout: 60000});
 }

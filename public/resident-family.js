@@ -7,7 +7,8 @@ const skills={research:'調査',build:'ものづくり',design:'設計',review:'
 const outlooks={inventor:'発明家',explorer:'探検家',helper:'人を助けるのが好き'};
 const reports={
   askParent:'日記に相談を置きました。まだ送信していません。',closeParent:'日記の相談を閉じました。',
-  learnParent:'姫ピヨが親のひとことを覚えました。',
+  learnParent:'姫ピヨが親のひとことを覚えました。',approveAlias:'同じ意味の聞き方を覚えました。',
+  rememberExperience:'自分の経験を記録しました。',resetExperience:'経験を消して、生まれたときの関心に戻しました。',
   teachVoice:'ことばを覚えました。',resetVoice:'初めのことばに戻しました。',
   letter:'手紙を日記に残しました。まだ送信していません。',answerLetter:'返事を日記に挟みました。',
   propose:'求婚の返事を待っています。',accept:'二人が結婚しました。交換日記の始まりです。',
@@ -249,10 +250,20 @@ function parentCard(f,act,draftLetter) {
   const box=el('section',undefined,'family-consultation');
   if(f.parentAdvice){
     const {messageId,digest,excerpt}=f.parentAdvice;
-    box.append(el('strong',t('姫ピヨからの質問')),el('p',q.prompt,'family-question'),
+    if(q.compare)box.append(el('strong',t('前に教わった質問')),el('p',q.compare.prompt,'family-question'));
+    box.append(el('strong',t(q.compare?'今回の聞き方':'姫ピヨからの質問')),el('p',q.prompt,'family-question'),
       speaker(characterPortrait(q.parentId),t('親の{name}の返事（GPT）',{name})),
       el('blockquote',excerpt,'family-advice'));
-    if(f.parentLessonStatus==='ready'){
+    if(q.compare){
+      if(f.parentLessonStatus==='alias'){
+        box.append(hint('親は同じ意味だと答えました。あなたも同じだと思いますか？'),
+          button('approveAlias',t('同じ意味の聞き方として覚える'),
+            ()=>act('approveAlias',{actorId:f.childId,messageId,digest})));
+      }else{
+        box.append(hint(f.parentLessonStatus==='different'?'親は別の質問だと答えました。答えは共有しません。':
+          '同じ意味とは確認できませんでした。答えは共有しません。'));
+      }
+    }else if(f.parentLessonStatus==='ready'){
       box.append(button('learnParent',t('姫ピヨに教える'),
         ()=>act('learnParent',{actorId:f.childId,messageId,digest})));
     }else{
@@ -274,22 +285,24 @@ function parentCard(f,act,draftLetter) {
   return box;
 }
 
-function showAnswer(output,f,prompt,answer,learned=false) {
+const sourceLabels={parent:'親に教わった答え',alias:'確認した言い換え',manual:'手入力の教材',legacy:'以前の教材・出典不明',
+  unknown:'まだ教わっていない質問です。今のひとことは未確認です。'};
+
+function showAnswer(output,f,prompt,{answer,source},learned=false) {
   output.replaceChildren(el('strong',t(learned?'もう一度、同じ質問':'質問')),
     el('p',prompt,'family-question'),
-    speaker(familyPicture(f,'portrait'),t('姫ピヨの答え')),
-    el('blockquote','「'+answer+'」','family-advice'));
+    speaker(familyPicture(f,'portrait'),t(source==='unknown'?'姫ピヨのつぶやき':'姫ピヨの答え')),
+    el('blockquote','「'+answer+'」','family-advice'),el('p',t(sourceLabels[source]??sourceLabels.legacy),'family-origin'));
   if(learned)output.append(el('strong',t('この答えを覚えました。'),'family-learned'));
 }
 
 // Read back through the model. Keep the user's current input independent
 // from the stored question, even if it changed while the parent replied.
-async function recallLesson(output,f,api) {
-  const [prompt]=f.voiceLessons.at(-1);
+async function recallLesson(output,f,api,prompt) {
   output.textContent=t('考え中…');
   try {
     const result=await api('resident-voice',{id:f.id,revision:f.revision,prompt});
-    showAnswer(output,f,prompt,result.answer,true);
+    showAnswer(output,f,prompt,result,true);
   } catch(error) {
     output.textContent=error.displayReason||t('日記を更新してください。');
   }
@@ -317,19 +330,30 @@ function voicePanel(f,act,api,draftLetter) {
     try {
       const result=await api('resident-voice',{id:f.id,revision:f.revision,prompt:text});
       if(submitted!==edit||text!==prompt.value)return;
-      showAnswer(output,f,text,result.answer);
+      showAnswer(output,f,text,result);
       if(result.suggestParent&&!f.consultation){
         offer.append(el('strong',t('まだ教わってないよ。親に聞いてみてもいい？')),
           hint('どちらか一人を選ぶと、相談をこの日記に残します。まだ送信しません。'),
           row(...f.parentIds.map((parentId,i)=>button('askParent',t('{name}に相談する',{name:f.names[i]}),()=>{
             if(submitted===edit&&text===prompt.value)act('askParent',{actorId:f.childId,parentId,prompt:text});
           }))));
+        const sources=(f.voiceSources??[]).filter(s=>s.kind==='parent'&&s.aliases.length<3);
+        if(sources.length){
+          const pick=choices('compareDigest',[['',t('前の質問を選ぶ')],...sources.map(s=>[s.digest,s.prompt])]);
+          offer.append(field(t('同じことを聞きたかった？'),pick),
+            hint('教えてくれた親に二つの質問を見せて、同じ意味か確かめられます。'),
+            button('compareParent',t('親に聞き方を確かめる'),()=>{
+              if(submitted!==edit||text!==prompt.value||!pick.reportValidity())return;
+              const original=sources.find(s=>s.digest===pick.value);
+              act('askParent',{actorId:f.childId,parentId:original.parentId,prompt:text,compareDigest:original.digest});
+            }));
+        }
       }
     } catch(error) {
       if(submitted===edit)output.textContent=error.displayReason||t('日記を更新してください。');
     } finally {ask.disabled=false;}
   });
-  const topics=f.traits.interests.map(topic=>button('topic',topic,()=>{
+  const topics=f.currentTopics.map(({topic})=>button('topic',topic,()=>{
     invalidate();prompt.value=topic;prompt.focus();
   }));
   panel.append(el('summary',t('姫ピヨ · {name}のことば',{name:f.childName})+' ('+pairs.length+'/12)'));
@@ -345,13 +369,62 @@ function voicePanel(f,act,api,draftLetter) {
       if(prompt.reportValidity()&&answer.reportValidity())
         act('teachVoice',{prompt:prompt.value,answer:answer.value});
     }));
-  for(const [q,a] of pairs)panel.append(el('p',q+' → '+a));
+  for(const [q,a] of pairs){
+    const source=f.voiceSources?.find(s=>s.prompt===q);
+    const label=source?.kind==='parent'?t('{name}に教わったこと',{name:f.names[f.parentIds.indexOf(source.parentId)]}):
+      t(source?.kind==='manual'?sourceLabels.manual:sourceLabels.legacy);
+    const item=el('section',undefined,'family-knowledge');
+    item.append(el('strong',label),el('p',q+' → '+a));
+    for(const alias of source?.aliases??[])item.append(el('p',t('別の聞き方　{prompt}',{prompt:alias.prompt})));
+    panel.append(item);
+  }
   if(pairs.length){
     const check=el('input');check.type='checkbox';
     const reset=button('resetVoice',t('ことばをリセット'),()=>act('resetVoice'));
     reset.disabled=true;
     check.onchange=()=>{reset.disabled=!check.checked;};
     panel.append(field(t('この子の教材をすべて消す'),check),reset);
+  }
+  return panel;
+}
+
+function experiencePanel(f,act){
+  const panel=el('details',undefined,'family-growth'), notes=f.experiences??[];
+  const counts=f.consultationCounts??{opened:0,replied:0,taught:0,linked:0};
+  const next=f.currentTopics[0];
+  const card=el('section',undefined,'family-next-topic');
+  card.append(speaker(familyPicture(f,'portrait'),t('次に試したいこと')),
+    el('p',next?.topic??t('まだ決めていません。'),'family-topic'));
+  if(next)card.append(el('p',t(next.source==='experience'?'自分で試して好きになったこと':'親から受け継いだ関心')));
+  card.append(el('strong',t('生まれたときの関心')),el('p',f.traits.interests.join(' · ')),
+    el('strong',t('親との相談')),el('p',t('日記に置いた相談 {opened}件・終了時に返事を確認 {replied}件',counts)),
+    el('p',t('教わった答え {taught}件・確認した言い換え {linked}件',counts)));
+  panel.append(el('summary',t('姫ピヨの成長日記')),card,
+    el('strong',t('自分の経験')+' ('+notes.length+'/12)'));
+  for(const note of notes){
+    const entry=el('section',undefined,'family-knowledge');
+    entry.append(el('strong',t(note.choice==='more'?'もっと試したい':'ひと休み')+' · '+note.focus),
+      el('p',note.excerpt));
+    panel.append(entry);
+  }
+  if(f.experienceOptions.length){
+    const {source,preview,selected}=passageChooser('experienceSource',f.experienceOptions);
+    const choice=choices('experienceChoice',[['',t('気持ちを選ぶ')],['more',t('もっと試したい')],['rest',t('ひと休み')]]);
+    panel.append(hint('自分の会話から一節を選びます。次に試す話題が変わります。教わった答えは変わりません。'),
+      submission('rememberExperience',t('経験を記録する'),values=>{
+        const {messageId,userId,digest}=selected();
+        act('rememberExperience',{actorId:f.childId,messageId,userId,digest,focus:values.experienceFocus,choice:values.experienceChoice});
+      },field(t('自分で答えた一節'),source),preview,
+      field(t('一節の中の言葉（24文字まで）'),input('experienceFocus',24)),field(t('今の気持ち'),choice)));
+  }else if(notes.length<12){
+    panel.append(hint('初めての会話や単独の成果を記録すると、ここで振り返れます。独立後の会話も選べます。'));
+  }
+  if(notes.length){
+    const check=el('input');check.type='checkbox';
+    const reset=button('resetExperience',t('経験だけを消す'),()=>act('resetExperience',{actorId:f.childId}));
+    reset.disabled=true;
+    check.onchange=()=>{reset.disabled=!check.checked;};
+    panel.append(field(t('この子の経験をすべて消す'),check),reset);
   }
   return panel;
 }
@@ -371,7 +444,7 @@ function familyPage(page,f,{openChat,visit,draftLetter,api},save) {
     const links=row(button('talk',t('{name}と話す',{name:f.childName}),()=>openChat(f.childId)));
     if(visit)links.append(button('visit',t('地図で見る'),()=>visit(f.childId)));
     if(f.independentAt)page.append(row(familyPicture(f,'independent'),el('h3',t('独立した家 · {name}',{name:f.childName}))));
-    page.append(links,voicePanel(f,act,api,draftLetter));
+    page.append(links,voicePanel(f,act,api,draftLetter),experiencePanel(f,act));
   }
   page.append(stage,nextStep(f,act));
   if(f.stage==='independent')page.append(letters(f,act,draftLetter));
@@ -389,7 +462,9 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
     if(!data)return;
     // Both panels share a revision. Updating one must not erase an unsent
     // draft in the other. Never persist it or carry it to a different book.
-    const consultEdit=action==='askParent'||action==='closeParent'||action==='learnParent';
+    const experienceEdit=action==='rememberExperience'||action==='resetExperience';
+    const consultEdit=experienceEdit||action==='askParent'||action==='closeParent'||action==='learnParent'||action==='approveAlias';
+    const personal=renderedId===selected&&page.querySelector('.family-growth');
     const voiceEdit=action==='teachVoice'||action==='resetVoice'||consultEdit;
     const letterEdit=action==='letter'||action==='answerLetter';
     const panel=voiceEdit?'.family-letters':letterEdit?'.family-voice':null;
@@ -407,7 +482,20 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
     page.replaceChildren();
     if(current)familyPage(page,current,{openChat,visit,draftLetter,api},save);
     else proposal(page,candidates,save);
+    if(personal&&current?.childId){
+      const growth=page.querySelector('.family-growth');
+      growth.open=experienceEdit||personal.open;
+      if(!experienceEdit){
+        for(const old of personal.querySelectorAll('[name]')){
+          const control=growth.querySelector('[name="'+old.name+'"]');
+          if(!control)continue;
+          control.value=old.value;
+          if(control.tagName==='SELECT')control.dispatchEvent(new Event('change'));
+        }
+      }
+    }
     if(voiceDraft&&current?.childId){
+      if(experienceEdit)page.querySelector('.family-voice').open=voiceDraft.open;
       for(const old of voiceDraft.querySelectorAll('[name]')){
         const control=page.querySelector('.family-voice [name="'+old.name+'"]');
         if(control)control.value=old.value;
@@ -440,6 +528,7 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
         f.parentIds[1]===values.parentIds[1]&&f.promise===values.promise.trim())?.id;
     }
     try{
+      const savedQuestion=data?.families.find(f=>f.id===selected)?.consultation?.prompt;
       data=action?await api('resident-family',{...values,action,locale:getLocale()}):await read();
       if(action==='propose')selected=findProposal();
       if(action==='decline')selected='';
@@ -449,12 +538,13 @@ export function initFamilyDiary({api,openChat,visit,draftLetter,demo}) {
       render(action);
       if(action==='teachVoice'||action==='resetVoice'||action==='closeParent')page.querySelector('.family-voice').open=true;
       if(action==='askParent')reveal=page.querySelector('.family-consultation');
-      if(action==='learnParent'){
+      if(action==='rememberExperience'||action==='resetExperience')reveal=page.querySelector('.family-next-topic');
+      if(action==='learnParent'||action==='approveAlias'){
         const panel=page.querySelector('.family-voice');
         panel.open=true;
         reveal=panel.querySelector('.family-spoken');
         panel.querySelector('summary').after(reveal);
-        await recallLesson(reveal,current,api);
+        await recallLesson(reveal,current,api,savedQuestion);
       }
       if(action==='letter'||action==='answerLetter')reveal=page.querySelector('.family-letter');
       if(action==='birth')reveal=page.querySelector('.family-ink');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {familyView,transitionFamily} from '../resident-family.mjs';
+import {currentTopics,familyView,transitionFamily,voicePlan} from '../resident-family.mjs';
 import {restore} from '../resident-himepiyo.mjs';
 import {lessons,voice,question} from '../resident-voice.mjs';
 
@@ -46,4 +46,23 @@ test('HP-12 advice is readable even if the excerpt or lesson count prevents teac
     assert.equal(book.voiceLessons.length,count);
     assert.ok(book.consultation);
   }
+});
+
+test('HP-15 old lessons have no inferred parent, even after edits',()=>{
+  const book={voiceLessons:[['呼び名？','ぴよ']]};
+  assert.deepEqual(voicePlan(book,'呼び名'),{source:'legacy',prompt:'呼び名？'});
+  assert.equal(voicePlan(book,'呼び方').source,'unknown');
+  book.voiceSources=[{kind:'manual',prompt:'呼び名？'}];
+  assert.equal(voicePlan(book,'呼び名').source,'manual');
+});
+test('HP-20 recent ties, negative scores and return to inherited priorities',()=>{
+  const traits={interests:['海','山']}, experiences=[];
+  const topics=()=>currentTopics({traits,experiences}).map(x=>x.topic);
+  experiences.push({focus:'星',choice:'more'},{focus:'川',choice:'more'});
+  assert.deepEqual(topics(),['川','星','海','山']);
+  experiences.push({focus:'海',choice:'rest'},{focus:'星',choice:'more'});
+  assert.deepEqual(topics(),['星','川','山']);
+  experiences.push({focus:'海',choice:'more'},{focus:'川',choice:'rest'});
+  assert.deepEqual(topics(),['星','海','山']);
+  assert.deepEqual(traits.interests,['海','山']);
 });

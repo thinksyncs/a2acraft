@@ -121,12 +121,47 @@ function letterOptions(book, child) {
   });
 }
 
-function hasLesson(book, prompt) {
-  return (book.voiceLessons ?? []).some(([q]) => voiceKey(q) === voiceKey(prompt));
+// The model's lesson pairs remain backwards-compatible. Metadata is attached
+// only by the operation that supplied the lesson, never inferred from its text.
+function lessonSource(book, prompt) {
+  return book.voiceSources?.find(source => source.prompt === prompt);
+}
+
+export function voicePlan(book, prompt) {
+  const key = voiceKey(prompt);
+  for (const [original] of book.voiceLessons ?? []) {
+    const record = lessonSource(book, original);
+    if (voiceKey(original) === key) return {source:record?.kind ?? 'legacy', prompt:original};
+    if (record?.kind === 'parent' && record.aliases.some(a => voiceKey(a.prompt) === key))
+      return {source:'alias', prompt:original};
+  }
+  return {source:'unknown', prompt};
 }
 
 export function suggestParent(book, prompt) {
-  return !book.consultation && !hasLesson(book, prompt);
+  return !book.consultation && voicePlan(book, prompt).source === 'unknown';
+}
+
+function compareSource(book, parentId, digest) {
+  return book.voiceSources?.find(s => s.kind === 'parent' && s.parentId === parentId &&
+    s.digest === digest && s.aliases.length < 3 && book.voiceLessons?.some(([q]) => q === s.prompt));
+}
+
+function replaceSource(book, record) {
+  const key = voiceKey(record.prompt);
+  const sources = (book.voiceSources ?? []).filter(s => voiceKey(s.prompt) !== key);
+  return [...sources.map(s => s.kind !== 'parent' ? s :
+    {...s, aliases:s.aliases.filter(a => voiceKey(a.prompt) !== key)}), record];
+}
+
+// Count only finalized replies, not drafts or incidental reads of the diary.
+function consultationCounts(book, event, replied = false) {
+  const stats = {opened:0, replied:0, taught:0, linked:0, ...book.consultationCounts};
+  if (event === 'askParent') stats.opened++;
+  if (replied) stats.replied++;
+  if (event === 'learnParent') stats.taught++;
+  if (event === 'approveAlias') stats.linked++;
+  return stats;
 }
 
 // Re-read the original question and the first verified excerpt, never a
@@ -136,7 +171,13 @@ function parentLesson(book, people) {
   if (!q) return {};
   const advice = replyOptions(book, people.get(q.parentId), true)[0];
   if (!advice) return {advice:null};
-  if (hasLesson(book, q.prompt)) return {advice, status:'known'};
+  if (voicePlan(book, q.prompt).source !== 'unknown') return {advice, status:'known'};
+  if (q.compare) {
+    const original = compareSource(book, q.parentId, q.compare.digest);
+    if (!original || original.prompt !== q.compare.prompt) return {advice, status:'obsolete'};
+    return {advice, original, status:advice.verdict === 'SAME' ? 'alias' :
+      advice.verdict === 'DIFFERENT' ? 'different' : 'unclear'};
+  }
   const prior = book.voiceLessons ?? [];
   if (prior.length >= 12) return {advice, status:'full'};
   try {
@@ -175,7 +216,15 @@ function replyOptions(book, parent, consultation = false) {
           !m.attachments?.length && !m.contextIds?.length) {
         const options = excerpts(parent, [answer]).map(option => ({...option, userId:m.id}));
         if (!consultation) return options;
-        if (options.length) advice = options;
+        if (options.length) {
+          // Accept only an entire single-token verdict. A prefix, a hidden
+          // second sentence, or a redacted excerpt cannot authorize a link.
+          if (consultation && letter.compare) {
+            const raw = answer.text?.trim();
+            options[0].verdict = ['SAME','DIFFERENT'].includes(raw) ? raw : 'UNSURE';
+          }
+          advice = options;
+        }
       }
       answers.clear();
       latest = false;
@@ -198,6 +247,52 @@ function letterText(book, parentId, stance, quote, note, locale) {
     '', thoughts[stance], note, '', `「${word}」のこと、あなたの考えを具体例を一つ挙げて聞かせてください。`].join('\n');
 }
 
+// A child may keep one excerpt from each earned milestone and from its
+// own completed conversations after independence, even after sending a letter.
+function experienceOptions(book, child) {
+  if (!child || busy(child) || child.familyOriginId !== book.id || child.id !== book.childId ||
+      (book.experiences ?? []).length >= 12) return [];
+  const used = new Set((book.experiences ?? []).map(item => item.userId));
+  const milestones = [book.firstTurn, book.soloTurn].filter(Boolean);
+  const messages = child.messages, options = [];
+  const solo = messages.findIndex(m => m.id === book.soloTurn?.answerId);
+  const independent = book.independentCheckpoint ?? (solo >= 0 ? solo + 1 : messages.length);
+  let answer;
+  for (let i = messages.length - 1; i >= 1 && options.length < 24; --i) {
+    const request = messages[i];
+    if (request.role === 'assistant' && quotableAnswer(request)) answer = request;
+    if (request.role !== 'user') continue;
+    const reply = answer;
+    answer = null;
+    if (!reply || !sameTurn(request, reply) || used.has(request.id) || !visible(request) ||
+        request.sentAs || request.steer || request.scheduleId || request.teamsDraftId ||
+        request.partyQuestId || request.parentConsultId || request.attachments?.length || request.contextIds?.length) continue;
+    const milestone = milestones.some(turn => turn.userId === request.id && turn.answerId === reply.id);
+    if (!milestone && !(book.stage === 'independent' && i >= independent)) continue;
+    for (const passage of excerpts(child,[reply])) {
+      options.push({...passage, userId:request.id});
+      if (options.length === 24) break;
+    }
+  }
+  return options;
+}
+
+// Keep preference changes separate from both birth traits and model weights.
+export function currentTopics(book) {
+  const scores = new Map();
+  for (const [index, item] of (book.experiences ?? []).entries()) {
+    const key = normalize(item.focus);
+    const score = (scores.get(key)?.score ?? 0) + (item.choice === 'more' ? 1 : -1);
+    scores.set(key, {topic:item.focus, score, index});
+  }
+  const own = [...scores.values()].filter(row => row.score > 0)
+    .sort((a,b) => b.score - a.score || b.index - a.index)
+    .map(({topic,score}) => ({topic,score,source:'experience'}));
+  const inherited = (book.traits?.interests ?? []).filter(topic => !scores.get(normalize(topic))?.score)
+    .map(topic => ({topic,score:0,source:'inherited'}));
+  return [...own,...inherited];
+}
+
 export function familyView(chats) {
   const {people, books, available} = indexVillage(chats);
   const candidates = chats.filter(available).map(chat => ({id:chat.id, name:nameOf(chat), epoch:chat.familyEpoch ?? 0}));
@@ -210,7 +305,9 @@ export function familyView(chats) {
     } : {};
     const lesson = parentLesson(book, people);
     const advice = book.consultation ? {parentAdvice:lesson.advice, parentLessonStatus:lesson.status} : {};
-    return {...book, ...letters, ...advice, options, canGrow:Boolean(exchange(book, child)), ...(child ? {childName:nameOf(child)} : {})};
+    const growth = child ? {childName:nameOf(child), currentTopics:currentTopics(book),
+      experienceOptions:experienceOptions(book,child)} : {};
+    return {...book, ...letters, ...advice, options, canGrow:Boolean(exchange(book, child)), ...growth};
   });
   return {families, candidates};
 }
@@ -315,25 +412,61 @@ export function transitionFamily(chats, input, {now, familyId, childId}) {
         current.parentIds.includes(input.parentId) && !busy(parent) && !parent.project);
       const prompt = voiceQuestion(field(input.prompt,48));
       require(suggestParent(current,prompt), '相談を閉じるか、問いを選び直してください。', 'Close the open question or choose another prompt.');
-      const text = (input.locale ?? current.locale) === 'en'
-        ? `HimePiyo asks (#${family.revision})\n${prompt}\nPlease answer in one line of Japanese hiragana, up to 24 characters including punctuation.`
-        : `姫ピヨからの相談（${family.revision}）\n${prompt}\nひらがなで、句読点を入れて24文字以内のひとことを教えて。`;
-      family.consultation = {id:current.id + '/' + family.revision, parentId:parent.id,
-        checkpoint:parent.messages.length, prompt, text};
-    } else if (action === 'learnParent') {
-      require(actorId === child.id && current.consultation);
-      const {advice, pairs} = parentLesson(current, people);
-      require(pairs && advice.messageId === input.messageId && advice.digest === input.digest,
-        'この返事は教えられません。日記を更新してください。', 'Refresh the diary to check the reply and lessons.');
-      family.voiceLessons = pairs;
-      delete family.consultation;
-    } else if (action === 'closeParent') {
-      require(actorId === child.id && current.consultation);
+      const english = (input.locale ?? current.locale) === 'en';
+      const header = english ? 'HimePiyo asks (#' + family.revision + ')' : '姫ピヨからの相談（' + family.revision + '）';
+      const q = {id:current.id + '/' + family.revision, parentId:parent.id, checkpoint:parent.messages.length, prompt};
+      if (input.compareDigest !== undefined) {
+        const original = compareSource(current,parent.id,input.compareDigest);
+        require(original);
+        q.compare = {digest:original.digest, prompt:original.prompt};
+        q.text = [header, 'A: ' + original.prompt, 'B: ' + prompt, english
+          ? 'Do these questions mean the same thing? Reply only SAME, DIFFERENT or UNSURE.'
+          : 'この二つは同じ意味の質問？ 同じなら SAME、違えば DIFFERENT、迷ったら UNSURE の一語で答えて。'].join('\n');
+      } else {
+        q.text = [header, prompt, english
+          ? 'Please answer in one line of Japanese hiragana, up to 24 characters including punctuation.'
+          : 'ひらがなで、句読点を入れて24文字以内のひとことを教えて。'].join('\n');
+      }
+      family.consultation = q;
+      family.consultationCounts = consultationCounts(current,action);
+    } else if (action === 'learnParent' || action === 'approveAlias' || action === 'closeParent') {
+      const q = current.consultation;
+      require(actorId === child.id && q);
+      const {advice, pairs, original, status} = parentLesson(current, people);
+      if (action !== 'closeParent') {
+        require(advice && advice.messageId === input.messageId && advice.digest === input.digest,
+          'この返事は教えられません。日記を更新してください。', 'Refresh the diary to check the reply and lessons.');
+        const evidence = {prompt:q.prompt, consultationId:q.id, messageId:advice.messageId, digest:advice.digest};
+        if (action === 'learnParent') {
+          require(pairs && status === 'ready');
+          family.voiceLessons = pairs;
+          family.voiceSources = replaceSource(current,{...evidence, kind:'parent', parentId:q.parentId, aliases:[]});
+        } else {
+          require(status === 'alias' && original);
+          family.voiceSources = current.voiceSources.map(s => s === original ?
+            {...s, aliases:[...s.aliases,evidence]} : s);
+        }
+      }
+      family.consultationCounts = consultationCounts(current, action, Boolean(advice));
       delete family.consultation;
     } else if (action === 'teachVoice') {
-      family.voiceLessons=lessons(current.voiceLessons??[],field(input.prompt,48),field(input.answer,24));
+      const prompt = field(input.prompt,48);
+      family.voiceLessons = lessons(current.voiceLessons ?? [],prompt,field(input.answer,24));
+      family.voiceSources = replaceSource(current,{kind:'manual',prompt});
     } else if (action === 'resetVoice') {
       delete family.voiceLessons;
+      delete family.voiceSources;
+    } else if (action === 'rememberExperience') {
+      require(actorId === child.id && ['more','rest'].includes(input.choice));
+      const option = experienceOptions(current,child).find(o => o.digest === input.digest &&
+        o.messageId === input.messageId && o.userId === input.userId);
+      const focus = field(input.focus,24);
+      require(option && option.excerpt.includes(focus) && /[\p{L}\p{N}]/u.test(focus),
+        '本人の一節にある言葉を選び直してください。', 'Select a word in the child’s own passage.');
+      family.experiences = [...(current.experiences ?? []),{...option,focus,choice:input.choice,stage,at:now}];
+    } else if (action === 'resetExperience') {
+      require(actorId === child.id && current.experiences?.length);
+      delete family.experiences;
     } else if (action === 'grow' || action === 'complete') {
       const turn = exchange(current, child);
       require(turn && (action === 'grow' ? stage === 'infant' : stage === 'youth'),
@@ -346,7 +479,7 @@ export function transitionFamily(chats, input, {now, familyId, childId}) {
         checkpoint:child.messages.length, learnedAt:now});
     } else if (action === 'leave') {
       require(stage === 'adult');
-      Object.assign(family, {stage:'independent', independentAt:now});
+      Object.assign(family, {stage:'independent', independentAt:now, independentCheckpoint:child.messages.length});
     } else if (action === 'letter') {
       const parent = people.get(input.parentId);
       require(actorId === child.id && current.parentIds.includes(input.parentId) && !busy(parent));

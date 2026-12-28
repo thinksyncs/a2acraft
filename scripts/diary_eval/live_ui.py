@@ -316,7 +316,7 @@ def run(page, locale, fixture=False):
         with page.expect_response(d.origin + "/api/resident-voice", timeout=20000) as recall:
             button("learnParent").click()
         assert recall.value.request.post_data_json["prompt"] == question
-        assert recall.value.json() == {"answer": learned, "suggestParent": False}
+        assert recall.value.json() == {"answer": learned, "suggestParent": False, "source": "parent"}
         expect(area.locator(".family-consultation")).to_have_count(0)
         expect(voice.locator(".family-spoken .family-advice")).to_have_text("「" + learned + "」")
         expect(field("prompt")).to_have_value("べつのしつもん")
@@ -335,6 +335,61 @@ def run(page, locale, fixture=False):
         assert after["revision"] == final["revision"] + 2
         assert len(next(c for c in d.state() if c["id"] == "a")["messages"]) == 3
         print("Passed HimePiyo parent consultation via simulated Responses", locale)
+
+        # HP-15–18. A second explicit send checks a pair of questions.
+        alias = "どうしてそらはあおいの？"
+        field("prompt").fill(alias)
+        button("askVoice").click()
+        expect(button("compareParent")).to_be_visible(timeout=20000)
+        field("compareDigest").select_option(value=after["voiceSources"][-1]["digest"])
+        button("compareParent").click()
+        expect(button("draftParent")).to_be_visible()
+        check = family()["consultation"]
+        assert check["compare"]["prompt"] == question and check["prompt"] == alias
+        button("draftParent").click()
+        expect(prompt).to_have_value(check["text"])
+        assert len(next(c for c in d.state() if c["id"] == "a")["messages"]) == 3
+        with page.expect_response(d.origin + "/api/responses/send") as sent:
+            page.locator("#send-btn").click()
+        assert sent.value.ok, sent.value.text()
+        back_to_diary()
+        expect(button("approveAlias")).to_be_visible()
+        assert family()["voiceSources"] == after["voiceSources"]
+        inspect_card("comparison", voice.locator(".family-consultation"))
+        with page.expect_response(d.origin + "/api/resident-voice", timeout=20000) as recall:
+            button("approveAlias").click()
+        assert recall.value.request.post_data_json["prompt"] == alias
+        assert recall.value.json() == {"answer": learned, "suggestParent": False, "source": "alias"}
+        expect(voice.locator(".family-spoken .family-advice")).to_have_text("「" + learned + "」")
+        inspect_card("alias", voice.locator(".family-spoken"))
+        linked = family()
+        assert linked["consultationCounts"] == dict(opened=2, replied=2, taught=1, linked=1)
+        assert linked["voiceLessons"] == after["voiceLessons"]
+
+        # HP-19–21. A real passage changes the next topic only.
+        growth = area.locator(".family-growth")
+        growth.locator("summary").click()
+        option = next(o for o in linked["experienceOptions"] if "箱" in o["excerpt"])
+        field("experienceSource").select_option(value=option["digest"])
+        field("experienceFocus").fill("箱")
+        field("experienceChoice").select_option("more")
+        button("rememberExperience").click()
+        expect(growth.locator(".family-topic")).to_have_text("箱")
+        inspect_card("growth", growth.locator(".family-next-topic"))
+        grown = family()
+        assert grown["currentTopics"][0] == dict(topic="箱", source="experience", score=1)
+        for key in ("voiceLessons", "voiceSources", "traits", "letter", "consultationCounts"):
+            assert grown[key] == linked[key]
+        reopen("independent")
+        voice.locator("summary").click()
+        field("prompt").fill(alias)
+        with page.expect_response(d.origin + "/api/resident-voice", timeout=20000) as recall:
+            button("askVoice").click()
+        assert recall.value.json() == {"answer": learned, "suggestParent": False, "source": "alias"}
+        expect(button("askParent")).to_have_count(0)
+        assert len(next(c for c in d.state() if c["id"] == "a")["messages"]) == 5
+        assert family() == grown
+        print("Passed approved paraphrase, experience and offline recall after reload", locale)
     assert d.peer.calls == 3 and not errors, errors
     print("Passed local HimePiyo lesson, draft retention and recall after reload", locale)
     print("Letter home", letter["text"])
