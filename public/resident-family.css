@@ -179,3 +179,69 @@
   outline:3px solid #ffe3a1;
   outline-offset:3px;
 }
+
+#resident-family .family-growth {
+  margin:12px 0;
+  padding:12px 14px;
+  border:1px solid #77988c;
+  border-radius:9px;
+  background:#152f30;
+  color:#f6f6e9;
+  font:500 max(16px,1rem)/1.65 var(--font-ui);
+}
+#resident-family .family-growth summary {
+  padding:6px 0;
+  font-size:max(18px,1.125rem);
+  color:#ffe0a0;
+  font-weight:700;
+  cursor:pointer;
+}
+#resident-family .family-growth :is(label,p,.history-help,button,select,input) {
+  display:block;
+  min-width:0;
+  max-width:100%;
+  font:inherit;
+  color:inherit;
+}
+#resident-family .family-growth :is(label,button) {margin:10px 0}
+#resident-family .family-growth button {
+  height:auto;
+  min-height:44px;
+  padding:9px 14px;
+  border:1px solid #8fb4a6;
+  border-radius:8px;
+  white-space:normal;
+}
+#resident-family .family-growth input[type=checkbox] {display:inline-block;width:22px;min-height:22px;vertical-align:middle;margin:8px}
+#resident-family .family-growth .family-next-topic {
+  margin:12px 0;
+  padding:14px;
+  background:#e2f2df;
+  color:#143832;
+  border-radius:12px;
+}
+#resident-family .family-next-topic .family-speaker {display:flex;gap:10px;align-items:center}
+#resident-family .family-next-topic .family-picture {width:42px;height:42px;flex:none}
+#resident-family .family-next-topic p {margin:3px 0 12px}
+#resident-family .family-next-topic strong {font-weight:750}
+#resident-family .family-next-topic .family-topic {font-size:max(22px,1.35rem);font-weight:750;margin-bottom:0}
+#resident-family .family-next-topic:focus-visible {outline:3px solid #ffdc92;outline-offset:4px}
+#resident-family .family-knowledge {border-top:1px solid #648c7d;padding:12px 0}
+#resident-family .family-knowledge p {margin:4px 0}
+#resident-family .family-voice .family-origin {font-weight:600;color:#ffdf9b}
+#resident-family .family-voice [data-family-action=approveAlias],
+#resident-family .family-growth [data-family-action=rememberExperience] {
+  background:#ffdc92;
+  border-color:#ffdc92;
+  color:#102529;
+  font-weight:700;
+}
+#resident-family .family-next-topic .family-counts {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:4px 10px;
+  margin:5px 0 0;
+  font:inherit;
+}
+#resident-family .family-counts :is(dd,dt) {margin:0;color:inherit;font-size:inherit}
+#resident-family .family-counts dd {text-align:right;font-weight:750;font-variant-numeric:tabular-nums}

@@ -12,7 +12,7 @@ const cases={
 function observe(name,trace) {
   let chats=['A','B'].flatMap(id=>[
     {id:id+'1',family:{id,stage:'adult',childId:id,parentIds:[id+'1',id+'2'],revision:7,entries:[]}},
-    {id:id+'2'}, {id,familyOriginId:id,status:'completed'},
+    {id:id+'2'}, {id,familyOriginId:id,status:'completed',messages:[]},
   ]);
   const book=id=>chats.find(c=>c.id===id+'1').family;
   const value=id=>{

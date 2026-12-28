@@ -35,7 +35,7 @@ import {TodoStore} from './todos.mjs';
 import {EncounterRunner} from './encounter-runner.mjs';
 import {ResidentTwinService} from './resident-twin-service.mjs';
 import {question,voice} from './resident-voice.mjs';
-import {familyView,transitionFamily,suggestParent} from './resident-family.mjs';
+import {familyView,transitionFamily,voicePlan} from './resident-family.mjs';
 import {AdventureStore,adventureRequest} from './adventure.mjs';
 import {DiscoveryStore} from './discovery-store.mjs';
 import {agentExchange} from './agent-exchange.mjs';
@@ -1454,7 +1454,10 @@ const server=http.createServer(async(req,res)=>{
        !conversations.some(c=>c.id===book.childId && c.familyOriginId===book.id))
       throw Error('日記を更新してください。 / Refresh the diary.');
     const prompt=question(b.prompt);
-    return json(res,200,{answer:await voice(book.voiceLessons??[],prompt),suggestParent:suggestParent(book,prompt)});
+    // Unknown questions use the original head, never a guessed transfer from a lesson.
+    const plan=voicePlan(book,prompt), unknown=plan.source==='unknown';
+    const answer=await voice(unknown?[]:book.voiceLessons,plan.prompt);
+    return json(res,200,{answer,source:plan.source,suggestParent:unknown&&!book.consultation});
    }
    if(p==='/api/resident-family')return json(res,200,await persistResidentFamily(b));
    if(p==='/api/resident-twin/run')return json(res,200,await residentTwin.run());

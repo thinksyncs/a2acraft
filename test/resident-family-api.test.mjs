@@ -491,7 +491,7 @@ test('HP-12–13 a single confirmed excerpt is replayed, saved once and remember
   assert.equal(saved.stage,born.stage);
   await f.restart({connect:false});
   assert.deepEqual(await current(f),saved);
-  assert.deepEqual((await ask(saved)).body,{answer,suggestParent:false});
+  assert.deepEqual((await ask(saved)).body,{answer,suggestParent:false,source:'parent'});
   assert.equal((await turns(f)).length,count);
   const reset=await advance(f,saved,'resetVoice');
   assert.deepEqual((await ask(reset)).body,original);
@@ -511,4 +511,135 @@ test('HP-12 a pending parent answer cannot replace a manually taught normalized 
   assert.deepEqual(await current(f),answered);
   const closed=await advance(f,answered,'closeParent',{actorId});
   assert.deepEqual(closed.voiceLessons,[['ソラ！','ひろいね。']]);
+});
+
+test('HP-15–18 consultation, confirmed knowledge and alias approval have independent effects',async t=>{
+  const f=await residents(t),[a,b]=f.chats;
+  const born=await advance(f,await diary(f),'birth'), actorId=born.childId;
+  const prompt='あさのかねはいつなる？', answer='あさのろくじだよ。', alias='あさのかねはなんじ？', other='よるのかねはいつなる？';
+  const ask=async (book,text)=>(await f.post('resident-voice',{id:book.id,revision:book.revision,prompt:text})).body;
+  const baseline=await ask(born,other);
+  assert.equal(baseline.source,'unknown');
+  const request={actorId,parentId:a.id,prompt};
+  const draft=await advance(f,born,'askParent',request);
+  const closed=await advance(f,draft,'closeParent',{actorId});
+  assert.deepEqual(closed.consultationCounts,{opened:1,replied:0,taught:0,linked:0});
+  assert.equal(closed.voiceSources,undefined);
+  await f.update({gptParent:true,parentReply:answer});
+  await f.restart();
+  const question=await advance(f,closed,'askParent',request);
+  const reply=async book=>{
+    await talk(f,a.id,book.consultation.text,{model:'gpt-fixture'});
+    return current(f);
+  };
+  const ready=await reply(question);
+  assert.equal(ready.consultationCounts.replied,0);
+  assert.equal(ready.voiceLessons,undefined);
+  const taught=await advance(f,ready,'learnParent',{actorId,...ready.parentAdvice});
+  const [record]=taught.voiceSources;
+  assert.equal(record.kind,'parent');
+  assert.equal(record.parentId,a.id);
+  assert.equal(record.messageId,ready.parentAdvice.messageId);
+  assert.equal(record.consultationId,question.consultation.id);
+  assert.deepEqual(await ask(taught,other),baseline);
+  assert.equal((await ask(taught,alias)).suggestParent,true);
+  const comparison={...request,prompt:alias,compareDigest:record.digest};
+  for(const invalid of [{parentId:b.id},{compareDigest:'forged'},{prompt}]){
+    assert.equal((await submit(f,action(taught,'askParent',{...comparison,...invalid}))).status,400);
+  }
+  let book=taught;
+  for(const verdict of ['DIFFERENT','UNSURE','SAME. Other text','SAME\nDIFFERENT']){
+    await f.update({parentReply:verdict});
+    book=await advance(f,book,'askParent',{...comparison,prompt:other});
+    book=await reply(book);
+    assert.equal(book.parentLessonStatus,verdict==='DIFFERENT'?'different':'unclear');
+    for(const operation of ['learnParent','approveAlias'])
+      assert.equal((await submit(f,action(book,operation,{actorId,...book.parentAdvice}))).status,400);
+    book=await advance(f,book,'closeParent',{actorId});
+    assert.deepEqual(await ask(book,other),baseline);
+    assert.deepEqual(book.voiceSources,taught.voiceSources);
+  }
+  await f.update({parentReply:'SAME'});
+  const comparing=await advance(f,book,'askParent',comparison);
+  assert.ok(comparing.consultation.text.includes(alias)&&comparing.consultation.text.includes(prompt));
+  assert.ok(!comparing.consultation.text.includes(answer));
+  const pending=await reply(comparing);
+  assert.equal(pending.parentLessonStatus,'alias');
+  assert.equal((await ask(pending,alias)).source,'unknown');
+  const accept=action(pending,'approveAlias',{actorId,...pending.parentAdvice,prompt:other});
+  for(const bad of [{digest:'forged'},{messageId:'other'},{actorId:b.id},{revision:book.revision}])
+    assert.equal((await submit(f,{...accept,...bad})).status,400);
+  const [linked]=(await save(f,accept)).families;
+  assert.equal((await submit(f,accept)).status,400);
+  assert.deepEqual(linked.voiceLessons,[[prompt,answer]]);
+  assert.deepEqual(linked.consultationCounts,{opened:7,replied:6,taught:1,linked:1});
+  assert.equal(linked.voiceSources[0].aliases[0].prompt,alias);
+  const sent=(await turns(f)).length;
+  await f.restart({connect:false});
+  assert.deepEqual(await current(f),linked);
+  assert.deepEqual(await ask(linked,alias),{answer,source:'alias',suggestParent:false});
+  assert.deepEqual(await ask(linked,other),baseline);
+  assert.equal((await turns(f)).length,sent);
+  const manual=await advance(f,linked,'teachVoice',{prompt,answer:'あさのはちじだよ。'});
+  assert.equal((await ask(manual,prompt)).source,'manual');
+  assert.equal((await ask(manual,alias)).source,'unknown');
+  assert.deepEqual(manual.voiceSources,[{kind:'manual',prompt}]);
+  assert.deepEqual(manual.traits,born.traits);
+  assert.equal(manual.stage,'infant');
+});
+
+test('HP-19–21 own completed turns can alter the next topic without changing a lesson or birth traits',async t=>{
+  const f=await residents(t),[a,b]=f.chats;
+  const born=await advance(f,await diary(f),'birth'),actorId=born.childId;
+  const child=(await f.state()).conversations.find(row=>row.id===actorId);
+  assert.deepEqual(born.experienceOptions,[]);
+  const taught=await advance(f,born,'teachVoice',{prompt:'ひみつは？',answer:'おほしさま。'});
+  await f.update({gptParent:true,parentReply:'I watched Saturn and the moon. I counted stars.'});
+  await talk(f,actorId,'First observation',{allowImportedContext:true,importedContextVersion:child.migration.sourceDigest});
+  const grown=await advance(f,taught,'grow');
+  const [passage,second]=grown.experienceOptions;
+  assert.ok(passage.excerpt.includes('Saturn'));
+  const note={actorId,...passage,choice:'more',focus:'Saturn',excerpt:'FORGED'};
+  for(const bad of [{actorId:a.id},{digest:'other'},{userId:'other'},{focus:'Venus'},{choice:'teach'}])
+    assert.equal((await submit(f,action(grown,'rememberExperience',{...note,...bad}))).status,400);
+  const temporary=path.join(f.dir,'data','conversations.tmp');
+  await mkdir(temporary);
+  try{
+    assert.equal((await submit(f,action(grown,'rememberExperience',note))).status,400);
+    assert.deepEqual(await current(f),grown);
+  }finally{await rmdir(temporary);}
+  const commit=action(grown,'rememberExperience',note);
+  const results=await Promise.all([submit(f,commit),submit(f,commit)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,400]);
+  const active=await current(f);
+  assert.deepEqual(active.currentTopics[0],{topic:'Saturn',source:'experience',score:1});
+  assert.equal(active.experiences[0].excerpt,passage.excerpt);
+  assert.deepEqual(active.voiceLessons,taught.voiceLessons);
+  assert.deepEqual(active.traits,born.traits);
+  assert.equal(active.stage,'child');
+  assert.equal((await submit(f,action(active,'rememberExperience',{...note,...second,focus:'stars'}))).status,400);
+  const youth=await advance(f,active,'learn',{mentorId:b.id,lesson:'Using a telescope.'});
+  await f.update({parentReply:'I looked at the library.'});
+  await talk(f,actorId,'My own task');
+  const adult=await advance(f,youth,'complete',{result:'Compared readings.'});
+  const rest=await advance(f,adult,'rememberExperience',{...adult.experienceOptions[0],actorId,choice:'rest',focus:'library'});
+  assert.deepEqual(rest.currentTopics.map(o=>o.topic),['Saturn','lockers']);
+  const home=await advance(f,rest,'leave');
+  await f.update({parentReply:'I began birdwatching.'});
+  await talk(f,actorId,'After leaving home');
+  const next=await current(f);
+  const observed=await advance(f,home,'rememberExperience',{...next.experienceOptions[0],actorId,choice:'more',focus:'birdwatching'});
+  assert.equal(observed.currentTopics[0].topic,'birdwatching');
+  assert.deepEqual(observed.traits,born.traits);
+  await f.restart({connect:false});
+  assert.deepEqual(await current(f),observed);
+  const reset=await advance(f,observed,'resetVoice');
+  assert.deepEqual(reset.experiences,observed.experiences);
+  assert.deepEqual(reset.currentTopics,observed.currentTopics);
+  assert.ok(!reset.voiceSources&&!reset.voiceLessons);
+  const fresh=await advance(f,reset,'teachVoice',{prompt:'ひみつは？',answer:'おほしさま。'});
+  const cleared=await advance(f,fresh,'resetExperience',{actorId});
+  assert.deepEqual(cleared.currentTopics,born.currentTopics);
+  assert.deepEqual(cleared.voiceLessons,taught.voiceLessons);
+  assert.equal(cleared.stage,'independent');
 });
