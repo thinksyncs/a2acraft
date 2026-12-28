@@ -337,6 +337,9 @@ def run(page, locale, fixture=False):
         print("Passed HimePiyo parent consultation via simulated Responses", locale)
 
         # HP-15–18. A second explicit send checks a pair of questions.
+        if page.viewport_size["width"] > 390:
+            page.set_viewport_size({"width": 390, "height": 844})
+            stage("independent")
         alias = "どうしてそらはあおいの？"
         field("prompt").fill(alias)
         button("askVoice").click()
@@ -375,6 +378,7 @@ def run(page, locale, fixture=False):
         field("experienceChoice").select_option("more")
         button("rememberExperience").click()
         expect(growth.locator(".family-topic")).to_have_text("箱")
+        expect(growth.locator(".family-counts dd")).to_have_text(["2", "2", "1", "1"])
         inspect_card("growth", growth.locator(".family-next-topic"))
         grown = family()
         assert grown["currentTopics"][0] == dict(topic="箱", source="experience", score=1)

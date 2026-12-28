@@ -257,7 +257,7 @@ function parentCard(f,act,draftLetter) {
     if(q.compare){
       if(f.parentLessonStatus==='alias'){
         box.append(hint('親は同じ意味だと答えました。あなたも同じだと思いますか？'),
-          button('approveAlias',t('同じ意味の聞き方として覚える'),
+          button('approveAlias',t('言い換えを覚える'),
             ()=>act('approveAlias',{actorId:f.childId,messageId,digest})));
       }else{
         box.append(hint(f.parentLessonStatus==='different'?'親は別の質問だと答えました。答えは共有しません。':
@@ -289,11 +289,11 @@ const sourceLabels={parent:'親に教わった答え',alias:'確認した言い�
   unknown:'まだ教わっていない質問です。今のひとことは未確認です。'};
 
 function showAnswer(output,f,prompt,{answer,source},learned=false) {
-  output.replaceChildren(el('strong',t(learned?'もう一度、同じ質問':'質問')),
+  output.replaceChildren(el('strong',t(learned?(source==='alias'?'別の聞き方で質問':'もう一度、同じ質問'):'質問')),
     el('p',prompt,'family-question'),
     speaker(familyPicture(f,'portrait'),t(source==='unknown'?'姫ピヨのつぶやき':'姫ピヨの答え')),
     el('blockquote','「'+answer+'」','family-advice'),el('p',t(sourceLabels[source]??sourceLabels.legacy),'family-origin'));
-  if(learned)output.append(el('strong',t('この答えを覚えました。'),'family-learned'));
+  if(learned)output.append(el('strong',t(source==='alias'?'次からはこの聞き方でも答えられるよ。':'この答えを覚えました。'),'family-learned'));
 }
 
 // Read back through the model. Keep the user's current input independent
@@ -353,7 +353,7 @@ function voicePanel(f,act,api,draftLetter) {
       if(submitted===edit)output.textContent=error.displayReason||t('日記を更新してください。');
     } finally {ask.disabled=false;}
   });
-  const topics=f.currentTopics.map(({topic})=>button('topic',topic,()=>{
+  const topics=(f.currentTopics??[]).map(({topic})=>button('topic',topic,()=>{
     invalidate();prompt.value=topic;prompt.focus();
   }));
   panel.append(el('summary',t('姫ピヨ · {name}のことば',{name:f.childName})+' ('+pairs.length+'/12)'));
@@ -391,14 +391,19 @@ function voicePanel(f,act,api,draftLetter) {
 function experiencePanel(f,act){
   const panel=el('details',undefined,'family-growth'), notes=f.experiences??[];
   const counts=f.consultationCounts??{opened:0,replied:0,taught:0,linked:0};
-  const next=f.currentTopics[0];
+  const next=f.currentTopics?.[0];
   const card=el('section',undefined,'family-next-topic');
   card.append(speaker(familyPicture(f,'portrait'),t('次に試したいこと')),
     el('p',next?.topic??t('まだ決めていません。'),'family-topic'));
   if(next)card.append(el('p',t(next.source==='experience'?'自分で試して好きになったこと':'親から受け継いだ関心')));
   card.append(el('strong',t('生まれたときの関心')),el('p',f.traits.interests.join(' · ')),
-    el('strong',t('親との相談')),el('p',t('日記に置いた相談 {opened}件・終了時に返事を確認 {replied}件',counts)),
-    el('p',t('教わった答え {taught}件・確認した言い換え {linked}件',counts)));
+    el('strong',t('親との相談')));
+  const stats=el('dl',undefined,'family-counts');
+  for(const [label,count] of [['日記に残した相談',counts.opened],['終了時に確認した返事',counts.replied],
+    ['教わった答え',counts.taught],['確認した言い換え',counts.linked]]){
+    stats.append(el('dt',t(label)),el('dd',String(count)));
+  }
+  card.append(stats);
   panel.append(el('summary',t('姫ピヨの成長日記')),card,
     el('strong',t('自分の経験')+' ('+notes.length+'/12)'));
   for(const note of notes){
@@ -407,7 +412,7 @@ function experiencePanel(f,act){
       el('p',note.excerpt));
     panel.append(entry);
   }
-  if(f.experienceOptions.length){
+  if(f.experienceOptions?.length){
     const {source,preview,selected}=passageChooser('experienceSource',f.experienceOptions);
     const choice=choices('experienceChoice',[['',t('気持ちを選ぶ')],['more',t('もっと試したい')],['rest',t('ひと休み')]]);
     panel.append(hint('自分の会話から一節を選びます。次に試す話題が変わります。教わった答えは変わりません。'),
