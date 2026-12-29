@@ -20,6 +20,24 @@ const stories = [
     marks:[[-12,16],[-8,16],[-8,11],[-30,25]]},
 ];
 
+const gatheringLines={
+  debate:[
+    ['ミナとレンが違う旗を掲げた。','Mina and Ren raise different banners.'],
+    ['二人の意見が割れている。','The two cannot agree.'],
+    ['二人が離れた。旗はまだ下りない。','They step apart, banners still raised.']
+  ],
+  peace:[
+    ['ミナとレンが旗を下ろした。','Mina and Ren lower their banners.'],
+    ['休戦中の二人が広場で向き合う。','The two meet under a truce.'],
+    ['二人は互いに道を譲った。','They make way for each other.']
+  ],
+  faith:[
+    ['ミナが祈りの灯をともしに来た。','Mina comes to light the prayer lantern.'],
+    ['レンも灯のそばで立ち止まった。','Ren stops beside the lantern.'],
+    ['二人が去っても祈りの灯は残る。','They leave the prayer lantern burning.']
+  ]
+};
+
 // Local actors illustrate the current mood without impersonating real speakers.
 export function villageLifeAt(time, motion=true, council=null) {
   const elapsed = Math.max(0, Number.isFinite(time) ? time : 0);
@@ -45,12 +63,7 @@ export function villageLifeAt(time, motion=true, council=null) {
   if(faith)scene.lamp=true;
   if(gathering){
     scene.story=event;
-    const words={
-      debate:['広場に二つの旗。住民の意見が割れている。','Two banners fly. The village is divided.'],
-      peace:['広場で旗が下りた。今は休戦中。','Banners lowered. A truce holds.'],
-      faith:['神託を信じる人たちの灯がともる。','A lantern glows for the circle of faith.']
-    };
-    scene.caption=words[event][getLocale()==='ja'?0:1];
+    scene.caption=gatheringLines[event][phase][getLocale()==='ja'?0:1];
   }
   return scene;
 }

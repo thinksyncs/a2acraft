@@ -128,6 +128,28 @@ def check_village_life(page, origin, output, *, mode):
         assert [c["id"] for c in start_records["conversations"] if c["messages"]] == ["forest-journal"]
         for key in ("conversations", "todos", "projects"):
             assert snapshot[key] == start_records[key], f"Village life changed saved {key}"
+    if mode == "sample":
+        # Exercise the real modal, not the synthetic API. Both topics start split.
+        prayers = page.locator("#village-council")
+        summary = prayers.locator(".prayer-summary")
+        dialog = prayers.locator("dialog")
+        expect(summary).to_contain_text("信仰 2人" if ja else "2 believers")
+        summary.click()
+        expect(dialog).to_be_visible()
+        expect(dialog.locator("details")).to_have_count(3)
+        dialog.locator("summary").first.click()
+        expect(dialog.locator("details").first.locator("li")).to_have_count(2)
+        assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        page.screenshot(path=output / "prayers.png")
+        dialog.get_by_role("button", name="奇跡で泉を湧かす" if ja else "Create a spring").click()
+        expect(summary).to_contain_text("広場の泉" if ja else "Spring")
+        dialog.get_by_role("button", name="見守る" if ja else "Watch").click()
+        summary.click()
+        dialog.get_by_role("button", name="仲裁する" if ja else "Mediate").click()
+        dialog.get_by_role("button", name="見守る" if ja else "Watch").click()
+        expect(summary).to_contain_text("休戦中" if ja else "Truce")
+        expect(summary).not_to_contain_text("対立" if ja else "in dispute")
+        page.screenshot(path=output / "spring.png")
     assert not errors, errors
     evidence = {"mode": mode, "locale": page.locator("html").get_attribute("lang"), "events": rows,
                 "arrivalFocus": before_focus, "camera": before_camera, "observationClicks": 0,
