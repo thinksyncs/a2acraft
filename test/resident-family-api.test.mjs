@@ -643,3 +643,29 @@ test('HP-19–21 own completed turns can alter the next topic without changing a
   assert.deepEqual(cleared.voiceLessons,taught.voiceLessons);
   assert.equal(cleared.stage,'independent');
 });
+
+test('village counts the diary child’s own choice once, excluding birth traits and taught words',async t=>{
+  const f=await residents(t);
+  const born=await advance(f,await diary(f),'birth'),actorId=born.childId;
+  const child=(await f.state()).conversations.find(c=>c.id===actorId);
+  const voices=async()=>{
+    const result=await f.post('village/council',{action:'view'});
+    assert.equal(result.status,200);
+    return result.body.topics[0].people;
+  };
+  const taught=await advance(f,born,'teachVoice',{prompt:'なにをしんじる？',answer:'しんたくをしんじます。'});
+  assert.deepEqual(await voices(),[]);
+  await f.update({gptParent:true,parentReply:'I read a story about prayer today.'});
+  await talk(f,actorId,'First observation',{allowImportedContext:true,importedContextVersion:child.migration.sourceDigest});
+  const grown=await advance(f,taught,'grow');
+  assert.deepEqual(await voices(),[]);
+  const selected=await advance(f,grown,'rememberExperience',{actorId,...grown.experienceOptions[0],choice:'more',focus:'prayer'});
+  const [p]=await voices();
+  assert.equal(p.id,actorId);
+  assert.equal(p.own,1);
+  assert.equal(p.convinced,false);
+  assert.deepEqual(p.evidence.map(e=>e.source),['diary']);
+  const reset=await advance(f,selected,'resetExperience',{actorId});
+  assert.deepEqual(reset.traits,born.traits);
+  assert.deepEqual(await voices(),[]);
+});

@@ -15,6 +15,7 @@ import {createVillageWorkBoard} from './village-work-board.js';
 import {createVillageContext,conversationRoadSigns,drawConversationRoadSigns,villagePeopleAtPoint} from './village-context.js';
 import {invitationsForVillage} from './village-initiative.js';
 import {createAmbientNotice} from './village-ambient.js';
+import {createVillageCouncil} from './village-council.js';
 import {createVillageLife, paintVillageLife, square} from './village-life.js';
 import {createVillageConstruction} from './village-construction.js';
 import {createRoadworksNotice} from './village-roadworks-view.js';
@@ -323,6 +324,10 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  const lifeHost=document.querySelector('#village-life');
  let squareOrigin=null;
  const life=lifeHost&&createVillageLife(lifeHost,toggleSquare);
+ const prayerHost=document.querySelector('#village-council');
+ const council=prayerHost&&(!demo||sample)&&createVillageCouncil(prayerHost,{
+  api,demo,identity:id=>getResidentIdentity(id)||{name:getChats().find(c=>c.id===id)?.title},redraw:draw
+ })||null;
  const viewKey=demo?'chat-ui-demo-village-view':'chat-ui-village-view';
  function readSavedView(){
   try{return JSON.parse(mapStorage.getItem(viewKey)||'null');}catch{return null;}
@@ -457,6 +462,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   if(disposed)return;
   const chats=getChats()||[],cached=cachedProjection(chats);lastProjection=performance.now();
   const state=getState()||{},references=[state.party,state.todos,state.boardDispatch];let activityChanged=false;
+  if(visible&&!document.hidden)council?.sync(state,cached.changed);
   if(recheckActivities||cached.changed||references.some((value,index)=>value!==activityReferences[index])||!activitySignature){activityReferences=references;const next=projectVillageActivities(state,chats);invitations=initiative?invitationsForVillage(state,next.allSquads,dismissedIdeas):new Map();const key=JSON.stringify([next,[...invitations.values()]]);if(key!==activitySignature){activities=next;activitySignature=key;activityChanged=true;}}
   if(visible&&workBoard)workBoard.render(state,chats,Boolean(getWorkOffline?.()),cached.changed||activityChanged,activities);
   const heldResident=chatCache.get(controlledResidentId(controlledSquadId))?.chat;let released=false;
@@ -1310,7 +1316,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   drawIslandWater(context,island,viewport);context.save();clipIslandLand(context,island);
   const distant=zoom<.35;
   const squareScene=!document.hidden&&villageViewFree()&&canShowSquare()
-   ? life.show(elapsed,motionEnabled(),Boolean(squareOrigin)) : null;
+   ? life.show(elapsed,motionEnabled(),Boolean(squareOrigin),council?.view()) : null;
   if(!squareScene)life?.hide();
 
   drawVillageIslandBackground(context,island,{population:projection.residents.length,biomes:villageBiomes(),viewport,clearings:semanticLayout?.clearings||[]});
@@ -1461,7 +1467,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   if(performance.now()-lastProjection>220){clearTimeout(projectionTimer);projectionTimer=0;updateProjection();}
   else if(!projectionTimer)projectionTimer=setTimeout(()=>{projectionTimer=0;if(visible)updateProjection();},230);
  }
- function setVisible(value,{preserveEncounter=false}={}){const next=Boolean(value);root.hidden=!next;if(workHost){if(next)workHost.hidden=false;else workBoard.hide();}if(next===visible){if(next)render();else if(!preserveEncounter)endEncounter({redraw:false});return;}visible=next;syncVisibleActivities();if(!visible){life?.hide();leaveWorksite(true);leaveSquare(true);restoreVisit('leave');saveView();cancelTravel();clearTimeout(projectionTimer);projectionTimer=0;if(detail.open)detail.close();closeSpeech(false,{preserveEncounter});syncAnimation();return;}if(!insetInitialized)setInsetVisible(insetVisible);resize();syncAnimation();}
+ function setVisible(value,{preserveEncounter=false}={}){const next=Boolean(value);root.hidden=!next;if(workHost){if(next)workHost.hidden=false;else workBoard.hide();}if(next===visible){if(next)render();else if(!preserveEncounter)endEncounter({redraw:false});return;}visible=next;council?.setVisible(next);syncVisibleActivities();if(!visible){life?.hide();leaveWorksite(true);leaveSquare(true);restoreVisit('leave');saveView();cancelTravel();clearTimeout(projectionTimer);projectionTimer=0;if(detail.open)detail.close();closeSpeech(false,{preserveEncounter});syncAnimation();return;}if(!insetInitialized)setInsetVisible(insetVisible);resize();syncAnimation();}
  function focus(){title.focus({preventScroll:true});(workHost||root).scrollIntoView({block:'nearest'});}
  // Optional sample itinerary. Each leg uses the same travel controller and
  // encounter as selecting ground or a resident on the map.
@@ -1490,6 +1496,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   previewNote.append(watch);
  }
  const unsubscribeLanguage=onLocaleChange(()=>{
+  council?.localize();
   rail.update();updateRailLabel(detailRail,selected);updateRailLabel(speechRail,speechId);
   // Refresh derived labels without interrupting a walk or clearing a chat draft.
   chatCache.clear();signature='';meetings?.render(true);
@@ -1501,7 +1508,7 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
   }
   if(visible||semanticLayout){updateProjection(true,null,demo);syncAnimation();}
  });
- function dispose(){clearInterval(reducedConstructionTimer);life?.hide();workBoard?.hide();rail.dispose();meetings?.setActive(false);unsubscribeLanguage();saveView();disposed=true;visible=false;inputFrame.cancel();endEncounter({redraw:false});clearTimeout(projectionTimer);if(frameId)cancelAnimationFrame(frameId);world3D?.destroy();observer.disconnect();insetObserver.disconnect();sampleHeadingObserver?.disconnect();modalObserver.disconnect();media.removeEventListener('change',motionChanged);removeEventListener('chat-ui-motion',motionChanged);document.removeEventListener('visibilitychange',motionChanged);detail.remove();partyChooser.remove();}
+ function dispose(){council?.setVisible(false);clearInterval(reducedConstructionTimer);life?.hide();workBoard?.hide();rail.dispose();meetings?.setActive(false);unsubscribeLanguage();saveView();disposed=true;visible=false;inputFrame.cancel();endEncounter({redraw:false});clearTimeout(projectionTimer);if(frameId)cancelAnimationFrame(frameId);world3D?.destroy();observer.disconnect();insetObserver.disconnect();sampleHeadingObserver?.disconnect();modalObserver.disconnect();media.removeEventListener('change',motionChanged);removeEventListener('chat-ui-motion',motionChanged);document.removeEventListener('visibilitychange',motionChanged);detail.remove();partyChooser.remove();}
  addEventListener('pagehide',dispose,{once:true});
  return {render,setVisible,focus,visitResident,returnFromResidentVisit,openDirectory,openSquadRecord,dispose,getEncounter,endEncounter,saveView,setControlledSquad,getControlledSquadId,getControlledParty,getControlledResident,getResidentIdentity,getEquipmentOwners};
 }
