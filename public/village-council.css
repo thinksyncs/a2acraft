@@ -18,8 +18,8 @@
 @media(max-width:360px){
   #village-square-row:has(#village-council:not([hidden])) #village-life canvas{display:none}
 }
-@media(max-height:620px){
-  body:has(#birth-notice:not([hidden])) #village-square-row:not(:focus-within):not(:has(dialog[open], [aria-pressed=true])){display:none}
+@media(max-width:700px),(max-height:520px){
+  body:has(#birth-notice:not([hidden])) #village-square-row:not(:focus-within):not(:has(dialog[open], #village-life-focus[aria-pressed=true])){display:none}
 }
 #village-council button,#village-council select{
   font:inherit;min-height:44px;background:#243c40;color:#f5f4e9;border:1px solid #779994;
