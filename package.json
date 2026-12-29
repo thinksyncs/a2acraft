@@ -99,6 +99,7 @@
           "adventure.mjs",
           "discovery-store.mjs",
           "village.mjs",
+          "village-council.mjs",
           "encounter-runner.mjs",
           "resident-twin.mjs",
           "resident-twin-service.mjs",

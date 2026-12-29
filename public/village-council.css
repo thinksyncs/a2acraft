@@ -1,0 +1,39 @@
+#village-council{flex:none;min-width:0;color:#f4f1df}
+#village-council button,#village-council select{
+  font:inherit;min-height:44px;background:#243c40;color:#f5f4e9;border:1px solid #779994;
+  border-radius:9px;padding:6px 12px;overflow-wrap:anywhere;white-space:normal;cursor:pointer
+}
+#village-council button:hover:not(:disabled),#village-council button[aria-pressed=true]{
+  background:#385453;border-color:#efd38e;color:#fff3bc
+}
+#village-council :focus-visible{outline:3px solid #ffda84;outline-offset:2px}
+#village-council button:disabled{opacity:.6;cursor:default}
+#village-council .prayer-summary{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;
+  font-size:.875rem;line-height:1.35;text-align:start;background:linear-gradient(110deg,#233e41,#1a3037)
+}
+#village-council .prayer-summary strong{color:#ffe1a0;flex:none}
+#village-council dialog{
+  background:#16292f;color:#f2f3e9;width:min(580px,95vw);max-height:90dvh;margin:auto;
+  padding:clamp(12px,3vw,22px);overflow:auto;overscroll-behavior:contain;border:1px solid #8faea2;
+  border-radius:17px;box-sizing:border-box;box-shadow:0 20px 70px #05151c99;
+  line-height:1.5;font-size:1rem;overflow-wrap:anywhere;text-align:start
+}
+#village-council dialog::backdrop{background:#061118b8}
+#village-council h2{margin:0;font-size:1.18rem;color:#ffe2a6}
+#village-council p{margin:9px 0;color:#d5e4dd;font-size:.94rem}
+#village-council [role=status]{color:#ffe19b}
+#village-council .prayer-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+#village-council .prayer-controls{display:flex;gap:7px;margin:10px 0;flex-wrap:wrap}
+#village-council .prayer-controls button{flex:1 1 110px}
+#village-council details{padding:7px 0;border-bottom:1px solid #42605d}
+#village-council summary{cursor:pointer;line-height:1.6}
+#village-council .character-portrait{display:inline-block;width:32px;height:36px;vertical-align:middle;margin-inline-end:8px}
+#village-council ol{padding-inline-start:24px;margin:6px 0;color:#c1dad6;font-size:.9rem}
+#village-council select{max-width:100%;text-overflow:ellipsis}
+#village-council .prayer-choices{margin-top:14px;border-radius:12px;background:#21383b;padding:10px}
+#village-council .prayer-choices p:last-child{margin-bottom:0}
+@media(max-width:480px){
+  #village-council .prayer-summary{font-size:.82rem;padding-inline:8px}
+  #village-council .prayer-controls button{padding-inline:6px}
+}

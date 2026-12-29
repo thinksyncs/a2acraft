@@ -39,6 +39,7 @@ import {familyView,transitionFamily,voicePlan} from './resident-family.mjs';
 import {AdventureStore,adventureRequest} from './adventure.mjs';
 import {DiscoveryStore} from './discovery-store.mjs';
 import {agentExchange} from './agent-exchange.mjs';
+import {VillageCouncil} from './village-council.mjs';
 import {VillageStore} from './village.mjs';
 import {ProjectService} from './projects.mjs';
 import {ProjectCloud} from './project-cloud.mjs';
@@ -330,7 +331,7 @@ const boardStops=new Set();
 const scheduledStops=new Set(),scheduledQuotaStops=new Map(),scheduledRuntime=new Map();
 function broadcast(type,payload){for(const res of clients)res.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);}
 function sharedExecutionBusy(){return encounters.active||Boolean(projects?.active.size)||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active;}
-function publicState(){const sharedBusy=sharedExecutionBusy();return {...state,geminiModel:geminiChat.model,sharedExecutionBusy:sharedBusy,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),workQuestPlanning:generationWaiter?.kind==='plan',active:sharedBusy||anyConversationBusy()};}
+function publicState(){const sharedBusy=sharedExecutionBusy();return {...state,geminiModel:geminiChat.model,sharedExecutionBusy:sharedBusy,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),councilRevision:council.value.revision,workQuestPlanning:generationWaiter?.kind==='plan',active:sharedBusy||anyConversationBusy()};}
 function emit(){broadcast('state',publicState());}
 function changed(c){c.updatedAt=Date.now();if(['completed','failed','cancelled'].includes(c.status)&&c.activity&&!c.activity.completedAt)c.activity.completedAt=c.updatedAt;const saved=save();broadcast('conversation',c);if(['completed','failed','cancelled'].includes(c.status))saved.then(()=>{residentTwin?.conversationSettled(c);queueActivitySync();if(c.project||world?.value.links[c.id])world?.observe().catch(()=>{});}).catch(()=>{});return saved;}
 startupStage('local-stores');
@@ -357,6 +358,9 @@ const encounters=await new EncounterRunner({
  write:async value=>{await writeFile(encounterFile+'.tmp',JSON.stringify(value),{mode:0o600});await rename(encounterFile+'.tmp',encounterFile);},
  turn:runEncounterTurn,createTask:dispatchEncounterTodo,onChange:value=>broadcast('encounters',value),onIdle:emit
 }).load();
+const council=await new VillageCouncil(data,()=>({
+ chats:durableConversations,encounters:encounters.state.encounters,items:todos.value.items
+}),()=>emit()).load();
 const media=await new MediaStore(data,value=>broadcast('media',value)).load();
 let proc,ready,seq=0,authVersion=0,loginFailure=null,readinessPending=null,codexRequirements=null; const pending=new Map(),resumed=new Map();
 const castlePermits=new CastlePermits();
@@ -412,6 +416,8 @@ function tracksDiaryTurns(c){
  return c.familyOriginId||conversations.some(({family})=>family?.consultation?.parentId===c.id||
   (family?.letter?.parentId===c.id&&!family.letter.reply));
 }
+// Ordinary turns keep separate provenance. Pending IDs never reach disk.
+const villageFinalTurns=new WeakMap();
 // Check the actual send path again. The parent can switch providers after
 // the player placed the question in the normal composer.
 function parentQuestion(c,text){
@@ -477,6 +483,7 @@ function onMessage(m){
   const a=c.messages.find(x=>x.id===p.item.id)||assistantItem(c,p.item.id);
   a.text=p.item.text;
   if(a.unconfirmedTurn&&(p.item.phase==null||p.item.phase==='final_answer'))a.unconfirmedTurn=p.turnId||true;
+  else if(!a.unconfirmedTurn&&(p.item.phase==null||p.item.phase==='final_answer'))villageFinalTurns.set(a,p.turnId);
   changed(c);
  }
  if(m.method==='turn/completed'){
@@ -487,6 +494,8 @@ function onMessage(m){
    // Only the independent acknowledgement below can bind a user row to this answer.
    last.replyTurnId=p.turn.id;
    delete last.unconfirmedTurn;
+  }else if(p.turn.status==='completed'&&!p.turn.error&&typeof p.turn.id==='string'&&villageFinalTurns.get(last)===p.turn.id){
+   last.villageTurnId=p.turn.id;
   }
   c.status=p.turn.status==='completed'?'completed':p.turn.status==='interrupted'?'cancelled':'failed';c.error=p.turn.error?.message||null;c.turnId=null;changed(c);finishPartyTurn(c,p.turn);refresh().catch(()=>{});emit();
   // File indexing is independent of the transcript and must not fail an AI turn.
@@ -707,7 +716,7 @@ async function submitLocalConversation(c,b,provider=null){
     run.controller.signal.throwIfAborted();
     run.saving=true;
     // Local and API providers commit both sides together, without a Codex RPC.
-    const pair=tracksDiaryTurns(c)?{replyTurnId:randomUUID()}:{};
+    const pair=tracksDiaryTurns(c)?{replyTurnId:randomUUID()}:{villageTurnId:randomUUID()};
     const now=Date.now(),messages=[...c.messages,
      {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution,...pair,...consultation},
      {id:randomUUID(),role:'assistant',text:reply,createdAt:now,...pair,origin:cloud?mode:'local-ai',provider:cloud?(mode==='gemini'?'google':'openai'):b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
@@ -791,7 +800,7 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
   const r=await rpc('turn/start',{threadId:c.threadId,input:[...importedInput,...(residentContext?.input||[]),...skillInput(skills),...attachments.input(rows),...contextInput(contexts,text)],model,effort,...scope.turn});
   if(c.migration){c.migration.contextSent=true;c.migration.shareApproved=true;}
   consumeShot(c,skills);
-  const pair=tracksDiaryTurns(c)?{replyTurnId:r.turn.id}:{};
+  const pair=tracksDiaryTurns(c)?{replyTurnId:r.turn.id}:{villageTurnId:r.turn.id};
   c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),...pair,...consultation,...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(residentContext?.sentAs?{sentAs:residentContext.sentAs}:{}),...(scheduled?{scheduleId:scheduled.id,scheduleAttemptId:scheduled.attemptId}:{}),...(partyStep?{partyQuestId:partyStep.questId,partyStepId:partyStep.stepId,partyRole:partyStep.role}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});c.model=model;await changed(c);
   await commitAttachments(rows);await attachContexts(contexts);
   if(c.status==='starting'){c.turnId=r.turn.id;c.status='running';changed(c);}
@@ -1586,6 +1595,11 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/adventure/start')return json(res,200,await startAdventure(b));
    if(p==='/api/adventure/accept')return json(res,200,await adventure.accept(b.questId));
    if(p==='/api/adventure/discard')return json(res,200,await adventure.discard(b.questId));
+   if(p==='/api/village/council'){
+    await writing.catch(()=>{});
+    if(persistenceError)throw Error(persistenceError);
+    return json(res,200,await council.submit(b));
+   }
    if(p==='/api/village/configure'){
     if(!conversations.some(chat=>chat.id===b.conversationId))throw Error('会話が見つかりません。');
     return json(res,200,await village.configure(b));
@@ -1786,7 +1800,7 @@ async function shutdown(){
  for(const item of schedules.public().items)if(['starting','running'].includes(item.status))await schedules.finish({...scheduleIdentity(item),status:'uncertain',error:'アプリの終了前の結果を確認してください。自動では再実行しません。',errorCode:'shutdown'}).catch(()=>{});
  await activityWork;
  await inbox.operations;
- await Promise.allSettled([writing,contextBoard.writing,attachments.writing,parties.writing,encounters.writing,plugins.writing,teamsDrafts.writing,todos.writing,media.writing,inbox.writing,schedules.writing,reports.writing,boardDispatch.writing,adventure.writing,discoveries.writing,village.writing,projects?.writing,agentBoard?.writing,world?.observing,world?.writing,world?.artifacts.writing]);process.exit(0);
+ await Promise.allSettled([writing,council.writing,contextBoard.writing,attachments.writing,parties.writing,encounters.writing,plugins.writing,teamsDrafts.writing,todos.writing,media.writing,inbox.writing,schedules.writing,reports.writing,boardDispatch.writing,adventure.writing,discoveries.writing,village.writing,projects?.writing,agentBoard?.writing,world?.observing,world?.writing,world?.artifacts.writing]);process.exit(0);
 }
 process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);if(process.connected)process.on('disconnect',shutdown);
 const supervised = process.env.CHAT_UI_READY_STDOUT === '1';

@@ -20,7 +20,7 @@ import { villageDemoActivityState, villageDemoChats } from "../public/village-de
 // Run the actual controller, animation and canvas drawing, without a browser,
 // external services or WebGL. Character ground shadows locate the rendered
 // party; real canvas transforms keep viewport culling meaningful in the fixture.
-function fixture(t, { saved, api, demo = false, sampleWalk = false, search, building = false, visible = true, extraChats = [], withTeams = false, withSquare = false, teamMessaging, initiative, meetingOptions } = {}) {
+function fixture(t, { saved, api, demo = false, sampleWalk = false, search, building = false, visible = true, extraChats = [], withTeams = false, withSquare = false, withCouncil = false, teamMessaging, initiative, meetingOptions } = {}) {
   const frames = new Map(), storage = new Map(), navigations = [], openedChats = [];
   const documentListeners = new Map();
   let nextFrame = 0, now = 0, view, root;
@@ -102,6 +102,7 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, search, buil
   const start=()=>{
     root=new Element();root.id="history-village";body.replaceChildren(root);
     if(withSquare){const life=new Element('aside');life.id='village-life';life.hidden=true;body.append(life);}
+    if(withCouncil){const host=new Element("section");host.id="village-council";host.hidden=true;body.append(host);}
     view=initVillage({...meetingOptions,...(api?{api}:{}),getChats:()=>chats,getState:()=>state,demo,teamMessaging,initiative,onNavigate:id=>navigations.push(id),
       onOpenChat:(id,encounter)=>openedChats.push({id,encounter})});
     if(visible)view.setVisible(true);return view;
@@ -1169,4 +1170,58 @@ test('the autonomous square opens in an empty village, resumes after hiding and 
   f.element('village-canvas').dispatch('keydown',{key:'ArrowRight'});
   assert.equal(focus.getAttribute('aria-pressed'),'false','manual camera navigation ends the close-up');
   assert.equal(f.chats.length,0);assert.equal(f.state.todos,undefined);
+});
+
+test('sample village prayers support personal and shared decisions without requests or chat edits',async t=>{
+  const calls=[];
+  const f=fixture(t,{withCouncil:true,withSquare:true,demo:true,search:'?demo=1&village=sample',
+    api:async(...args)=>calls.push(args)});
+  const host=f.element('village-council'),dialog=host.querySelector('dialog'),life=f.element('village-life');
+  const find=text=>dialog.querySelectorAll('button').find(b=>b.textContent===text);
+  const before=structuredClone(f.chats);
+  await host.querySelector('button').onclick();
+  assert.equal(dialog.open,true);
+  assert.equal(dialog.querySelectorAll('details').length,3);
+  const target=dialog.querySelector('select');
+  target.value='0';target.onchange();
+  await find('自分で確かめる').onclick();
+  assert.doesNotMatch(host.querySelector('span').textContent,/信仰/);
+  await find('影響を消す').onclick();
+  assert.match(host.querySelector('span').textContent,/信仰 2人/);
+  await find('奇跡で泉を湧かす').onclick();
+  assert.match(host.querySelector('span').textContent,/広場の泉/);
+  find('見守る').click();
+  f.advance(2);
+  assert.equal(life.dataset.story,'debate','second topic remains split');
+  await host.querySelector('button').onclick();
+  await find('仲裁する').onclick();
+  find('見守る').click();
+  f.advance(2);
+  assert.equal(life.dataset.story,'peace');
+  assert.deepEqual(f.chats,before);
+  assert.deepEqual(calls,[]);
+  f.view.setVisible(false);
+  assert.equal(host.hidden,true);
+});
+
+test('a failed prayer request offers a read-only refresh, never a retry of the action',async t=>{
+  const {councilView,newCouncil}=await import('../public/village-beliefs.js');
+  const data=councilView([{id:'guidance',members:[
+    {id:'a',own:1,evidence:[]},{id:'b',own:-1,evidence:[]}
+  ]}],newCouncil(),JSON.stringify);
+  const calls=[];
+  const f=fixture(t,{withCouncil:true,api:async(route,input)=>{
+    if(route!=='village/council')return;
+    calls.push(input.action);
+    if(input.action!=='view')throw Error('stale');
+    return data;
+  }});
+  const host=f.element('village-council'),dialog=host.querySelector('dialog');
+  const find=text=>dialog.querySelectorAll('button').find(b=>b.textContent===text);
+  await host.querySelector('button').onclick();
+  await find('仲裁する').onclick();
+  assert.equal(find('仲裁する'),undefined);
+  await find('村の様子を再読').onclick();
+  assert.ok(find('仲裁する'));
+  assert.deepEqual(calls,['view','mediate','view']);
 });

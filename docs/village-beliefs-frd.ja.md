@@ -48,3 +48,29 @@
 
 モデルでは観測済みの符号を入力とし、自然言語の解釈、保存の原子性、描画、
 現実の時刻、複数端末の同期を証明しない。到達例と意図的な誤りを別々に確認する。
+
+## 遊び方と確認方法
+
+村の地図の上にある「村の祈り」を開く。議題を選び、名前を押して根拠を見る。
+全員に神託を送るか、名前を選んで一人だけに啓示を送る。「見守る」で閉じる。
+見本の村（`/?demo=1&village=sample`）は二つの対立から始まる。
+一方で奇跡を選ぶと泉が現れ、もう一方の仲裁後に広場の旗が下りる。
+「見本を最初に戻す」でやり直せる。通常の村は合成の出来事を追加しない。
+
+`POST /api/village/council` の `action=view` は保存済みの履歴から状態を返す。
+変更には `revision`、議題 `topic`（`guidance` または `work`）、その議題の `stamp` を添える。
+`oracle` と `reveal` は `sign`（1、−1、0）を取り、後者だけは `actor` も必要。
+`mediate` と `miracle` は対立中の議題だけが対象。古い画面の場合は読み直す。
+確定した通常の会話には対を確認するための `villageTurnId` を記録する。
+交換日記の対象は既存の `replyTurnId` を使う。誕生時に付く取り込み印があっても、
+子の誕生後の完了した返事と、その返事に結びつく本人の選択は有効。
+「神託を信じない」のような明示的な反対は、同じ返事から「神託」を関心に選んでも覆さない。
+本人の発言を広く解釈すると誤って帰属させるため、自由な言い換えは取りこぼし得る。
+
+検証には `formal` で依存を導入して `npm test` を使う。
+`beliefs.mjs` が全到達状態の各入力について、Quintと実装の値、対立、信仰を比較する。
+実サーバーと操作部の確認はリポジトリ直下から実行する。
+
+```sh
+node --test --test-concurrency=1 test/village-beliefs.test.mjs test/village-council-api.test.mjs test/village-control.test.mjs test/resident-family-api.test.mjs test/resident-send-integration.test.mjs
+```
