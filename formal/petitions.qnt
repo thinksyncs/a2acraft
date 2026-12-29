@@ -14,6 +14,8 @@ module petitions {
       {...s,truce:false,waitCount:if(waiting(s) and s.waitCount<4) s.waitCount+1 else s.waitCount}
     else if(e=="listen" and waiting(s)) {...s,heard:true}
     else if(e=="mediate" and s.live) {...s,heard:true,truce:true}
+    // A changed nudge can end a truce, but cannot answer another person's petition.
+    else if(Set("withdraw","replyElsewhere").contains(e)) {...s,truce:false}
     else s
   pure def legal(s:State,e:str,t:State):bool = and {
     t.waitCount>=0 and t.waitCount<=4,
@@ -30,7 +32,8 @@ module petitions {
     (e=="mediate" and s.live) implies (t.truce and t.heard),
     (e=="settle") implies t==initial,
     (e=="ask" and s.live) implies t==s,
-    Set("other","read","replyElsewhere","restart","stale","duplicate","fail","withdraw").contains(e) implies t==s,
+    Set("other","read","restart","stale","duplicate","fail").contains(e) implies t==s,
+    Set("withdraw","replyElsewhere").contains(e) implies t=={...s,truce:false},
     sure(t,3) and not(sure(t,1)) and (sure(t,2)==not(doubt(t)))
   }
   pure def expand(xs:Set[State]):Set[State] =

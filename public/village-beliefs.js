@@ -56,6 +56,46 @@ function spokenPairs(chat) {
   return pairs;
 }
 
+// Reconstruct the representative from confirmed evidence, even if nobody
+// visited the map. A meeting or a shared job advances the story just once.
+function petitionFor(topic,people){
+  const incidents=new Map();
+  for(const [actor,row] of people){
+    for(const e of row[topic].values()){
+      const key=e.key.startsWith('turn:')?'turn:'+JSON.stringify([actor,e.key]):e.key;
+      if(!incidents.has(key))incidents.set(key,{at:e.at,key,voices:[]});
+      incidents.get(key).voices.push({actor,sign:e.sign});
+    }
+  }
+  const windows=new Map(),sides=new Map(),eligible=new Set();
+  let plus=0,minus=0,request=null;
+  const ordered=[...incidents.values()].sort((a,b)=>a.at-b.at||(a.key<b.key?-1:1));
+  for(const {key,voices} of ordered){
+    voices.sort((a,b)=>a.actor<b.actor?-1:1);
+    for(const {actor,sign} of voices){
+      const recent=windows.get(actor)||[];
+      recent.push(sign);
+      if(recent.length>6)recent.shift();
+      windows.set(actor,recent);
+      const total=recent.reduce((a,b)=>a+b,0),side=Math.sign(total);
+      const before=sides.get(actor)||0;
+      plus+=Number(side>0)-Number(before>0);
+      minus+=Number(side<0)-Number(before<0);
+      sides.set(actor,side);
+      if(total>=2||(topic==='work'&&total<=-2))eligible.add(actor);
+      else eligible.delete(actor);
+    }
+    if(!plus||!minus){request=null;continue;}
+    if(request&&eligible.has(request.actor)&&request.side===sides.get(request.actor)){
+      request.waited=Math.min(4,request.waited+1);
+    }else{
+      const actor=eligible.values().next().value;
+      request=actor?{actor,side:sides.get(actor),key,waited:0}:null;
+    }
+  }
+  return request;
+}
+
 // Keys include source kind. An experience selected in the diary replaces
 // (rather than seconding) that turn's vote on the same question.
 export function observeVillage({chats=[],encounters=[],items=[]}={}) {
@@ -110,26 +150,36 @@ export function observeVillage({chats=[],encounters=[],items=[]}={}) {
       members.push({id:actor,own,evidence});
     }
     members.sort((a,b)=>a.id<b.id?-1:1);
-    return {id,members};
+    return {id,members,request:petitionFor(id,people)};
   });
 }
 
 export function councilView(observations,state,fingerprint) {
-  const topics=observations.map(({id,members})=>{
+  const topics=observations.map(({id,members,request})=>{
     const record=state.topics.find(x=>x.id===id);
     const influence=new Map(record.influence);
-    const stamp=fingerprint([members,record.influence]);
+    const original=fingerprint([members,record.influence]);
     const people=members.map(m=>{
       const nudge=influence.get(m.id)||0;
       const stance=Math.sign(m.own+nudge);
-      const convinced=Math.abs(m.own)>=2&&Math.abs(m.own+nudge)>=2;
-      return {id:m.id,own:m.own,nudge,stance,convinced,
+      return {id:m.id,own:m.own,nudge,stance,
         evidence:m.evidence.map(({source,sign,at})=>({source,sign,at}))};
     });
-    const circle=sign=>people.filter(p=>p.stance===sign&&p.convinced).length;
     const split=people.some(p=>p.stance===1)&&people.some(p=>p.stance===-1);
-    const status=split?(record.truce===stamp?'truce':'conflict'):'calm';
-    return {id,stamp,people,status,positive:circle(1),negative:circle(-1)};
+    const petitionId=request&&fingerprint([id,request.actor,request.side,request.key]);
+    const stamp=request?fingerprint([original,petitionId,request.waited]):original;
+    // Old saves used the evidence stamp alone. Do not break an existing truce.
+    const truce=record.truce===stamp||record.truce===original;
+    const status=split?(truce?'truce':'conflict'):'calm';
+    const answer=record.answer||null;
+    const pending=request&&status==='conflict'&&answer?.id!==petitionId;
+    const petition=pending?{id:petitionId,actor:request.actor,side:request.side,waited:request.waited}:null;
+    for(const p of people){
+      p.doubt=petition?.actor===p.id&&petition.waited===4;
+      p.convinced=Math.abs(p.own)>=2&&Math.abs(p.own+p.nudge)-Number(p.doubt)>=2;
+    }
+    const circle=sign=>people.filter(p=>p.stance===sign&&p.convinced).length;
+    return {id,stamp,people,status,petition,answer,positive:circle(1),negative:circle(-1)};
   });
   return {revision:state.revision,spring:state.spring,last:state.last,topics};
 }
@@ -142,7 +192,11 @@ export function intervene(state,view,input) {
   const {action,actor,sign}=input;
   const next=structuredClone(state),record=next.topics.find(t=>t.id===topic.id);
   const last={topic:topic.id,action};
-  if(action==='oracle'||action==='reveal'){
+  const wish=topic.petition;
+  if(action==='listen'){
+    if(!wish||actor!==wish.actor||input.petitionId!==wish.id||sign!==undefined)invalid();
+    last.actor=actor;
+  }else if(action==='oracle'||action==='reveal'){
     if(![-1,0,1].includes(sign)||(action==='oracle'&&actor!==undefined))invalid();
     const targets=topic.people.filter(p=>action==='oracle'||p.id===actor);
     if(!targets.some(p=>p.nudge!==sign))invalid();
@@ -164,6 +218,9 @@ export function intervene(state,view,input) {
     }
     record.truce=topic.stamp;
   }else invalid();
+  if(wish&&sign!==0&&(action!=='reveal'||actor===wish.actor)){
+    record.answer={id:wish.id,actor:wish.actor,waited:wish.waited,action};
+  }
   next.revision++;
   next.last=last;
   return next;

@@ -95,3 +95,71 @@ test('a completed solo TODO is experience, not a second vote from the generated 
   assert.equal(work.people[0].own,-1);
   assert.equal(work.people[0].evidence[0].source,'job');
 });
+
+test('residents petition off screen and remember a delayed acknowledgement without a command',async t=>{
+  const f=await moduleFixture(t,{gptParent:true});
+  await ok(f,'resident-twin/configure',{enabled:false,sourceIds:[]});
+  const [a,b,c]=f.chats.map(x=>x.id);
+  let seq=0;
+  const trust=id=>talk(f,id,'private trust '+(++seq),'私は神託を信じます。');
+  const check=()=>talk(f,b,'private doubt '+(++seq),'自分の目で確かめたい。');
+  await check();await trust(a);
+  assert.equal((await view(f)).topics[0].petition,null);
+  await trust(a);
+  const first=await view(f);
+  const petition=first.topics[0].petition;
+  assert.equal(petition.actor,a);
+  assert.equal(petition.waited,0);
+  const listen=v=>request(v,'listen',{actor:a,petitionId:petition.id});
+  const file=join(f.dir,'data','village-council.json');
+  await assert.rejects(readFile(file),{code:'ENOENT'});
+  await talk(f,c,'Unrelated subject','一緒に働きたい。');
+  assert.deepEqual((await view(f)).topics[0],first.topics[0]);
+  // Three new events between visits. The other believer is not the petitioner.
+  await trust(c);await check();await trust(c);
+  const third=await view(f);
+  assert.equal(third.topics[0].petition.waited,3);
+  assert.equal(third.topics[0].positive,2);
+  await check();
+  const late=await view(f);
+  const topic=late.topics[0];
+  assert.equal(topic.positive,1);
+  assert.equal(topic.petition.waited,4);
+  assert.equal(topic.petition.id,petition.id);
+  assert.deepEqual(topic.people.filter(p=>p.doubt).map(p=>p.id),[a]);
+  const actor=topic.people.find(p=>p.id===a);
+  assert.deepEqual([actor.own,actor.nudge,actor.stance],[2,0,1]);
+  assert.deepEqual(await view(f),late);
+  const before=await f.state(),rpc=await turns(f);
+  for(const wrong of [listen(first),{...listen(late),actor:c},{...listen(late),petitionId:'wrong'},
+      {...listen(late),sign:1}]){
+    assert.equal((await f.post(route,wrong)).status,400);
+  }
+  await mkdir(file+'.tmp');
+  assert.equal((await f.post(route,listen(late))).status,400);
+  await rmdir(file+'.tmp');
+  assert.deepEqual(await view(f),late);
+  const replies=await Promise.all([1,2].map(()=>f.post(route,listen(late))));
+  assert.deepEqual(replies.map(r=>r.status).sort(),[200,400]);
+  const heard=await view(f),answered=heard.topics[0];
+  assert.equal(heard.revision,1);
+  assert.equal(answered.positive,2);
+  assert.equal(answered.status,'conflict');
+  assert.equal(answered.petition,null);
+  assert.deepEqual(answered.answer,{id:petition.id,actor:a,waited:4,action:'listen'});
+  assert.deepEqual(answered.people.find(p=>p.id===a).evidence,actor.evidence);
+  assert.deepEqual(heard.topics[1],late.topics[1]);
+  assert.equal((await f.post(route,listen(heard))).status,400);
+  assert.doesNotMatch(await readFile(file,'utf8'),/private|神託|自分|turn:|fixture/);
+  const after=await f.state();
+  assert.deepEqual(after.conversations,before.conversations);
+  assert.deepEqual(after.todos,before.todos);
+  assert.equal(await turns(f),rpc);
+  await check();
+  const later=await view(f);
+  assert.deepEqual(later.topics[0].answer,answered.answer);
+  assert.equal(later.topics[0].petition,null);
+  await f.restart({connect:false});
+  assert.deepEqual(await view(f),later);
+  assert.equal(await turns(f),rpc+1);
+});

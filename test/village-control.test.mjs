@@ -1225,3 +1225,34 @@ test('a failed prayer request offers a read-only refresh, never a retry of the a
   assert.ok(find('仲裁する'));
   assert.deepEqual(calls,['view','mediate','view']);
 });
+
+test('a prayer can be acknowledged late or immediately without forcing a truce or calling the API',async t=>{
+  const calls=[];
+  const f=fixture(t,{withCouncil:true,withSquare:true,demo:true,search:'?demo=1&village=sample',
+    api:async(...args)=>calls.push(args)});
+  const host=f.element('village-council'),dialog=host.querySelector('dialog');
+  const summary=host.querySelector('span');
+  const click=async text=>{
+    const button=dialog.querySelectorAll('button').find(b=>b.textContent===text);
+    assert.ok(button,text);
+    await button.onclick();
+  };
+  await host.querySelector('button').onclick();
+  assert.match(summary.textContent,/願い 2件/);
+  assert.match(summary.textContent,/信仰 2人/);
+  await click('見本で4件進める');
+  assert.doesNotMatch(summary.textContent,/信仰/);
+  assert.ok(dialog.querySelectorAll('p').some(p=>p.textContent.includes('4件以上')));
+  await click('見守る');
+  await host.querySelector('button').onclick();
+  assert.doesNotMatch(summary.textContent,/信仰/);
+  await click('願いを聞いたと伝える');
+  assert.match(summary.textContent,/願い 1件/);
+  assert.match(summary.textContent,/信仰 2人/);
+  assert.match(summary.textContent,/対立 2件/);
+  assert.ok(dialog.querySelectorAll('p').some(p=>p.textContent.includes('4件以上')));
+  await click('見本を最初に戻す');
+  await click('願いを聞いたと伝える');
+  assert.ok(dialog.querySelectorAll('p').some(p=>p.textContent.includes('待った出来事は2件')));
+  assert.deepEqual(calls,[]);
+});
