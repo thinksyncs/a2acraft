@@ -73,6 +73,7 @@ export function createVillageCouncil(host,{api,demo,identity,redraw}){
     if(demo)notes.push(say('見本','Sample'));
     if(faith>=2)notes.push(say('信仰 '+faith+'人',faith+' believers'));
     const disputes=data?.topics.filter(t=>t.status==='conflict').length;
+    host.dataset.conflict=String(Boolean(disputes));
     if(disputes)notes.push(say('対立 '+disputes+'件',disputes+' in dispute'));
     if(data?.topics.some(t=>t.status==='truce'))notes.push(say('休戦中','Truce'));
     if(data?.spring)notes.push(say('広場の泉','Spring'));
