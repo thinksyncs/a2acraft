@@ -8,6 +8,7 @@ const shape=(v,keys)=>v&&Object.keys(v).length===keys.length&&keys.every(k=>Obje
 function validLast(last){
   if(!last||!issues.includes(last.topic))return false;
   if(['mediate','miracle'].includes(last.action))return shape(last,['topic','action']);
+  if(last.action==='listen')return shape(last,['topic','action','actor'])&&typeof last.actor==='string'&&!!last.actor;
   if(![-1,0,1].includes(last.sign))return false;
   if(last.action==='oracle')return shape(last,['topic','action','sign']);
   return last.action==='reveal'&&shape(last,['topic','action','sign','actor'])&&typeof last.actor==='string';
@@ -18,7 +19,15 @@ function validate(v){
     !Number.isSafeInteger(v.revision)||v.revision<0||typeof v.spring!=='boolean'||
     !(v.revision?validLast(v.last):v.last===null)||!Array.isArray(v.topics)||v.topics.length!==issues.length)bad();
   for(const [i,row] of v.topics.entries()){
-    if(!shape(row,['id','influence','truce'])||row.id!==issues[i]||!Array.isArray(row.influence)||
+    const keys=['id','influence','truce'];
+    if(row&&Object.hasOwn(row,'answer')){
+      keys.push('answer');
+      const a=row.answer;
+      if(!shape(a,['id','actor','waited','action'])||typeof a.id!=='string'||!/^[0-9a-f]{64}$/.test(a.id)||
+        typeof a.actor!=='string'||!a.actor||!Number.isInteger(a.waited)||a.waited<0||a.waited>4||
+        !['listen','reveal','oracle','mediate','miracle'].includes(a.action))bad();
+    }
+    if(!shape(row,keys)||row.id!==issues[i]||!Array.isArray(row.influence)||
        !(row.truce===null||typeof row.truce==='string'&&/^[0-9a-f]{64}$/.test(row.truce)))bad();
     const seen=new Set();
     for(const pair of row.influence){

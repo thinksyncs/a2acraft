@@ -59,3 +59,13 @@
   #village-council .prayer-summary{font-size:.82rem;padding:3px 8px;text-align:center}
   #village-council .prayer-controls button{padding-inline:6px}
 }
+#village-council[data-waiting=true] .prayer-summary strong{position:relative}
+#village-council[data-waiting=true] .prayer-summary strong::after{
+  content:"";position:absolute;top:-2px;right:-6px;width:6px;height:6px;
+  border-radius:50%;background:#ffe29b;box-shadow:0 0 5px #ebb15e
+}
+#village-council .resident-petition{padding:10px 12px;border-inline-start:3px solid #e2bc76;
+  border-radius:4px 10px 10px 4px;background:#253c3d}
+#village-council .resident-petition strong{color:#ffe3ab}
+#village-council .resident-petition small{display:block;color:#d8ebe5;line-height:1.4}
+#village-council .resident-petition button{flex-basis:130px}

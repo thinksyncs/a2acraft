@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process';
 
 const models = ['encounters', 'team', 'growth', 'sharing', 'permissions',
-  'village', 'drafts', 'history', 'parallel', 'twins', 'handoff', 'family', 'voice', 'parent', 'bundled', 'upbringing', 'beliefs'];
+  'village', 'drafts', 'history', 'parallel', 'twins', 'handoff', 'family', 'voice', 'parent', 'bundled', 'upbringing', 'beliefs', 'petitions'];
 for (const model of models) {
   const file = model + '.qnt';
   execFileSync('quint', ['typecheck', file], {stdio: 'inherit'});

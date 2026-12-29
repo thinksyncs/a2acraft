@@ -32,19 +32,24 @@ const row=(...nodes)=>{
 };
 const demoNames=()=>[say('リン','Rin'),say('カイ','Kai'),say('スイ','Sui')];
 // Private, synthetic example. Nothing is read from or written to the user's village.
-function sampleVillage(){
+function sampleVillage(wait=false){
   const chats=['神託を信じます。協力したい。','祈りが届いた。','自分で確かめます。一人で進めます。']
     .map((text,i)=>({id:String(i),messages:[1,2].flatMap(n=>[
       {id:'q'+n,role:'user',villageTurnId:String(n)},
       {id:'a'+n,role:'assistant',text,villageTurnId:String(n),createdAt:n}
     ])}));
+  if(wait){
+    for(let n=3;n<=6;n++)chats[2].messages.push(
+      {id:'q'+n,role:'user',villageTurnId:String(n)},
+      {id:'a'+n,role:'assistant',text:'自分で確かめたい。',villageTurnId:String(n),createdAt:n});
+  }
   return observeVillage({chats});
 }
 
 export function createVillageCouncil(host,{api,demo,identity,redraw}){
   let visible=false,data=null,selected='',target='',busy=false,failed=false,dirty=false,timer,signature='';
   let sample=demo?newCouncil():null;
-  const observations=demo?sampleVillage():null;
+  let observations=demo?sampleVillage():null;
   const name=id=>demo?demoNames()[Number(id)]:(identity(id)?.name||say('住民','Resident'));
   const title=el('strong'),summary=el('span'),open=button('',()=>{
     if(busy)return;
@@ -70,6 +75,9 @@ export function createVillageCouncil(host,{api,demo,identity,redraw}){
     close.textContent=say('見守る','Watch');
     const guidance=data?.topics[0],faith=guidance?.positive||0;
     const notes=[];
+    const requests=data?.topics.filter(t=>t.petition).length||0;
+    host.dataset.waiting=String(requests>0);
+    if(requests)notes.push(say('願い '+requests+'件',requests+' pending'));
     if(demo)notes.push(say('見本','Sample'));
     if(faith>=2)notes.push(say('信仰 '+faith+'人',faith+' believers'));
     const disputes=data?.topics.filter(t=>t.status==='conflict').length;
@@ -84,6 +92,7 @@ export function createVillageCouncil(host,{api,demo,identity,redraw}){
     const detail=el('details'),label=el('summary');
     const stance=side(t.id,p.stance)+(p.convinced?say('（確信）',' (certain)'):'');
     label.append(characterPortrait(p.id),el('strong',name(p.id)),el('span',' · '+stance));
+    if(p.doubt)label.append(el('span',say(' · 返事待ち',' · waiting')));
     const source={meeting:say('住民同士の会話','Encounter'),voice:say('本人の返事','Reply'),
       diary:say('子が選んだ経験','Diary choice'),job:say('仕事の完了','Completed task')};
     const list=el('ol');
@@ -94,6 +103,47 @@ export function createVillageCouncil(host,{api,demo,identity,redraw}){
       'Personal · '+own+' · Divine '+delta+' (newest first)')),list);
     return detail;
   }
+  function wishes(t){
+    const w=t.petition,answer=t.answer;
+    if(!w&&!answer)return;
+    const note=el('section','','resident-petition');
+    if(w){
+      const person=t.people.find(p=>p.id===w.actor);
+      const intro=el('strong',name(w.actor)+say(' からの願い',' asks for help'));
+      const wording=t.id==='guidance'?
+        say('神さま、私はあなたを信じています。自分で確かめたい人たちと、どう話せばいいですか。',
+          'I trust you. How can I talk with those who want to see for themselves?'):
+        w.side>0?say('みんなで働きたいけれど、一人で進めたい人もいます。どう分け合えばいいですか。',
+          'I want us to work together. How can we make room for those who prefer to work alone?'):
+        say('一人で進めたい仕事もあります。仲間にどう伝えたらいいですか。',
+          'There is work I want to do on my own. How can I tell my friends?');
+      const delay=w.waited===4?say('4件以上','4+'):String(w.waited)+say('件','');
+      const effect=person.doubt?(person.convinced?
+        say('返事を待ち続けても、まだ確信は揺らいでいません。','Still certain despite the long wait.'):
+        say('返事がなく、少し迷い始めました。','The silence has left me uncertain.')):
+        say('同じ議題で4件待つと、確信が揺らぐことがあります。','After four events on this issue, confidence may waver.');
+      const listen=button(say('願いを聞いたと伝える','Acknowledge the prayer'),
+        ()=>act(t,'listen',{actor:w.actor,petitionId:w.id}));
+      const controls=row(listen);
+      if(demo&&t.id==='guidance'&&w.waited<4){
+        controls.append(button(say('見本で4件進める','Simulate 4 more voices'),()=>{
+          observations=sampleVillage(true);
+          return refresh();
+        }));
+      }
+      note.append(characterPortrait(w.actor),intro,el('p',wording),
+        el('p',say('願いのあとに届いた声や経験　','Events since the prayer · ')+delay+'　'+effect),
+        controls,el('small',say('聞くだけなら、立場も対立もそのままです。','Acknowledging leaves opinions and the dispute intact.')));
+    }else{
+      const how={listen:say('傾聴','acknowledgement'),mediate:say('仲裁','mediation'),miracle:say('奇跡','miracle'),
+        oracle:say('神託','oracle'),reveal:say('啓示','revelation')}[answer.action];
+      const delay=answer.waited===4?say('4件以上','4+'):String(answer.waited)+say('件','');
+      note.append(el('strong',say('前の願いに応えました','Prayer answered')+' · '+name(answer.actor)),
+        el('p',say('待った出来事は'+delay+'。届いた返事は「'+how+'」。',
+          'Waited through '+delay+' events. Response · '+how+'.')));
+    }
+    body.append(note);
+  }
   function panel(){
     body.replaceChildren();
     if(failed){
@@ -101,7 +151,7 @@ export function createVillageCouncil(host,{api,demo,identity,redraw}){
       return;
     }
     if(!data)return;
-    const t=data.topics.find(t=>t.id===selected)||data.topics.find(t=>t.status==='conflict')||
+    const t=data.topics.find(t=>t.id===selected)||data.topics.find(t=>t.petition)||data.topics.find(t=>t.status==='conflict')||
       data.topics.find(t=>t.people.length)||data.topics[0];
     selected=t.id;
     const tabs=row(...data.topics.map(topic=>{
@@ -110,8 +160,9 @@ export function createVillageCouncil(host,{api,demo,identity,redraw}){
       return b;
     }));
     body.append(tabs);
+    wishes(t);
     const last=data.last;
-    if(last?.topic===t.id){
+    if(last?.topic===t.id&&last.action!=='listen'){
       const action={oracle:say('神託','Oracle'),reveal:say('啓示','Revelation'),
         miracle:say('泉の奇跡','Spring miracle'),mediate:say('仲裁','Mediation')}[last.action];
       const who=last.actor?' · '+name(last.actor):'';
@@ -164,7 +215,7 @@ export function createVillageCouncil(host,{api,demo,identity,redraw}){
       'Nudge one step. Replaces previous influence.')),choices);
     if(data.spring)options.append(el('p',say('広場に泉が湧いています。','The spring flows in the square.')));
     body.append(options);
-    if(demo)body.append(button(say('見本を最初に戻す','Reset sample'),()=>{sample=newCouncil();return refresh();}));
+    if(demo)body.append(button(say('見本を最初に戻す','Reset sample'),()=>{sample=newCouncil();observations=sampleVillage();selected=target='';return refresh();}));
   }
   function act(t,action,fields={}){
     return refresh({topic:t.id,action,stamp:t.stamp,revision:data.revision,...fields});
@@ -181,7 +232,8 @@ export function createVillageCouncil(host,{api,demo,identity,redraw}){
       }else data=await api('village/council',input);
       failed=false;
       const t=data.topics.find(t=>t.id===input.topic);
-      result.textContent=t?issue(t.id)+' · '+mood(t)+(input.action==='miracle'?say(' · 泉が湧きました',' · A spring appeared'):''):'';
+      result.textContent=input.action==='listen'?say('願いを聞いたことが伝わりました。','Your acknowledgement reached the resident.'):
+        t?issue(t.id)+' · '+mood(t)+(input.action==='miracle'?say(' · 泉が湧きました',' · A spring appeared'):''):'';
     }catch{
       failed=true;
       result.textContent=say('変更を確認できません。再読してから選び直してください。','Could not confirm. Refresh before choosing again.');
