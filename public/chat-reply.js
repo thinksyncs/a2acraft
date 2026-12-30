@@ -63,7 +63,8 @@ export function initChatReply({readDraft, setDraft, showPermissions, switchLocal
     if (!bar.hidden) {
       const work = chat.workMode === 'work';
       scope.disabled = scopeLocked;
-      scope.textContent = work ? chatText('作業許可あり · 許可を確認') : chatText('相談のみ · お城で許可を申請');
+      const label = work ? chatText('作業許可あり · 許可を確認') : chatText('ファイル作業を許可');
+      if (scope.textContent !== label) scope.textContent = label;
       scope.dataset.work = String(work);
       get('codex-allowance').textContent = connected ? chatText('ChatGPT の利用枠を使用') : chatText('Codex 未接続');
     }

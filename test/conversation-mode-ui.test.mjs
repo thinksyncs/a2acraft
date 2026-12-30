@@ -12,9 +12,10 @@ assert.ok(start>=0&&end>start);
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 
 function fixture(values={}){
-  const elements=new Map(),calls=[],pending=deferred();let context;
+  const elements=new Map(),calls=[],rendered=[],pending=deferred();let context;
   const node=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};
   context=vm.createContext({chatText,workViewer:{refreshAccess(){}},
+    results:{render(){rendered.push(context.chats.map(c=>[c.id,c.workMode,c.workPermitFor]));}},
     chats:[{id:'one',status:'idle',messages:[]}],selected:'one',demo:false,serverUnavailable:false,
     drafts:{one:'Do not alter this draft'},pendingSends:new Set(),conversationModeRequests:new Map(),...values,
     $:node,setText:(id,text)=>{node(id).textContent=text;},
@@ -23,7 +24,7 @@ function fixture(values={}){
     api:async(route,data)=>{calls.push({route,...data});return pending.promise;}
   });
   vm.runInContext(source.slice(start,end),context);
-  context.updateComposer();return {context,node,calls,pending};
+  context.updateComposer();return {context,node,calls,pending,rendered};
 }
 
 test('scope starts read-only, changes only after acknowledgement, and preserves a newer draft',async()=>{
@@ -32,7 +33,9 @@ test('scope starts read-only, changes only after acknowledgement, and preserves 
   assert.equal(f.calls[0].route,'conversation-mode');assert.equal(f.calls[0].mode,'work');
   assert.equal(f.context.chats[0].workMode,undefined);assert.equal(f.node('#conversation-mode').disabled,true);
   assert.equal(f.context.conversationModeRequests.has('one'),true);
-  f.context.drafts.one='A newer draft';f.pending.resolve({id:'one',workMode:'work'});await save;
+  assert.deepEqual(f.rendered,[]);
+  f.context.drafts.one='A newer draft';f.pending.resolve({id:'one',workMode:'work',workPermitFor:'one'});await save;
+  assert.deepEqual(f.rendered,[[['one','work','one']]]);
   assert.equal(f.context.chats[0].workMode,'work');assert.equal(f.context.drafts.one,'A newer draft');
   assert.equal(f.context.conversationModeRequests.has('one'),false);assert.equal(f.node('#conversation-mode').disabled,false);
 });
@@ -42,8 +45,10 @@ test('failed scope save stays unresolved until retry succeeds',async()=>{
   assert.equal(f.context.chats[0].workMode,undefined);assert.equal(f.node('#conversation-mode').value,'chat');
   assert.equal(f.context.conversationModeRequests.has('one'),true);assert.equal(f.node('#conversation-mode-retry').hidden,false);
   assert.match(f.node('#conversation-mode-error').textContent,/Connection lost/);
+  assert.deepEqual(f.rendered,[]);
   f.context.api=async()=>({id:'one',workMode:'work'});await f.context.changeConversationMode('work', 'one', 'one-use');
   assert.equal(f.context.conversationModeRequests.has('one'),false);assert.equal(f.node('#conversation-mode-retry').hidden,true);
+  assert.deepEqual(f.rendered,[[['one','work',undefined]]]);
 });
 
 test('scope cannot change during a turn or a pending send, or on project/demo conversations',async()=>{

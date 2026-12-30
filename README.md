@@ -24,6 +24,12 @@ In A2ACraft 0.4.40 for Mac, use **View → Set Gemini API Key…** or **View →
 
 See the [acceptance criteria and Google integration research (Japanese)](docs/chat-experience.ja.md).
 
+## Grow a village as you work (development build)
+
+Choose Codex and **Allow file work** in a chat. Check the folder scope and send your request. Saving work builds a workshop. Use **Open work** in the same chat to return to the files.
+
+Open **Village results** to find work by title or resident. Solo tasks plant fields, team tasks build bridges, and recorded PR merges light the lighthouse. When two workshops share a term in their titles, you can compare their work. These suggestions run locally without model calls. [Rules and limits (Japanese)](docs/work-village-frd.ja.md)
+
 ## Open an exchange diary (development build)
 
 In the village, open **Resident conversations → Exchange diary & family**. Choose two residents. After they marry, each contributes a passage from their chat. Their child starts with a question connecting two words from those pages. Chat with the child, record a shared project and a solo achievement, then help them move into their own home.

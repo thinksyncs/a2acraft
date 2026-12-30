@@ -34,6 +34,7 @@ from village_conversation_density_check import check_density, density_fixture
 from village_life_check import check_village_life, village_life_fixture
 from village_roadworks_check import check_bridge, check_road, road_fixture
 from village_work_check import check_handoff_refresh, check_village_work, handoff_refresh_fixture, work_fixture
+from work_village_check import WorkVillageCheck, restored_village, check_restored_village
 from workspace_language_check import check_workspace_language
 
 
@@ -451,6 +452,13 @@ if __name__ == "__main__":
                 for width, locale in [(390, "ja-JP"), (1024, "ja-JP"), (390, "en-US"), (1024, "en-US")]:
                     check_fixture(browser, args.root.resolve(), args.output / f"reply-{locale}-{width}",
                                   None, check_reply_controls, width=width, height=844, locale=locale)
+                for width, locale in [(390, "ja-JP"), (1024, "en-US")]:
+                    trial = WorkVillageCheck()
+                    check_fixture(browser, args.root.resolve(), args.output / f"work-village-{locale}",
+                                  trial.prepare, trial.check, width=width, height=844, locale=locale)
+                check_fixture(browser, args.root.resolve(), args.output / "work-village-restored",
+                              partial(restored_village, work_fixture), check_restored_village,
+                              width=1024, height=646)
                 for seed, test, name in [(switch_fixture, check_resident_switch, "resident-switch"),
                                           (history_fixture, check_conversation_history, "conversation-history"),
                                           (work_fixture, check_village_work, "village-work"),

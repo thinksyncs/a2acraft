@@ -1,3 +1,4 @@
+import {getLocale} from './i18n.js';
 import {worldText} from './i18n-world.js';
 
 // The same audience is used from both maps, the quest desk and tool shortcuts.
@@ -49,6 +50,10 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
       ? granted ? worldText('この会話には、すでに作業を許可しておる。')
         : chat ? worldText('この会話に作業を許可しようか？') : worldText('どの会話で作業したいのだ？')
       : restart ? worldText('現在のシェルを終了して新しいシェルを開きます。') : worldText('この端末で、一度だけシェルを開けるぞ。');
+    if (lockedId && files && chat) {
+      const name = select.options[select.selectedIndex]?.text || chat.title;
+      find('#royal-speech').textContent = getLocale()==='en' ? 'Only in this chat · '+name : 'この会話のみ · '+name;
+    }
     const unavailable = files && !chat;
     const blocked = !unavailable && isBusy(chat);
     status.textContent = demo ? worldText('デモでは許可の変更やシェルの起動はできません。')
@@ -60,6 +65,8 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
     confirm.textContent = busy ? worldText('許可を確認中…')
       : files ? granted ? worldText('この会話の作業許可を取り消す') : worldText('王様に作業を申請する')
       : restart ? worldText('シェルを終了して開き直す') : worldText('一度だけ起動する');
+    if (!busy && lockedId && files && !granted)
+      confirm.textContent = getLocale()==='en' ? 'Allow in this chat' : 'この会話で許可する';
     confirm.classList.toggle('destructive', granted || restart);
     error.hidden = true;
   }
@@ -67,13 +74,14 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
     if (dialog.open || busy) return;
     tool = initial;
     lockedId = chatId;
+    dialog.toggleAttribute?.('data-direct',Boolean(lockedId && tool==='files'));
     select.replaceChildren();
     render();
     dialog.showModal();
     back.focus({preventScroll:true});
   }
   for (const button of tools) button.onclick = () => {
-    if (busy) return;
+    if (busy || lockedId) return;
     tool = button.dataset.tool;
     render();
   };
@@ -96,7 +104,10 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
     try {
       if (tool === 'files') {
         await changeMode(previous.granted ? 'chat' : 'work', previous.id);
-        toast(previous.granted ? worldText('作業の許可を取り消しました。') : worldText('王様がこの会話での作業を許可しました。'));
+        // In chat the persistent scope button already announces this change.
+        // A second floating notification would hide the new file action.
+        if (!lockedId) toast(previous.granted ? worldText('作業の許可を取り消しました。') :
+          worldText('王様がこの会話での作業を許可しました。'));
       } else {
         await launch();
       }

@@ -1277,6 +1277,8 @@ export function initVillage({api,demo=false,isVillageReady=()=>true,getChats,get
  }
  function resize(){
   const width=frame.clientWidth,height=frame.clientHeight;if(!width||!height)return;
+  // Leave the lower left camera controls free when a work report shortens the map.
+  root.dataset.shallow=String(!demo && width>=770 && height<316);
   dimensions={width,height};const dpr=Math.min(devicePixelRatio||1,2),pixelWidth=Math.round(width*dpr),pixelHeight=Math.round(height*dpr);
   if(canvas.width!==pixelWidth)canvas.width=pixelWidth;if(canvas.height!==pixelHeight)canvas.height=pixelHeight;context?.setTransform(dpr,0,0,dpr,0,0);
   resizeInset();if(automaticZoom)centerVillage();draw();
