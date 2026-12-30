@@ -30,6 +30,8 @@ Choose Codex and **Allow file work** in a chat. Check the folder scope and send 
 
 Open **Village results** to find work by title or resident. Solo tasks plant fields, team tasks build bridges, and recorded PR merges light the lighthouse. When two workshops share a term in their titles, you can compare their work. These suggestions run locally without model calls. [Rules and limits (Japanese)](docs/work-village-frd.ja.md)
 
+Each successful file delivery in a chat grows the same workshop. Open a delivered Markdown or text file to use Shiori’s section index and Haru’s list of unfinished tasks. If their priorities differ, choose how to resume. Your choice changes only the reading view. To organize the first eligible note on each delivery automatically, check the optional local readers box when allowing file work. Existing grants stay manual. [Local processing and limits (Japanese)](docs/workshop-frd.ja.md)
+
 ## Open an exchange diary (development build)
 
 In the village, open **Resident conversations → Exchange diary & family**. Choose two residents. After they marry, each contributes a passage from their chat. Their child starts with a question connecting two words from those pages. Chat with the child, record a shared project and a solo achievement, then help them move into their own home.

@@ -1,3 +1,5 @@
+import {readableNote} from './village-workshop.js';
+import {readingDesk} from './village-readers.js';
 import {getLocale} from './i18n.js';
 
 const label = (ja, en) => getLocale() === 'en' ? en : ja;
@@ -45,11 +47,11 @@ export function createResidentWork({api, getChat}) {
   dialog.append(header, panel, tools);
   document.body.append(dialog);
   const interactive = window.desktop?.isElectron === true || window.desktop?.isTauri === true;
-  let id = null, request, fromResults = false;
+  let id = null, request, pinned, fromResults = false;
   const abort = () => { request?.abort(); request = null; };
   function clear() {
     abort();
-    id = null;
+    id = pinned = null;
     panel.replaceChildren();
     tools.replaceChildren();
   }
@@ -59,7 +61,9 @@ export function createResidentWork({api, getChat}) {
   }
   dialog.addEventListener('close', () => { if (!dialog.open) clear(); });
   function refreshAccess() {
-    if (id && (!allow(getChat(id)) || !(fromResults
+    if (id && (!allow(getChat(id)) ||
+      (pinned && (!getChat(id)?.workRevisions?.includes(pinned) ||
+        ['starting','running','stopping'].includes(getChat(id)?.status))) || !(fromResults
       ? document.querySelector('#work-results[open], #work-horizon:not([hidden])')
       : document.querySelector('#village-detail[open]')))) dismiss();
   }
@@ -71,7 +75,8 @@ export function createResidentWork({api, getChat}) {
     p.setAttribute('role', 'status');
     return p;
   }
-  async function show(file, source = false, activityId) {
+  async function show(file, source = false, activityId, noteVersion) {
+    pinned=noteVersion || (file?.fromWork && readableNote(file) ? file.version : null);
     refreshAccess();
     if (!id || !dialog.open) return;
     abort();
@@ -92,6 +97,11 @@ export function createResidentWork({api, getChat}) {
       if (current.signal.aborted) return;
       refreshAccess();
       if (!id || !dialog.open) return;
+      if (noteVersion) {
+        const note=reply.files.find(f=>f.version===noteVersion && f.fromWork && readableNote(f));
+        if (!note) throw Error();
+        return show(note);
+      }
       if (activityId && interactive) {
         const app = currentApp(getChat(id), file ? [file] : reply.files, activityId);
         if (!file && app) return show(app, false, activityId);
@@ -138,7 +148,8 @@ export function createResidentWork({api, getChat}) {
         panel.append(image);
         tools.append(back);
       } else {
-        panel.append(make('pre', reply.content));
+        if (!(file.fromWork && readableNote(file) && readingDesk(panel,reply.content,id,file.version)))
+          panel.append(make('pre', reply.content));
         tools.append(back);
       }
       panel.scrollTop = 0;
@@ -152,13 +163,13 @@ export function createResidentWork({api, getChat}) {
   }
   return {
     refreshAccess,
-    open(chatId, {activityId,fromResults:direct=false} = {}) {
+    open(chatId, {activityId,noteVersion,fromResults:direct=false} = {}) {
       if (!allow(getChat(chatId))) return;
       id = chatId;
       fromResults = direct;
       close.textContent = direct ? label('閉じる','Close') : label('建物に戻る', 'Back to building');
       if (!dialog.open) dialog.showModal();
-      void show(null, false, activityId);
+      void show(null, false, activityId,noteVersion);
     },
   };
 }

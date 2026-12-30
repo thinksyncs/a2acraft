@@ -84,3 +84,14 @@
   inset:10px auto auto 50%; transform:translateX(-50%);
   max-width:min(280px,calc(100% - 550px)); max-height:calc(50% - 40px)
 }
+#royal-permissions #royal-files label#royal-reader-option:not([hidden]) {
+  display:flex; align-items:flex-start; gap:9px; padding:10px; margin-top:10px;
+  background:#213937; color:#e0f2e8; border-radius:8px; line-height:1.5; cursor:pointer
+}
+#royal-reader-option input {width:18px; height:18px; margin:2px 0; flex:none}
+#work-results .harvest-report {color:#ffda91; line-height:1.5; margin:5px 0}
+#work-results .harvest-note {font-size:13px; margin-top:6px; min-height:36px; background:#1f4143}
+@media(max-width:530px) {
+  #work-results article:has(.harvest-note) {flex-wrap:wrap}
+  #work-results article:has(.harvest-note) > div {flex-basis:100%}
+}

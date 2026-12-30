@@ -38,6 +38,13 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
     if (files && !select.options.length) populateChats();
     const chat = files ? target() : undefined;
     const granted = chat?.workMode === 'work', restart = !files && hasShell();
+    const readers=find('#royal-readers');
+    if (!files || !chat || granted || chat.id!==reviewed?.id) readers.checked=false;
+    readers.disabled=busy || demo;
+    find('#royal-reader-option').hidden=!files || !chat || granted;
+    find('#royal-reader-label').textContent=getLocale()==='en'
+      ? 'Let residents organize one new .md or .txt per delivery on this device (up to 128 KiB). Optional.'
+      : '納品ごとに新しい .md または .txt 1件を住民が端末内で整理する（128 KiBまで・任意）';
     reviewed = {id:chat?.id, granted, restart};
     for (const button of tools) {
       button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
@@ -60,6 +67,10 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
       : unavailable ? (select.options.length < 2 ? worldText('通常の会話を作成すると申請できます。') : worldText('会話を選択'))
       : blocked ? worldText('処理が終わってから、もう一度申請してください。')
       : files ? granted ? worldText('許可済み') : worldText('相談のみ') : worldText('起動ごとに確認');
+    if (files && granted && !blocked && !demo) status.textContent+=
+      (chat.workReadersFor===chat.id
+        ? (getLocale()==='en'?' · Local readers on. Revoking stops them and hides the workshop.':' · 自動整理中。取り消すと整理を停止し、工房を非表示にします。')
+        : (getLocale()==='en'?' · Revoke and allow again to enable local readers.':' · 自動整理を使うには一度取り消してから再許可してください。'));
     back.disabled = busy;
     confirm.disabled = busy || demo || unavailable || blocked;
     confirm.textContent = busy ? worldText('許可を確認中…')
@@ -72,6 +83,7 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
   }
   function open({tool:initial = 'files', chatId} = {}) {
     if (dialog.open || busy) return;
+    reviewed=undefined;
     tool = initial;
     lockedId = chatId;
     dialog.toggleAttribute?.('data-direct',Boolean(lockedId && tool==='files'));
@@ -103,7 +115,7 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
     render();
     try {
       if (tool === 'files') {
-        await changeMode(previous.granted ? 'chat' : 'work', previous.id);
+        await changeMode(previous.granted ? 'chat' : 'work', previous.id, !previous.granted && find('#royal-readers').checked===true);
         // In chat the persistent scope button already announces this change.
         // A second floating notification would hide the new file action.
         if (!lockedId) toast(previous.granted ? worldText('作業の許可を取り消しました。') :

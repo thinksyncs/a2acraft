@@ -1733,7 +1733,7 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/conversation-mode'){
     if(b.mode==='work'&&!castlePermits.consume(b.permit,'files',c.id))return json(res,403,{error:'お城で王様にこの会話の作業を申請してください。'});
     if(b.mode==='chat'){castlePermits.revoke(c.id);residentWork.revoke(c);}
-    return json(res,200,await conversationWorkspaces.change(c,b.mode));
+    return json(res,200,await conversationWorkspaces.change(c,b.mode,b.readers===true));
    }
    if(p==='/api/equipment'){
     if(scheduledStarting)throw Error('予約の開始を確認しています。装備の変更は少し待ってください。');

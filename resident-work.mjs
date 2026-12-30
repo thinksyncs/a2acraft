@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {canReadNotes,delivery,organizeNote,readableNote} from './public/village-workshop.js';
 import { constants } from 'node:fs';
 import { lstat, open, opendir } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -98,6 +99,7 @@ export const previewHeaders = {
 export class ResidentWork {
   #previews = new Map();
   #before = new WeakMap();
+  #reading = new WeakMap();
   constructor(workspaces, findChat) {
     this.workspaces = workspaces;
     this.findChat = findChat;
@@ -106,11 +108,14 @@ export class ResidentWork {
   // A file's existence alone says nothing about whether it runs.
   async begin(chat, scope) {
     this.#before.delete(chat);
+    this.#reading.delete(chat);
     // An empty set distinguishes a new turn without a delivery from a pre-0.4.37 record.
     if (chat.activity) chat.activity.workRevisions = [];
     if (!permitted(chat) || scope.thread.sandbox !== 'workspace-write') return;
+    const activity=chat.activity;
+    if (activity && canReadNotes(chat)) this.#reading.set(chat,activity);
     const files = await inventory(this.workspaces.directory, chat.id).catch(() => null);
-    if (files) this.#before.set(chat, {activity: chat.activity, files: new Set(files.map(f => f.version))});
+    if (files && activity===chat.activity) this.#before.set(chat, {activity, files: new Set(files.map(f => f.version))});
   }
   async finish(chat) {
     const before = this.#before.get(chat);
@@ -122,6 +127,25 @@ export class ResidentWork {
     const previous = new Set(Array.isArray(chat.workRevisions) ? chat.workRevisions : []);
     const next = files.map(f => f.version).filter(v => previous.has(v) || !before.files.has(v));
     const delivered = next.filter(v => !before.files.has(v));
+    const note = files.find(f => delivered.includes(f.version) && readableNote(f));
+    let report;
+    if (note && before.activity && this.#reading.get(chat)===before.activity && canReadNotes(chat)) {
+      // A revoke or another turn can intervene while a file is being read.
+      const ticket = before.activity;
+      try {
+        this.#allowed(chat);
+        const text = await readOutput(this.workspaces.directory,chat.id,note);
+        this.#allowed(chat);
+        if (this.#reading.get(chat) === ticket && canReadNotes(chat)) report = organizeNote(text).report;
+      } catch { /* An unreadable document never fails a successful work turn. */ }
+      finally { if (this.#reading.get(chat) === ticket) this.#reading.delete(chat); }
+      if (before.activity !== chat.activity || chat.status !== 'completed' || chat.error ||
+          !permitted(chat) || this.findChat(chat.id) !== chat) return false;
+    }
+    if (delivered.length) {
+      const receipt = delivery(chat,delivered,note?.version,report);
+      if (receipt) chat.workshop = receipt;
+    }
     if (chat.activity) chat.activity.workRevisions = delivered;
     if (!delivered.length && JSON.stringify(next) === JSON.stringify(chat.workRevisions || [])) return false;
     chat.workRevisions = next;
@@ -171,6 +195,7 @@ export class ResidentWork {
     return {preview: '/api/resident-work/view/' + token};
   }
   revoke(chat) {
+    this.#reading.delete(chat);
     for (const [key, row] of this.#previews) if (row.chat === chat) this.#previews.delete(key);
   }
   async preview(token) {
