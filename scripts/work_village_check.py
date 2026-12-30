@@ -48,11 +48,17 @@ class WorkVillageCheck:
         expect(prompt).to_have_value(draft)
         assert "send" not in posts
         start = page.url
-        with page.expect_response(lambda r: r.url.endswith("/api/send")) as sent:
-            page.locator("#send-btn").click()
-        assert sent.value.ok
         strip = page.locator("#work-results-open")
-        expect(strip).to_contain_text("作業中" if ja else "Working")
+
+        def start_turn():
+            # "Working" includes startup. Simulate the provider's write only
+            # after the server has recorded the baseline and started the turn.
+            with page.expect_response(lambda r: r.url.endswith("/api/send")) as sent:
+                page.locator("#send-btn").click()
+            assert sent.value.ok
+            expect(strip).to_contain_text("作業中" if ja else "Working")
+
+        start_turn()
         page.screenshot(path=output / "working.png")
         (self.folder / "workspace" / "chats" / chat_id / "birds.txt").write_text("White wagtail")
         self.configure(False)
@@ -90,8 +96,7 @@ class WorkVillageCheck:
         scenes = {pixels()}
         self.configure(True)
         prompt.fill("図鑑の続きも保存して。" if ja else "Update the field guide.")
-        page.locator("#send-btn").click()
-        expect(strip).to_contain_text("作業中" if ja else "Working")
+        start_turn()
         doc = ("# 湖畔\n- [ ] 地図を描く\n朝の六時、東岸から出発。\n水面にカモが三羽。\n"
                "アオサギは浅瀬で魚を待つ。\n杭の上にカワセミ。\n木道を北へ進む。\n"
                "## 森\n- [ ] 写真を選ぶ\n七時、森の入口に到着。\n林道で小さな群れを発見。\n"
@@ -147,8 +152,7 @@ class WorkVillageCheck:
         for delivery in range(3, 8):
             self.configure(True)
             prompt.fill(f"観察記録を更新して。第{delivery}版" if ja else f"Update the log, revision {delivery}.")
-            page.locator("#send-btn").click()
-            expect(strip).to_contain_text("作業中" if ja else "Working")
+            start_turn()
             updated = doc.replace("[ ]", "[x]") + f"\n{delivery}"
             guide.write_text(updated, encoding="utf-8")
             self.configure(False)
