@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,writeFile,mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,mkdtemp,realpath,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {moduleFixture,authorizeWork} from './modules-fixture.mjs';
@@ -126,7 +126,7 @@ test('WS-01–05 a week of one file, a disagreement, a resolution, a failed turn
 });
 
 test('WS-01/02/05 no implicit readers or extra file jobs, no counting stale completions',async t=>{
-  const directory=await mkdtemp(join(tmpdir(),'workshop-'));
+  const directory=await realpath(await mkdtemp(join(tmpdir(),'workshop-')));
   t.after(()=>rm(directory,{recursive:true,force:true}));
   const c=sample();delete c.workReadersFor;
   const folder=join(directory,'chats',c.id);
@@ -157,7 +157,7 @@ test('WS-01/02/05 no implicit readers or extra file jobs, no counting stale comp
 });
 
 test('WS-02/05 consent must span the work turn and cannot be restored by a later grant',async t=>{
-  const directory=await mkdtemp(join(tmpdir(),'workshop-'));
+  const directory=await realpath(await mkdtemp(join(tmpdir(),'workshop-')));
   t.after(()=>rm(directory,{recursive:true,force:true}));
   const c=sample(),folder=join(directory,'chats',c.id);
   await mkdir(folder,{recursive:true});
