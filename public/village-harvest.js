@@ -1,5 +1,6 @@
 // A view of existing receipts, never a second ledger. No reads of transcripts,
 // files or project workspaces are necessary to paint the village.
+import {workshopView} from './village-workshop.js';
 import {linkedPullRequest} from './village-work-records.js';
 
 const list = v => Array.isArray(v) ? v : [];
@@ -56,7 +57,7 @@ export function harvest(chats, state = {}) {
   for (const c of list(chats)) {
     if (!fileProgress(c).workshop) continue;
     add('file:'+c.id, {kind:'shop', id:c.id, title:text(c.title), owner:text(c.characterName),
-      at:when(c.updatedAt), activityId:c.activity?.id});
+      at:when(c.updatedAt), activityId:c.activity?.id, ...workshopView(c)});
   }
   for (const item of list(state.todos?.items)) {
     if (!text(item?.id)) continue;

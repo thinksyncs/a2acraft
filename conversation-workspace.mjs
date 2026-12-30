@@ -35,6 +35,10 @@ export class CastlePermits {
 export function restoreWorkPermission(chat) {
   if (chat.workMode === 'work' && chat.workPermitFor !== chat.id) chat.workMode = 'chat';
   if (chat.workMode !== 'work') delete chat.workPermitFor;
+  if (chat.workMode !== 'work' || chat.workReadersFor !== chat.id) {
+    delete chat.workReadersFor;
+    if (chat.workshop) delete chat.workshop.report;
+  }
 }
 
 // Explicit ordinary-chat consent is separate from automatic/party work. The
@@ -66,11 +70,12 @@ export class ConversationWorkspaces {
     if (chat.project) throw Error('projectの作業範囲は依頼時の設定に従います。');
     if (this.pending.size || active.has(chat.status) || this.guard(chat)) throw Error('進行中の処理が終わってから実行範囲を変更してください。');
   }
-  async change(chat, mode) {
+  async change(chat, mode, readers = false) {
     if (!['chat', 'work'].includes(mode)) throw Error('実行範囲を選択してください。');
     this.assertChangeAllowed(chat);
     this.pending.add(chat.id);
     const previous = chat.workMode, previousGrant = chat.workPermitFor;
+    const previousReaders=chat.workReadersFor, previousShop=chat.workshop;
     try {
       if (mode === 'work') {
         if (!/^[A-Za-z0-9_-]{1,120}$/.test(chat.id)) throw Error('Invalid conversation ID');
@@ -79,12 +84,22 @@ export class ConversationWorkspaces {
       if (active.has(chat.status) || this.guard(chat)) throw Error('処理が始まりました。完了後に実行範囲を変更してください。');
       chat.workMode = mode;
       if (mode === 'work') chat.workPermitFor = chat.id; else delete chat.workPermitFor;
+      if (mode === 'work' && readers === true) chat.workReadersFor = chat.id;
+      else {
+        delete chat.workReadersFor;
+        if (chat.workshop?.report) {
+          chat.workshop = {...chat.workshop};
+          delete chat.workshop.report;
+        }
+      }
       await this.save();
       this.blocked.delete(chat.id); this.changed(chat);
       return chat;
     } catch (error) {
       if (previous === undefined) delete chat.workMode; else chat.workMode = previous;
       if (previousGrant === undefined) delete chat.workPermitFor; else chat.workPermitFor = previousGrant;
+      if (previousReaders === undefined) delete chat.workReadersFor; else chat.workReadersFor=previousReaders;
+      if (previousShop === undefined) delete chat.workshop; else chat.workshop=previousShop;
       this.blocked.add(chat.id);
       throw error;
     } finally { this.pending.delete(chat.id); }

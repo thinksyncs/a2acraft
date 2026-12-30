@@ -8,9 +8,9 @@ export function horizon() {
   return canvas;
 }
 
-export function paintVillage(canvas, counts) {
+export function paintVillage(canvas, counts, deliveries=0) {
   const {shop, field, bridge, light} = counts;
-  const key = [Math.min(shop,3),!!field,!!bridge,!!light].join('/');
+  const key = [Math.min(shop,3),!!field,!!bridge,!!light,deliveries].join('/');
   if (canvas.dataset.scene === key) return;
   canvas.dataset.scene = key;
   const ctx = canvas.getContext('2d');
@@ -113,5 +113,77 @@ export function paintVillage(canvas, counts) {
     for(let y=0;y<6;y++) fill(ink,202-y,5+y,1+2*y,1);
     for(let i=0;i<34;i++) fill('#ffed9b99',195-i,17-Math.floor(i/9),1,1+2*Math.floor(i/9));
   }
+  if (shop && deliveries) workshopMarket(fill,ink,gold,deliveries,bridge);
   for(const x of [0,9,232,239]) tree(x,70,21+x%9);
+}
+
+// First deliveries permanently add features. After the market opens, the
+// boat travels between banks and the garden cycles through four seasons.
+function workshopMarket(fill,ink,gold,n,bridge) {
+  const season=Math.floor(Math.max(n-7,0)/8)%4;
+  const leaves=['#5c9250','#dd8891','#cb6d39','#dee6ee'][season];
+  const fruit=['#ffcb5a','#ffefdf','#ffd069','#a5c9de'][season];
+  function lamp(x,y){
+    fill(ink,x,y,2,12);
+    fill('#ffdf6b3d',x-4,y-3,10,10);
+    fill(ink,x-2,y-1,6,7); fill(gold,x-1,y,4,5); fill('#fff5bb',x,y+1,2,3);
+  }
+  function person(x,y,coat) {
+    fill(ink,x,y,4,3); fill('#ffda94',x+1,y+1,3,2);
+    fill(coat,x,y+3,4,4); fill(ink,x,y+7,1,1); fill(ink,x+3,y+7,1,1);
+  }
+  if(n>=1) {
+    for(const x of [41,48]) {fill(ink,x,59,4,4); fill('#d0955e',x+1,60,2,2);}
+    fill(ink,39,55,14,5); fill('#be6c3b',40,56,12,3);
+    for(const x of [42,45,48]) fill('#ffe8a0',x,52,2,4);
+  }
+  if(n>=2) {lamp(79,44); person(72,50,'#9d4061');}
+  if(n>=3) {
+    for(const [x,y] of [[184,43],[193,50],[183,56]]) {
+      fill('#5d4039',x,y-11,3,12);
+      for(let i=-6;i<=6;i++){
+        const w=Math.round(Math.sqrt(44-i*i));
+        fill(ink,x-w,y-10+i,2*w+2,2);
+        fill(leaves,x-w+1,y-10+i,2*w,1);
+      }
+      for(const dx of [-3,0,4]) fill(fruit,x+dx,y-13+(dx+4)%5,2,2);
+    }
+  }
+  if(n>=4) {
+    fill(ink,84,49,21,13); fill('#9b5544',85,50,19,10);
+    for(let i=0;i<6;i++){
+      fill(['#66c1ad','#ffe7a4','#ec8264'][i%3],86+3*i,53-i%2,2,5+i%2);
+      fill(i%2?'#ffe6a6':'#34757b',82+4*i,46,4,5);
+    }
+    fill('#ffcb76',84,58,20,1); person(106,53,'#4975a4');
+  }
+  if(n>=5) {
+    for(let y=0;y<17;y++){
+      const w=3+Math.floor(y/6);
+      fill(ink,29-w,y+31,w*2+2,1); fill('#ffdfa3',30-w,y+31,2*w,1);
+    }
+    fill(ink,28,43,4,5);
+    for(let d=0;d<4;d++)for(let i=1;i<12;i++){
+      const a=d*Math.PI/2+n*.51;
+      const x=29+i*Math.cos(a),y=32+i*Math.sin(a);
+      fill(ink,x-1,y-1,4,4); fill(i>4?'#fff0bd':'#764a46',x,y,2,2);
+    }
+    fill('#ce633a',28,31,4,4);
+  }
+  if(n>=6) {
+    fill(ink,52,20,18,15); fill('#efb772',53,21,16,12);
+    for(const x of [54,60,65]){fill(ink,x,24,3,6);fill(gold,x+1,25,1,4);}
+    for(let j=0;j<7;j++){fill(ink,54-j,15+j,13+2*j,2);fill('#bf5941',55-j,15+j,11+2*j,1);}
+    lamp(113,39);
+  }
+  if(n>=7) {
+    for(let i=0;i<49;i++) {
+      const y=25+Math.round(Math.sin(i*Math.PI/48)*5);
+      fill(ink,73+i,y,1,1);
+      if(i%6===3)for(let k=0;k<4;k++)fill(i%12===3?'#f28955':gold,71+i+k/2,y+1+k,4-k,1);
+    }
+    const x=121+Math.round(37*(1+Math.sin((n-7)*.43))/2),y=bridge?61:57;
+    fill(ink,x,y,15,2); fill('#db9050',x+2,y+2,11,2);
+    fill('#ffda94',x+1,y+5,13,1); person(x+4,y-8,'#d78454');
+  }
 }

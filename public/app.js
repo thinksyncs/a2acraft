@@ -278,9 +278,9 @@ const audience = initCastlePermissions({
     ? active(chat) || pendingSends.has(chat.id) || conversationModeRequests.get(chat.id)?.pending
     : Boolean(terminalOpening)),
   hasShell:()=>Boolean(terminalSession && !terminalSession.ended),
-  async changeMode(mode, id) {
+  async changeMode(mode, id, readers) {
     const permit = mode==='work' ? (await api('castle/permit',{tool:'files',id})).permit : undefined;
-    if (!await changeConversationMode(mode,id,permit)) {
+    if (!await changeConversationMode(mode,id,permit,readers)) {
       throw Error(conversationModeRequests.get(id)?.error || chatText('実行範囲の保存を確認できませんでした。'));
     }
   },
@@ -425,7 +425,7 @@ function applyProjectState(value){
 }
 const results=demo?null:createVillageResults({
   read:()=>({chats,chat:chats.find(c=>c.id===selected),state,offline:serverUnavailable}),
-  openFiles:(id,activityId)=>workViewer.open(id,{activityId,fromResults:true}),
+  openFiles:(id,activityId,noteVersion)=>workViewer.open(id,{activityId,noteVersion,fromResults:true}),
   openChat:openWorkConversation,
   openTask:id=>switchView('todos',()=>todoView.open(id)),
   openProject:(id,jobId)=>projects.openWork(id,jobId),
@@ -1965,19 +1965,22 @@ function updateConversationMode(chat) {
   setText('#conversation-mode-error',request?.error||'');$('#conversation-mode-error').hidden=!request?.error;
   const retry=$('#conversation-mode-retry');retry.hidden=!request?.error;retry.disabled=control.disabled;
 }
-async function changeConversationMode(mode,id=selected,permit) {
+async function changeConversationMode(mode,id=selected,permit,readers=false) {
   const chat=chats.find(chat=>chat.id===id),previous=conversationModeRequests.get(id);
   if(mode==='work'&&!permit)return false;
   if(demo||!chat||chat.project||active(chat)||pendingSends.has(id)||previous?.pending||serverUnavailable||!['chat','work'].includes(mode))return updateComposer();
   if(!previous&&mode===(chat.workMode==='work'?'work':'chat'))return true;
   const request={mode,pending:true,error:''};conversationModeRequests.set(id,request);updateComposer();
   try {
-    const saved=await api('conversation-mode',{id,mode,permit});
+    const saved=await api('conversation-mode',{id,mode,permit,...(readers?{readers:true}:{})});
     if(saved?.id!==id||(saved.workMode==='work'?'work':'chat')!==mode)throw Error(chatText('実行範囲の保存を確認できませんでした。'));
     const current=chats.find(chat=>chat.id===id);if(current){
       current.workMode=mode;
       if(mode==='work'&&saved.workPermitFor===id)current.workPermitFor=id;
       else delete current.workPermitFor;
+      if(mode==='work' && saved.workReadersFor===id)current.workReadersFor=id;
+      else delete current.workReadersFor;
+      if(saved.workshop)current.workshop=saved.workshop;
       workViewer.refreshAccess();
       results?.render();
     }

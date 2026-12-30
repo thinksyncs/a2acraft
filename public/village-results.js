@@ -1,3 +1,5 @@
+import {readersSummary} from './village-readers.js';
+import {proposals} from './village-workshop.js';
 import {getLocale} from './i18n.js';
 import {fileProgress, harvest} from './village-harvest.js';
 import {horizon, paintVillage} from './village-horizon.js';
@@ -86,12 +88,14 @@ export function createVillageResults({read, openFiles, openChat, openTask, openP
     list.scrollTop=0;
     close.focus({preventScroll:true});
   }
-  function follow(row,source=false) {
+  function follow(row,source=false,note=false) {
     const {chats,state,offline}=read();
     const live=harvest(chats,state).rows.find(r=>r.key===row.key);
     if (!live || live.id!==row.id || live.jobId!==row.jobId) return render();
     if (row.kind==='shop' && !source) {
-      if (!offline && fileProgress(chats.find(c=>c.id===row.id)).phase!=='busy') openFiles(row.id);
+      if (note && (!row.note || row.note!==live.note)) return render();
+      if (!offline && fileProgress(chats.find(c=>c.id===row.id)).phase!=='busy')
+        openFiles(row.id,null,note?row.note:undefined);
       return;
     }
     dialog.close();
@@ -105,6 +109,15 @@ export function createVillageResults({read, openFiles, openChat, openTask, openP
     const date=row.at ? new Date(row.at).toLocaleDateString(getLocale()) : '';
     info.append(element('strong',title),element('small',
       [words(labels,row.kind),words(reasons,row.kind),row.owner,date].filter(Boolean).join(' · ')));
+    if (row.deliveries) info.append(element('small',say('この工房で納品 '+row.deliveries+'回',row.deliveries+' deliveries here')));
+    if (row.report) info.append(element('p',readersSummary(row.report),'harvest-report'));
+    if (row.note) {
+      const resume=button(say('文書を開く','Open document'),()=>follow(row,false,true),'harvest-note');
+      resume.setAttribute('aria-haspopup','dialog');
+      resume.setAttribute('aria-label',resume.textContent+' · '+title);
+      resume.disabled=current.offline || current.busy.has(row.id);
+      info.append(resume);
+    }
     line.append(info);
     if (row.kind==='shop') line.append(button(say('会話','Chat'),()=>follow(row,true)));
     const action=button(row.kind==='shop'?say('成果物','Files'):say('記録','Record'),()=>follow(row),'harvest-primary');
@@ -145,14 +158,19 @@ export function createVillageResults({read, openFiles, openChat, openTask, openP
     const {counts,rows,link}=harvest(chats,state);
     const p=fileProgress(chat);
     const any=rows.length>0;
+    const count=rows.reduce((n,row)=>n+(row.deliveries||0),0);
+    const home=rows.find(r=>r.kind==='shop' && r.id===chat?.id);
     mapButton.hidden=!any;
     strip.hidden=!any && !p.permit;
     if (!strip.hidden) {
-      paintVillage(tiny,counts);
-      paintVillage(thumb,counts);
+      paintVillage(tiny,counts,count);
+      paintVillage(thumb,counts,count);
       const message=summary(p,counts,offline);
       if (status.textContent!==message) status.textContent=message;
-      caption.textContent=say('村の発展と成果 ','Village results ')+rows.length+' ›';
+      const votes=home?.report && proposals(home.report).conflict;
+      caption.textContent=(votes ? say('住民から二つの案','Two suggestions')
+        : home?.deliveries ? say('村の発展と成果 · 納品'+home.deliveries+'回','Village results · '+home.deliveries)
+        : say('村の発展と成果 ','Village results ')+rows.length)+' ›';
       mapLabel.textContent=say('発展 ','Results ')+rows.length;
       direct.hidden=!p.workshop || offline || p.phase==='busy';
       direct.dataset.chat=chat?.id || '';
@@ -164,9 +182,10 @@ export function createVillageResults({read, openFiles, openChat, openTask, openP
     if(previous===signature) return;
     previous=signature;
     current={rows,link,offline,busy};
-    heading.textContent=say('仕事で育った村','The village you built');
+    heading.textContent=say('仕事で育った村','The village you built')+
+      (count ? say(' · 納品'+count+'回',' · '+count+' deliveries') : '');
     close.textContent=say('閉じる','Close');
-    paintVillage(scene,counts);
+    paintVillage(scene,counts,count);
     tally.replaceChildren(...Object.entries(counts).map(([key,count])=>{
       const item=element('span');
       item.dataset.built=String(count>0);

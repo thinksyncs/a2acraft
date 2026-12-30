@@ -25,7 +25,10 @@
 #resident-work button:focus-visible { outline:2px solid #fff6dc; outline-offset:2px }
 #resident-work iframe { display:block; width:100%; height:clamp(200px,min(62vh,calc(92vh - 178px)),720px); border:0; background:white }
 #resident-work img { display:block; margin:auto; max-width:100%; max-height:60vh; object-fit:contain }
-#resident-work pre { padding:18px; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; line-height:1.6 }
+#resident-work pre {
+  padding:18px; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text;
+  font:500 16px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Noto Sans JP", monospace;
+}
 @media(max-width:610px) {
   #resident-work :is(header,li,footer) { flex-wrap:wrap; padding:10px; gap:8px }
   #resident-work li>div { flex-basis:calc(100% - 76px) }
@@ -51,3 +54,14 @@
     opacity:1; background:#142d2dec; border-color:#ebcb8b; color:#fff0c6;
   }
 }
+#resident-work .reading-desk {
+  margin:12px 16px 0; padding:14px; background:#173638; border:1px solid #50736e;
+  border-radius:12px; color:#e1f2e9; font:14px/1.55 var(--font-ui,system-ui); overflow-wrap:anywhere
+}
+#resident-work .reading-desk strong {color:#ffda91; font-size:16px}
+#resident-work .reading-desk p {margin:6px 0}
+#resident-work .reading-choices {display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+#resident-work .reading-desk button {font:inherit; background:#244847; color:#fff1d0; border:1px solid #63958c; white-space:normal; text-align:left}
+#resident-work .reading-links {max-height:24vh; overflow:auto}
+#resident-work .reading-links button {display:block; width:100%; margin:4px 0; color:#bbf2e9; background:#102728; border-color:transparent; overflow-wrap:anywhere}
+#resident-work mark {background:#ffdb86; color:#13242d}
