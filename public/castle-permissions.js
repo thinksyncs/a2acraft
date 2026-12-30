@@ -104,8 +104,9 @@ export function initCastlePermissions({demo, getChats, getSelected, isBusy, hasS
     try {
       if (tool === 'files') {
         await changeMode(previous.granted ? 'chat' : 'work', previous.id);
-        toast(previous.granted ? worldText('作業の許可を取り消しました。') :
-          lockedId ? (getLocale()==='en' ? 'File work allowed in this chat.' : 'この会話でファイル作業を許可しました。') :
+        // In chat the persistent scope button already announces this change.
+        // A second floating notification would hide the new file action.
+        if (!lockedId) toast(previous.granted ? worldText('作業の許可を取り消しました。') :
           worldText('王様がこの会話での作業を許可しました。'));
       } else {
         await launch();

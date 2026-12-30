@@ -73,3 +73,14 @@
 @media (max-height:530px) {
   #work-results canvas, #work-results .harvest-tally {display:none}
 }
+
+/* The work board can otherwise use a second row on narrow screens, or
+   displace the map controls on a short laptop display. */
+@media (min-width:701px) and (pointer:fine) {
+  #village-work-board #village-results-open:not([hidden]) {min-height:28px; padding-block:0}
+  #village-results-open canvas {height:26px}
+}
+.history-village[data-shallow=true] .village-context {
+  inset:10px auto auto 50%; transform:translateX(-50%);
+  max-width:min(280px,calc(100% - 550px)); max-height:calc(50% - 40px)
+}

@@ -58,6 +58,7 @@ class WorkVillageCheck:
         assert "resident-work/list" not in posts
         direct = page.locator("#work-results-current")
         expect(direct).to_be_in_viewport(ratio=1)
+        expect(page.locator("#toast")).to_be_hidden()
         page.screenshot(path=output / "saved.png")
         direct.click()
         viewer = page.locator("#resident-work")
@@ -84,3 +85,52 @@ class WorkVillageCheck:
         expect(gallery.locator("article")).to_have_count(1)
         assert posts.count("send") == 1 and posts.count("castle/permit") == 1
         assert not errors, errors
+
+
+def restored_village(seed_projects, folder):
+    """Restore synthetic saved work alongside the existing PR regression fixture."""
+    seed_projects(folder)
+    roster = folder / "conversations.json"
+    chats = json.loads(roster.read_text(encoding="utf-8"))
+    items = []
+    for i, (name, title) in enumerate([("リン", "水鳥図鑑 · 湖の地図"), ("カイ", "水鳥図鑑 · 写真帳")]):
+        actor = f"birds-{i}"
+        chats.append(dict(id=actor, title=title, characterName=name, messages=[], status="completed",
+                          workMode="work", workPermitFor=actor, workRevisions=[str(i+1)*64]))
+        steps = [dict(id=f"s{j}", conversationId=f"birds-{j}", status="completed") for j in range(i+1)]
+        run = dict(id=f"run-{i}", status="completed", completedAt=1700000000000, steps=steps)
+        items.append(dict(id=f"job-{i}", title=["湖畔で見つけた鳥を記録", "二人で図鑑を編集"][i],
+                          description="", status="done", assignee=dict(type="party" if i else "chat",
+                                                                      conversationId=actor), runs=[run]))
+    roster.write_text(json.dumps(chats), encoding="utf-8")
+    (folder/"todos.json").write_text(json.dumps(dict(version=1, revision=2, items=items)), encoding="utf-8")
+    return {}
+
+
+def check_restored_village(page, origin, output):
+    output.mkdir(parents=True, exist_ok=True)
+    requests = []
+    page.on("request", lambda r: requests.append(r.url.split("/api/")[-1])
+            if r.method == "POST" and "/api/" in r.url else None)
+    page.goto(origin + "/?desktop=1")
+    page.locator("#workspace-map-tab").click()
+    page.locator("#village-results-open").click()
+    view = page.locator("#work-results")
+    expect(view.locator("[data-built=true]")).to_have_count(4)
+    expect(view.locator("article")).to_have_count(5)
+    expect(view.locator("aside")).to_contain_text("水鳥図鑑")
+    page.screenshot(path=output/"landmarks.png")
+    view.locator("input").fill("写真帳")
+    expect(view.locator("article")).to_have_count(1)
+    expect(view.locator("article")).to_contain_text("カイ")
+    view.locator("input").fill("灯台")
+    expect(view.locator("article")).to_have_count(1)
+    expect(view.locator("article")).to_contain_text("Mac版を配布")
+    view.locator("header button").click()
+    fit = page.locator("#village-fit")
+    expect(fit).to_be_visible()
+    assert fit.evaluate("""el => {
+        const r=el.getBoundingClientRect(), box=document.querySelector('#village-context').getBoundingClientRect();
+        return (box.right<=r.left || box.left>=r.right || box.bottom<=r.top || box.top>=r.bottom);
+    }""")
+    assert not set(requests).intersection({"send", "resident-work/list", "resident-work/open", "castle/permit"})
