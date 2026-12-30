@@ -45,7 +45,7 @@ export function createResidentWork({api, getChat}) {
   dialog.append(header, panel, tools);
   document.body.append(dialog);
   const interactive = window.desktop?.isElectron === true || window.desktop?.isTauri === true;
-  let id = null, request;
+  let id = null, request, fromResults = false;
   const abort = () => { request?.abort(); request = null; };
   function clear() {
     abort();
@@ -59,7 +59,9 @@ export function createResidentWork({api, getChat}) {
   }
   dialog.addEventListener('close', () => { if (!dialog.open) clear(); });
   function refreshAccess() {
-    if (id && (!allow(getChat(id)) || !document.querySelector('#village-detail[open]'))) dismiss();
+    if (id && (!allow(getChat(id)) || !(fromResults
+      ? document.querySelector('#work-results[open], #work-horizon:not([hidden])')
+      : document.querySelector('#village-detail[open]')))) dismiss();
   }
   document.addEventListener('close', event => {
     if (event.target.id === 'village-detail') refreshAccess();
@@ -150,10 +152,11 @@ export function createResidentWork({api, getChat}) {
   }
   return {
     refreshAccess,
-    open(chatId, {activityId} = {}) {
+    open(chatId, {activityId,fromResults:direct=false} = {}) {
       if (!allow(getChat(chatId))) return;
       id = chatId;
-      close.textContent = label('建物に戻る', 'Back to building');
+      fromResults = direct;
+      close.textContent = direct ? label('閉じる','Close') : label('建物に戻る', 'Back to building');
       if (!dialog.open) dialog.showModal();
       void show(null, false, activityId);
     },

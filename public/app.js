@@ -1,5 +1,6 @@
 import {chatError, chatText, messageAuthorLabel, messageCount, refreshSampleCopy} from './i18n-chat.js';
 import {getLocale, onLocaleChange, setLocale, t} from './i18n.js';
+import {createVillageResults} from './village-results.js';
 import {createResidentWork} from './resident-work.js';
 import {setWorldLabel,worldText} from './i18n-world.js';
 import {characterIcon,characterPortrait} from './character-appearance.js';
@@ -254,7 +255,7 @@ const party=initParty({api,demo,storeKey,getChats:()=>chats,getState:()=>village
 const castle=initCastle({api,demo,getPractice:practiceMode,getTodos:()=>state.todos,onTodo:id=>switchView('todos',()=>todoView.open(id)),getState:()=>state.party,getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),canConnect:()=>demo||(!serverUnavailable&&state.connected&&state.account?.type==='chatgpt'),getPolicy:()=>demo?{ok:true}:state.policy,getDraft:()=>party.getQuestDraft(),setDraft:value=>party.setQuestDraft(value),onStart:value=>party.startQuest(value),onTavern:()=>switchView('tavern'),onTodos:()=>switchView('todos'),onProgress:()=>openFacilityView('progress')});
 const pluginView=initPlugins({api,demo,storeKey,onBoard:openPartyBoard,getTodos:()=>state.todos,onTodo:id=>switchView('todos',()=>todoView.open(id)),onDisabled:()=>{if(view==='backlog')switchView('settings');},onTeamsDisabled:()=>{if(view==='teams')switchView('settings');},getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),getState:()=>state,onSelect:id=>select(id),onOpenExternal:openTeamsExternal,notify:toast});
 const mediaView=initMedia({api,getState:()=>state.media,isVisible:()=>!$('#workspace').hidden&&view==='image',motionAllowed:()=>document.body.dataset.motion!=='reduced',onState:value=>{state.media=value;mediaView.render();todoView.hydrate();},onAttach:file=>switchView('chat',()=>attachments.addFiles([file])),notify:toast});
-const todoView=initTodos({api,demo,storeKey,onTeams:id=>switchView('teams',()=>pluginView.openTeamsDraft(id)),getState:()=>state.todos,getChats:()=>chats,getParty:()=>state.party,getMedia:()=>state.media,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),canRun:()=>demo||(!serverUnavailable&&state.policy?.ok),onState:value=>{state.todos=value;todoView.hydrate();village.render();},onSelect:id=>select(id),onTavern:()=>switchView('tavern'),onMedia:id=>switchView('image',()=>mediaView.select(id)),onDemoStart:params=>party.startTodo(params),onDemoAction:(action,retry)=>party.todoAction(action,retry)});
+const todoView=initTodos({api,demo,storeKey,onTeams:id=>switchView('teams',()=>pluginView.openTeamsDraft(id)),getState:()=>state.todos,getChats:()=>chats,getParty:()=>state.party,getMedia:()=>state.media,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),canRun:()=>demo||(!serverUnavailable&&state.policy?.ok),onState:value=>{state.todos=value;todoView.hydrate();village.render();results?.render();},onSelect:id=>select(id),onTavern:()=>switchView('tavern'),onMedia:id=>switchView('image',()=>mediaView.select(id)),onDemoStart:params=>party.startTodo(params),onDemoAction:(action,retry)=>party.todoAction(action,retry)});
 const town=initTown({api,demo,onTeams:id=>switchView('teams',()=>pluginView.openTeamsDraft(id)),getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onProgress:()=>openFacilityView('progress'),onTodo:id=>switchView('todos',()=>todoView.open(id)),getState:()=>state,getChats:()=>chats,getSelected:()=>selected,onNavigate:place=>switchView(place==='tavern'?'tavern':place==='castle'?'castle':'equipment',()=>{if(!['tavern','castle'].includes(place))equipment.open(place);}),onRefresh:refreshUsage,onCharacterChat:id=>select(id,'chat',()=>$('#prompt').focus()),onCharacterEquip:(id,slot)=>select(id,'equipment',()=>{equipment.open(slot);$('#equipment-chat').focus();})});
 const workspaceTabs=initWorkspaceTabs({getGroups:()=>state.chatGroups,getChats:()=>chats,isRunning:active,getSelected:()=>selected,getView:()=>view,onMap:()=>switchView('town',()=>townSection(currentTownSection==='projects'?'projects':'town')),onGroup:chooseChatGroup,onAdd:addChatGroup,getCaptions:chatCaptions,getDestination:tabDestination});
 function openFacilityView(place) {
@@ -420,8 +421,15 @@ const discoveries=initDiscoverySharing({host:$('#adventure-world'),api,demo,getS
 const projects=initProjects({api,demo,castleRecords,getState:()=>state,getChats:()=>chats,getModel:()=>({model:$('#model').value,effort:$('#effort').value}),onChat:openResidentChat,onProjectChats:projectId=>history.open({projectId}),onMap:showProjectMap,onLegacy:()=>{townSection('town');village.focus();},onNavigate:openFacilityView,onState:applyProjectState,notify:toast});
 function applyProjectState(value){
   if(!value || (state.projects?.revision||0)>(value.revision||0))return;
-  state.projects=value;projects.render();residentTwin.render();village.render();updateComposer();
+  state.projects=value;projects.render();residentTwin.render();village.render();results?.render();updateComposer();
 }
+const results=demo?null:createVillageResults({
+  read:()=>({chats,chat:chats.find(c=>c.id===selected),state,offline:serverUnavailable}),
+  openFiles:(id,activityId)=>workViewer.open(id,{activityId,fromResults:true}),
+  openChat:openWorkConversation,
+  openTask:id=>switchView('todos',()=>todoView.open(id)),
+  openProject:(id,jobId)=>projects.openWork(id,jobId),
+});
 const pollProjectPRs=demo?null:observeProjectPullRequests({api,getProjects:()=>state.projects?.items||[],visible:()=>!booting&&!serverUnavailable&&view==='town'&&!$('#workspace').hidden,onState:applyProjectState});
 // Panels are detached when switching a single-pane conversation. Keep the
 // question card itself reachable while its previous transcript is off-screen.
@@ -1168,6 +1176,7 @@ function updateState() {
   const url = loginUrl(), link = $('#login-link');
   link.hidden = true;
   if (url && !serverUnavailable) { link.href = url; link.hidden = false; } else link.removeAttribute('href');
+  results?.render();
   updateComposer();
 }
 function updateEfforts() {
@@ -1205,7 +1214,7 @@ function renderWelcome(empty,chat,residentView) {
   empty.dataset.welcome=String(welcome);
   const detail=isApiMode(mode)?apiCost(mode):local ? '端末内 AI で相談できます。\nファイルの作成や編集は Codex に任せられます。'
     : chat.workMode==='work' ? 'Codex がこの会話の専用フォルダで作業します。'
-    : 'Codex に相談できます。\nファイル作成の許可はお城で申請できます。';
+    : 'Codex に相談できます。\nファイルを作るには「ファイル作業を許可」を選びます。';
   empty.querySelector('p').textContent=welcome?chatText('今日は何を進めますか？'):chatText('この会話へ入力できます');
   empty.querySelector('small').textContent=welcome?chatText(detail):chatText('下の入力欄から相談を始めましょう');
   empty.querySelector('.empty-icon').textContent=welcome?'A2ACraft':'＋';
@@ -1371,6 +1380,7 @@ function renderChats() {
   });
   for (const id of panels.keys()) if (!chats.some(chat => chat.id === id)) panels.delete(id);
   $$('[data-layout]').forEach(button => { const on = +button.dataset.layout === layout; button.classList.toggle('selected',on); button.setAttribute('aria-pressed',on); });
+  results?.render();
   updateComposer(); persist(); contextSharing.render();workspaceTabs.render();town.render();history.render();village.render();
 }
 function updateHud() {
@@ -1969,6 +1979,7 @@ async function changeConversationMode(mode,id=selected,permit) {
       if(mode==='work'&&saved.workPermitFor===id)current.workPermitFor=id;
       else delete current.workPermitFor;
       workViewer.refreshAccess();
+      results?.render();
     }
     conversationModeRequests.delete(id);
     return true;
@@ -2238,7 +2249,7 @@ function subscribeEvents() {
   eventStream.addEventListener('plugins',event=>{state.plugins=JSON.parse(event.data);pluginView.hydrate(state.plugins);town.render();});
   eventStream.addEventListener('board-dispatch',event=>{state.boardDispatch=JSON.parse(event.data);updateState();town.render();});
   eventStream.addEventListener('encounters',event=>receiveEncounters(JSON.parse(event.data)));
-  eventStream.addEventListener('todos',event=>{state.todos=JSON.parse(event.data);todoView.hydrate();castle.render();town.render();village.render();pluginView.render();updateChatIdentity();});
+  eventStream.addEventListener('todos',event=>{state.todos=JSON.parse(event.data);results?.render();todoView.hydrate();castle.render();town.render();village.render();pluginView.render();updateChatIdentity();});
   eventStream.addEventListener('media',event=>{state.media=JSON.parse(event.data);mediaView.render();todoView.hydrate();});
   eventStream.addEventListener('inbox',event=>{receiveInbox(JSON.parse(event.data));activityView.render();birthNotice.render();});
   for(const kind of ['schedules','reports'])eventStream.addEventListener(kind,event=>{state[kind]=JSON.parse(event.data);activityView.render();});

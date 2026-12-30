@@ -246,6 +246,17 @@ function addPullRequest(record, pr, offline, now) {
   if (offline || gh.stale || gh.error || record.observedAt === null || now - record.observedAt > maxObservationAge) unavailable(record);
 }
 
+export function linkedPullRequest(project, job) {
+  if (!['publish','cloud-verify'].includes(job.kind)) return;
+  const candidates = list(project.pullRequests).filter(item => item?.url && item.repoId === job.repoId);
+  const expectedUrl = job.kind === 'cloud-verify' ? job.publishUrl : job.url;
+  return candidates.find(item => item.url === expectedUrl && (!item.jobId || item.jobId === job.id)) ||
+    (job.kind === 'publish' && !expectedUrl && job.repoId && job.status === 'done' &&
+     candidates.length === 1 && !candidates[0].jobId &&
+     list(project.jobs).filter(other => other?.repoId === job.repoId && other.kind === 'publish').length === 1
+      ? candidates[0] : null);
+}
+
 function projectRecord(project, job, chat, offline, now) {
   const repository = list(project.repositories).find(repo => repo?.id === job.repoId);
   const events = list(project.events).filter(event => event?.jobId === job.id);
@@ -293,16 +304,8 @@ function projectRecord(project, job, chat, offline, now) {
     if (text(artifact?.title) && text(artifact.target)) record.evidence.push(evidence(artifact.title, artifact.target, artifact.target, job.completedAt));
   }
   if (offline && ['queued','running'].includes(record.status)) unavailable(record);
-  if (job.kind === 'publish' || job.kind === 'cloud-verify') {
-    const candidates = list(project.pullRequests).filter(item => item?.url && item.repoId === job.repoId);
-    const expectedUrl = job.kind === 'cloud-verify' ? job.publishUrl : job.url;
-    const pr = candidates.find(item => item.url === expectedUrl && (!item.jobId || item.jobId === job.id)) ||
-      (job.kind === 'publish' && !expectedUrl && job.repoId && job.status === 'done' &&
-       candidates.length === 1 && !candidates[0].jobId &&
-       list(project.jobs).filter(other => other?.repoId === job.repoId && other.kind === 'publish').length === 1
-        ? candidates[0] : null);
-    if (pr) addPullRequest(record, pr, offline, now);
-  }
+  const pr = linkedPullRequest(project, job);
+  if (pr) addPullRequest(record, pr, offline, now);
   return record;
 }
 
