@@ -1,4 +1,4 @@
-"""Two isolated work turns. Only the provider and its file write are synthetic."""
+"""Seven turns in one chat. Only the provider and its file write are synthetic."""
 import json
 from playwright.sync_api import expect
 
@@ -83,17 +83,25 @@ class WorkVillageCheck:
         page.locator("#resident-work-close").click()
         gallery.locator("header button").click()
         expect(prompt).to_have_value("Draft 2")
-        first_scene = strip.locator("canvas").get_attribute("data-scene")
+        # Compare rasterized pixels as well as the visible counts, not the scene ID.
+        def pixels():
+            return strip.locator("canvas").evaluate("el => el.toDataURL()")
+
+        scenes = {pixels()}
         self.configure(True)
         prompt.fill("図鑑の続きも保存して。" if ja else "Update the field guide.")
         page.locator("#send-btn").click()
         expect(strip).to_contain_text("作業中" if ja else "Working")
-        doc = ("# 湖畔\n- [ ] 地図を描く\n" + "観察した鳥を記録。\n"*10 + "## 森\n- [ ] 写真を選ぶ" if ja
-               else "# Lake\n- [ ] Draw a map\n" + "Sightings\n"*10 + "## Woods\n- [ ] Pick photos")
-        (self.folder / "workspace" / "chats" / chat_id / "birds.txt").write_text(doc, encoding="utf-8")
+        doc = ("# 湖畔\n- [ ] 地図を描く\n朝の六時、東岸から出発。\n水面にカモが三羽。\n"
+               "アオサギは浅瀬で魚を待つ。\n杭の上にカワセミ。\n木道を北へ進む。\n"
+               "## 森\n- [ ] 写真を選ぶ\n七時、森の入口に到着。\n林道で小さな群れを発見。\n"
+               "枝先にシジュウカラ。\n幹を登るコゲラを撮影。\n次は夕方に訪ねたい。" if ja
+               else "# Lake\n- [ ] Draw a map\n" + "Sightings\n"*5 + "## Woods\n- [ ] Pick photos\n" + "Finches\n"*5)
+        guide = self.folder / "workspace" / "chats" / chat_id / "birds.txt"
+        guide.write_text(doc, encoding="utf-8")
         self.configure(False)
         expect(strip).to_contain_text("住民から二つの案" if ja else "Two suggestions")
-        assert strip.locator("canvas").get_attribute("data-scene") != first_scene
+        scenes.add(pixels())
         prompt.fill("Draft 3")
         before = clicks()
         strip.click()
@@ -104,6 +112,21 @@ class WorkVillageCheck:
         expect(desk).to_have_attribute("data-mode", "none")
         assert clicks() - before == 2
         assert viewer.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        if ja:
+            # A text assertion alone cannot distinguish two identical missing-glyph boxes.
+            assert viewer.locator("pre").evaluate("""async el => {
+                await document.fonts.ready;
+                const canvas = document.createElement("canvas");
+                canvas.width = canvas.height = 40;
+                const ctx = canvas.getContext("2d");
+                ctx.font = "500 24px " + getComputedStyle(el).fontFamily;
+                function glyph(c) {
+                    ctx.clearRect(0, 0, 40, 40);
+                    ctx.fillText(c, 3, 28);
+                    return canvas.toDataURL();
+                }
+                return new Set(["", "森", "鳥", "湖"].map(glyph)).size === 4;
+            }"""), "Japanese document body needs distinct, visible glyphs"
         page.screenshot(path=output / "readers.png")
         desk.get_by_role("button", name="章ごとに見る" if ja else "By section").click()
         expect(desk.locator(".reading-links button")).to_have_count(2)
@@ -119,10 +142,34 @@ class WorkVillageCheck:
         gallery.locator("header button").click()
         expect(prompt).to_have_value("Draft 3")
 
+        # Finishing the tasks settles the disagreement. Continue without a new
+        # conversation or another permission prompt, using the same file.
+        for delivery in range(3, 8):
+            self.configure(True)
+            prompt.fill(f"観察記録を更新して。第{delivery}版" if ja else f"Update the log, revision {delivery}.")
+            page.locator("#send-btn").click()
+            expect(strip).to_contain_text("作業中" if ja else "Working")
+            updated = doc.replace("[ ]", "[x]") + f"\n{delivery}"
+            guide.write_text(updated, encoding="utf-8")
+            self.configure(False)
+            expect(strip).to_contain_text(f"納品{delivery}回" if ja else f"Village results · {delivery}")
+            scenes.add(pixels())
+        assert len(scenes) == 7
+        expect(page.locator("#mobile-chat")).to_have_value(chat_id)
+        strip.click()
+        expect(gallery.locator("article")).to_have_count(1)
+        expect(gallery.locator(".harvest-report")).to_contain_text("目次" if ja else "indexed")
+        page.screenshot(path=output / "seventh.png")
+        gallery.locator(".harvest-note").click()
+        expect(desk).to_have_attribute("data-mode", "none")
+        expect(desk.get_by_role("button", name="未完了をまとめる" if ja else "Open tasks")).to_have_count(0)
+        expect(viewer.locator("pre")).to_have_text(updated)
+        page.locator("#resident-work-close").click()
+        gallery.locator("header button").click()
         page.locator("#workspace-map-tab").click()
         page.locator("#village-results-open").click()
         expect(gallery.locator("article")).to_have_count(1)
-        assert posts.count("send") == 2 and posts.count("castle/permit") == 1
+        assert posts.count("send") == 7 and posts.count("castle/permit") == 1
         assert not errors, errors
 
 

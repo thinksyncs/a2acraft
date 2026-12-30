@@ -25,7 +25,10 @@
 #resident-work button:focus-visible { outline:2px solid #fff6dc; outline-offset:2px }
 #resident-work iframe { display:block; width:100%; height:clamp(200px,min(62vh,calc(92vh - 178px)),720px); border:0; background:white }
 #resident-work img { display:block; margin:auto; max-width:100%; max-height:60vh; object-fit:contain }
-#resident-work pre { padding:18px; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; line-height:1.6 }
+#resident-work pre {
+  padding:18px; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text;
+  font:500 16px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Noto Sans JP", monospace;
+}
 @media(max-width:610px) {
   #resident-work :is(header,li,footer) { flex-wrap:wrap; padding:10px; gap:8px }
   #resident-work li>div { flex-basis:calc(100% - 76px) }
