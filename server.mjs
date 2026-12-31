@@ -1637,6 +1637,7 @@ const server=http.createServer(async(req,res)=>{
    }
    if(p==='/api/context/cancel'){await contextBoard.cancel(b.id);broadcast('context-board',contextBoard.public());return json(res,200,{ok:true});}
    if(p==='/api/castle/permit'){
+    if(b.tool==='terminal'&&!terminalEnabled)return json(res,404,{error:'Not found'});
     if(b.tool==='files'){
      const chat=conversations.find(c=>c.id===b.id);
      if(!chat||chat.project)throw Error('通常の会話を選んでください。');

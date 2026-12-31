@@ -57,7 +57,7 @@ const projectSample=demo&&new URLSearchParams(location.search).get('projects')==
 const subagentSample=demo&&new URLSearchParams(location.search).get('subagents')==='sample';
 const desktop = window.desktop?.isElectron || window.desktop?.isTauri ? window.desktop : null;
 const terminalAvailable = Boolean(desktop);
-if (!terminalAvailable) $$('button[data-view="terminal"]').forEach(button => { button.hidden = true; });
+if (!terminalAvailable) $$('button[data-view="terminal"], button[data-tool="terminal"]').forEach(button => button.remove());
 const nativeLocalStart = Boolean(desktop && !desktop.practice && !demo);
 if (nativeLocalStart) document.getElementById('connect-screen').setAttribute('data-booting', '');
 // The map and draft snapshots are independent native reads. Restore their values
@@ -287,6 +287,7 @@ const audience = initCastlePermissions({
     }
   },
   async launch() {
+    if (!terminalAvailable) return;
     const {permit} = await api('castle/permit',{tool:'terminal'});
     switchView('terminal',()=>openTerminal(permit).catch(error=>toast(error.message)));
   }
@@ -1822,6 +1823,7 @@ $$('button[data-view]').forEach(button => button.onclick = () => {
   if(button.id==='town-nav-chat'&&view==='town'&&visibleDrafts().length){openVillageDrafts();return;}
   const destination = button.dataset.view;
   closeWorkspaceMenu(destination !== 'settings');
+  if (destination === 'terminal' && !terminalAvailable) return;
   if (destination === 'terminal' && !terminalOpening && (!terminalSession || terminalSession.ended)) {
     audience.open({tool:'terminal'});
     return;

@@ -87,7 +87,9 @@ The Apple Silicon preview bundles Codex 0.169.0 and provides an independent Chat
 
 Visit **Castle → Ask the king for tool access** to review or revoke a chat’s work permission. The Work option in chat opens the same audience. A grant lets Codex edit files and run commands in that chat’s dedicated folder until you revoke it. Older work settings need fresh confirmation after upgrading. On-device replies, scheduled runs, and other chats do not inherit the grant. Project tasks retain their own scope.
 
-A manual terminal runs with your normal user permissions, including access outside the chat folder. The king asks before every new shell. Returning to a running shell requires no new approval. Opening the permission dialog does not send a message, call an AI model or change macOS permissions.
+The manual terminal is available only in an authenticated desktop session. It runs with your normal user permissions, including access outside the chat folder. The king asks before every new shell. Returning to a running shell requires no new approval. Opening the permission dialog does not send a message, call an AI model or change macOS permissions.
+
+When you ask to merge a project pull request, A2ACraft shows its GitHub link and the reviewed commit. Confirm the target branch and complete the merge on GitHub. Refresh the project to see the result.
 
 Imported Codex conversations can be opened and prepared for continuation. Connection settings include a separate readiness check that starts no model turn and verifies the effective conversation and file-work permissions.
 
