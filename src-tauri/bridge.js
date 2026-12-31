@@ -2,10 +2,10 @@
 // Before the authenticated origin is known, the native host permits only its
 // packaged loading page. Later it permits only the sidecar origin it verified.
 if (window.top === window && location.protocol === "http:" && location.hostname === "127.0.0.1" &&
-    location.pathname !== "/desktop-session-start") {
+    location.pathname === "/") {
   const invoke = async (action, value = null) => {
     try {
-      return await window.__TAURI__.core.invoke('desktop_request', {action, value});
+      return await window.__TAURI__.core.invoke('desktop_request', {action, value, bridgeKey:'__A2A_BRIDGE_KEY__'});
     } catch (error) {
       // Tauri serializes native Err(String) values. UI callers read Error.message.
       if (typeof error === 'string') throw new Error(error);
@@ -22,6 +22,20 @@ if (window.top === window && location.protocol === "http:" && location.hostname 
     setLocale: lang => invoke('settingsSetLanguage', lang), useLocale: lang => invoke('useLanguage', lang),
     getUiState: () => invoke('uiRead'), saveUiState: state => invoke('uiSave', state),
     getMapState: mode => invoke('mapRead', mode), saveMapState: state => invoke('mapSave', state),
+    startupReady() {
+      // Give the hydrated UI a frame to paint. A minimized or occluded window
+      // can suspend animation frames indefinitely, even after layout is ready.
+      let sent = false;
+      const ready = () => {
+        if (sent) return;
+        sent = true;
+        clearTimeout(fallback);
+        invoke('startupReady').catch(() => {});
+      };
+      const fallback = setTimeout(ready, 1000);
+      if (document.hidden) ready();
+      else requestAnimationFrame(() => requestAnimationFrame(ready));
+    },
     selectCodexPath: () => invoke('settingsChooseCodex'), resetCodexPath: () => invoke('settingsResetCodex'),
     selectWorkDirectory: () => invoke('settingsChooseWorkspace'), setWorkDirectory: dir => invoke('settingsSetWorkspace', dir),
     onBeforeClose(callback) {

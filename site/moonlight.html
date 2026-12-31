@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>月夜文庫 · A2ACraft</title>
+<style>
+*{box-sizing:border-box}
+:root{--gold:#ffda8c;--paper:#fff1d3;--mist:#bdceda;--ink:#0c1930;--line:#63829873}
+body{margin:0;background:#0c1829;color:var(--paper);font:16px/1.6 system-ui,"Hiragino Kaku Gothic ProN",sans-serif;min-height:100vh}
+svg{display:block;width:100%;height:auto}button,a{font:inherit;color:inherit}button{border:none;background:none;cursor:pointer;padding:0}a{text-underline-offset:.22em}
+:focus-visible{outline:3px solid white;outline-offset:5px}
+#sky{position:absolute;inset:0 0 auto;height:460px;z-index:-1;overflow:hidden}
+#sky svg{height:100%;object-fit:cover}
+.wrap{width:min(960px,100% - 3rem);margin:auto}
+nav,.stamp,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+nav{height:68px;border-bottom:1px solid var(--line)}
+.brand,h1,h2,.book-name,.numeral,.story p{font-family:Georgia,"Hiragino Mincho ProN","Yu Mincho",serif}
+.brand{font-size:22px;letter-spacing:.045em;font-weight:bold}
+.brand span{font-size:1.2em;color:var(--gold);margin-right:8px}
+#lng{font-size:14px;color:#eee9d9}
+#main{padding-top:clamp(26px,5vh,55px)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(29px,4.5vw,46px);line-height:1.25;text-wrap:balance;letter-spacing:.015em;max-width:82%;margin-top:8px;text-shadow:0 2px 12px #08182c}
+.stamp{font:650 14px system-ui;letter-spacing:.11em;color:var(--gold);justify-content:start}
+.stamp b{border:1px solid #c8a76e88;padding:2px 8px;border-radius:4px;letter-spacing:.04em}
+.deck{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,3vw,32px);margin:30px auto 0}
+.book{min-width:0;text-align:left;position:relative;transition:transform .28s;border-radius:5px 11px 11px 5px;box-shadow:0 16px 24px #0005,0 4px 0 #d7b983}
+.book:hover{transform:translateY(-6px)}
+.book[aria-pressed=true]{outline:3px solid var(--gold);outline-offset:5px}
+.book[aria-pressed=true]:after{content:"✓";width:31px;height:31px;display:grid;place-items:center;position:absolute;right:-12px;top:-12px;border-radius:100%;color:var(--ink);background:var(--gold);font:bold 21px system-ui}
+.face{position:relative;overflow:hidden;border-radius:inherit;display:block;background:var(--cloth);padding:14px 17px 16px 26px;text-align:center;background-image:linear-gradient(90deg,#0005,transparent 4%,#0003 5%,#ffffff19 6%,transparent 8%,transparent 97%,#0004)}
+.face:before{content:"";position:absolute;inset:9px 10px 9px 21px;border:1px solid #ffda8c73;border-radius:2px 5px 5px 2px}
+.face svg{width:100%;max-height:156px;height:clamp(102px,20vh,164px);margin:0 auto}
+.book-name{display:block;font-weight:bold;font-size:clamp(16px,2.1vw,22px);line-height:1.15;min-height:2.3em;display:grid;place-items:center;text-wrap:balance;padding:0 5px}
+.row{margin-top:32px;flex-wrap:wrap}
+.tip{color:#dbe6e4;font-size:16px;max-width:54ch;text-wrap:pretty}
+.cta{padding:12px 24px;background:linear-gradient(180deg,#ffe5a9,#edbd6b);font-weight:750;border-radius:7px;box-shadow:0 3px 0 #987349;color:#14223a;min-height:48px;line-height:1.4}
+.cta:hover{filter:brightness(1.08)}
+footer{color:#b4c6cf;border-top:1px solid var(--line);margin-top:32px;padding:16px 0;font-size:13px;flex-wrap:wrap}
+.locks{border:6px solid #49687b;box-shadow:0 12px 60px #0004,inset 0 0 0 2px #89959b;background:#0d1821;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:5px;margin:30px auto 0;border-radius:10px}
+.locker{position:relative;height:clamp(160px,34vh,258px);perspective:740px;display:grid;place-items:center;background:linear-gradient(145deg,#030a12,#213549);overflow:hidden;border-radius:3px}
+.door{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;border:2px solid #51748e;border-radius:4px;background:linear-gradient(135deg,#375872,#1b304c);transform-origin:left;transition:transform .75s ease-in-out;box-shadow:inset 0 0 0 4px #0001}
+.door:before{content:"";width:42%;height:14px;border-radius:2px;background:repeating-linear-gradient(180deg,#0f1f32 0 3px,transparent 3px 6px)}
+.door:after{content:"";width:23%;height:7px;border:2px solid #95afbd;background:#10283c;border-radius:4px}
+.numeral{font-size:clamp(30px,6vw,58px);letter-spacing:.1em;line-height:1.1;opacity:.8}
+.ready .door{color:var(--gold);border-color:#ffdd95;box-shadow:inset 0 0 42px #fbc47044;background:linear-gradient(135deg,#466684,#102843)}
+.ready .numeral{opacity:1;text-shadow:0 0 18px #efbf6366}
+.ready:hover .door{transform:rotateY(-16deg)}
+.unlocked .door,.unlocked:hover .door{transform:rotateY(-95deg)}
+.spine{width:70%;max-width:166px;border-radius:2px 6px 6px 2px;box-shadow:0 2px 0 #d7b983,0 2px 32px #ffcd7455}
+.spine .face svg{height:65px}
+.spine .book-name{font-size:15px}
+.story{display:grid;grid-template-columns:32% 1fr;margin-top:25px;min-height:276px;background:#f9edce;color:#262239;border-radius:6px 15px 15px 6px;box-shadow:0 4px #c7ac85,0 20px 40px #0004;overflow:hidden}
+.story .illus{display:grid;place-items:center;padding:15px;background:var(--cloth);box-shadow:inset -12px 0 26px #0003}
+.story .leaf{padding:clamp(22px,4vw,46px);background:linear-gradient(90deg,#23140420,transparent 5%)}
+.story h2{font-size:clamp(23px,3vw,32px);line-height:1.32}
+.story p{font-size:clamp(17px,2.1vw,22px);line-height:1.82;margin-top:18px;text-wrap:pretty}
+[tabindex="-1"]:focus{outline:none}
+@media(max-width:660px){
+.wrap{width:calc(100% - 2rem)}nav{height:54px}.brand{font-size:17px}#main{padding-top:20px}.deck{grid-template-columns:1fr;gap:16px;margin-top:22px}
+.book .face{display:flex;text-align:left;align-items:center;gap:12px;padding:11px 15px 11px 26px}
+.book .face svg{width:86px;height:76px;margin:0}.book-name{font-size:18px}
+#sky svg{object-position:80% 0}.row{margin-top:24px}.cta{width:100%}.tip{font-size:15px}h1{font-size:26px;max-width:96%}
+.locker{height:190px}.spine .face{padding:3px}.spine .face:before{display:none}.spine .book-name{font-size:12px}
+.story{display:block}.story .illus svg{height:110px}.story p{font-size:18px}.stamp{font-size:12px}footer{margin-top:24px;gap:7px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body>
+<div id="sky" aria-hidden="true"></div>
+<div class="wrap">
+<nav><div class="brand"><span aria-hidden="true">☽</span><b id="title"></b></div><a href="?lang=en" id="lng"></a></nav>
+<main id="main"></main>
+<footer><span id="note"></span><a id="film" href="../download/#demo">A2ACraft</a></footer>
+</div>
+<script>
+'use strict';
+const en=new URLSearchParams(location.search).get('lang')==='en';
+const t=(ja,english)=>en?english:ja;
+document.documentElement.lang=t('ja','en');
+const $=id=>document.getElementById(id);
+const name=t('月夜文庫','Moonlit Library');
+$('title').textContent=name;
+document.title=name+' · A2ACraft';
+$('lng').href=en?'?lang=ja':'?lang=en';
+$('lng').textContent=t('English','Japanese');
+$('note').textContent=t('A2ACraft から生まれた試作です。実際の予約は行いません。','An A2ACraft prototype. No real books are reserved.');
+$('film').href=en?'../en/download/#demo':'../download/#demo';
+$('film').textContent=t('動画へ戻る','Back to the film');
+if(location.protocol==='file:')$('film').hidden=true;
+let chosen=0,locked=false;
+const main=$('main');
+const stars=(n,w,h)=>Array.from({length:n},(_,i)=>'<circle cx="'+(i*83.7%w)+'" cy="'+(i*i*5.23%h)+'" r="'+(.65+(i*31.7%1.15))+'" opacity="'+(.4+i*.135%0.59)+'"/>').join('');
+$('sky').innerHTML='<svg viewBox="0 0 1440 460" preserveAspectRatio="xMidYMin slice"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#081226"/><stop offset=".6" stop-color="#243f5c"/><stop offset="1" stop-color="#0c1829"/></linearGradient><radialGradient id="m"><stop stop-color="#f8dca9" stop-opacity=".52"/><stop offset="1" stop-color="#eec695" stop-opacity="0"/></radialGradient></defs><path fill="url(#s)" d="M0 0H1440V460H0Z"/><g fill="#ffe6ae">'+stars(156,1440,312)+'</g><circle cx="1070" cy="137" r="128" fill="url(#m)"/><circle cx="1070" cy="137" r="44" fill="#fff1c9"/><path d="M0 187L80 130 230 216 424 180 650 227 910 164 978 184 1120 107 1285 203 1360 144 1440 186V430H0Z" fill="#192f47"/><path d="M0 227L122 185 392 281 624 230 860 284 1224 185 1370 270 1440 239V460H0Z" fill="#0c1829"/><g stroke="#091426" stroke-width="5"><path d="M0 292H1440M0 302H1440M92 302V226M1314 302V217M68 238H120M1282 232H1345"/><path d="M0 228Q48 249 91 238Q430 291 750 246Q1054 280 1314 232Q1390 249 1440 219" stroke-width="2" fill="none"/></g><g fill="#ffda8c"><path d="M68 234H84V240H68ZM1301 227H1326V233H1301Z"/></g></svg>';
+const books=[
+ [t('星を運ぶ列車','The Star Train'),'#23466a',
+ t('終電が出たあと、ユイの切符に小さな穴があいた。光にかざすと、北斗七星だった。線路の向こうから、もう一本、星を満載した列車がやってきた。','After the last train left, seven tiny holes appeared in Yui’s ticket. She held it up to the light. The Big Dipper. One more train was coming, its carriages full of stars.'),
+ '<path fill="#ffdda0" d="M100 21a28 28 0 1 0 31 41A26 26 0 0 1 100 21"/><path fill="#8faeba" d="M15 101 47 58 65 81 86 64 123 103 164 66 200 111H15Z"/><path fill="#192f4e" d="M6 105 33 79 66 102 96 84 129 100 166 80 206 104V120H6Z"/><path stroke="#ffda8c" stroke-width="3" d="M4 117H217M16 130V117M198 130V117"/><g fill="#e9aa5b" stroke="#172d43" stroke-width="3"><rect x="24" y="88" width="53" height="24" rx="3"/><rect x="79" y="88" width="53" height="24" rx="3"/><path d="M134 113V86H161V98H176V88H185V99H190L201 113Z"/></g><g fill="#fff4c8">'+Array.from({length:11},(_,i)=>'<rect x="'+(29+i*11+(i>9?4:0))+'" y="93" width="7" height="9"/>').join('')+'</g><g fill="#112a45" stroke="#edcd95">'+[36,65,94,121,152,178].map(x=>'<circle cx="'+x+'" cy="111" r="5"/>').join('')+'</g><path d="M183 83Q195 67 176 61T167 46Q157 54 148 46" fill="none" stroke="#f8e0bc" stroke-width="4" stroke-linecap="round"/>'],
+ [t('海をしまう瓶','A Bottle of Sea'),'#155359',
+ t('レンが瓶のふたを開けると、足元まで波が届いた。聞こえるのは、今はもうない港の音。波が引くと、砂の上に母の小さな靴跡が残っていた。','When Ren uncorked the bottle, a wave rolled across the floor. He heard the harbor that had vanished long ago. When the sea drew back, his mother’s tiny footprints were in the sand.'),
+ '<circle cx="110" cy="73" r="52" fill="#327b7d"/><path d="M99 24H121V51C122 65 150 61 149 88L146 120Q145 130 130 130H89Q74 130 73 120L71 88C70 61 98 65 99 51Z" fill="#103949" stroke="#ffe4a1" stroke-width="3"/><path fill="#77bcb5" d="M75 97Q102 111 122 93Q139 83 145 94V119Q145 126 130 126H90Q76 126 76 119Z"/><path fill="#ffe8b6" d="M86 87H130L118 94H96Z M110 81H91L110 61Z M114 66V81H128Z M94 21H126V32H94Z"/><path stroke="#b6eae1" stroke-width="2" fill="none" d="M4 118Q25 103 48 113T75 110M139 108Q154 103 171 111T215 106M23 86Q30 80 38 87Q42 80 52 83M152 57Q166 53 174 60Q180 55 188 58"/>'],
+ [t('森の郵便屋','Forest Post'),'#723d42',
+ t('森でいちばん古い木に、宛先のない手紙が届いた。キツネの郵便屋が声に出して読むと、森じゅうの木に、いっせいに白い花が咲いた。','An envelope with no address arrived at the oldest tree in the wood. The little fox who carried the mail read it aloud. Every tree in the forest blossomed at once.'),
+ '<circle cx="110" cy="72" r="52" fill="#dc9963"/><g fill="#342d36">'+[47,164,31,186].map((x,i)=>'<path transform="translate('+x+' '+(i<2?28:53)+')" d="M0 0L-12 36H-7L-18 61H-12L-22 84H22L12 61H18L7 36H12Z"/>').join('')+'</g><path d="M2 135Q84 91 214 135Z" fill="#eba561"/><path fill="#ac482c" d="M81 95L75 38 104 56 119 56 147 38 139 94 112 119Z"/><path fill="#ffe4b4" d="M79 76Q105 83 111 102Q117 82 143 76L140 98 111 120 80 98Z"/><g fill="#352734"><circle cx="98" cy="80" r="3"/><circle cx="124" cy="80" r="3"/><circle cx="111" cy="102" r="5"/></g><rect x="87" y="108" width="48" height="28" rx="2" fill="#fff2d2"/><path d="M87 108L111 125 135 108" fill="none" stroke="#a46652" stroke-width="2"/>']
+];
+function art(i){return '<svg aria-hidden="true" viewBox="0 0 220 150"><g fill="#ffe9ab">'+stars(42,210,122)+'</g>'+books[i][3]+'</svg>'}
+function face(i){return '<span class="face" style="--cloth:'+books[i][1]+'">'+art(i)+'<span class="book-name">'+books[i][0]+'</span></span>'}
+function heading(step,txt){
+ const time=['17:50','23:30','23:31'][step];
+ const place=step===0?t('図書館','Library'):t('青葉駅','Aoba Station');
+ return '<div class="stamp"><b>'+time+'</b>'+place+'</div><h1 tabindex="-1">'+txt+'</h1>';
+}
+function focusTitle(){main.querySelector('h1').focus({preventScroll:true})}
+function shelf(focus){
+ locked=false;
+ main.innerHTML=heading(0,t('今夜、どの本を読みますか？','What will you read tonight?'))+
+ '<div class="deck">'+books.map((b,i)=>'<button class="book" aria-pressed="'+(i===chosen)+'">'+face(i)+'</button>').join('')+
+ '</div><div class="row"><p class="tip">'+t('閉館後も、青葉駅で受け取れます。','Pick it up at Aoba Station after the library closes.')+'</p><button class="cta" id="reserve">'+t('この本を予約する','Reserve this book')+' →</button></div>';
+ const all=Array.from(main.querySelectorAll('.book'));
+ all.forEach((el,i)=>el.onclick=()=>{chosen=i;all.forEach((item,j)=>item.setAttribute('aria-pressed',i===j))});
+ $('reserve').onclick=station;if(focus)focusTitle();
+}
+function station(){
+ const target=[2,0,1][chosen],num='0'+(target+1);
+ main.innerHTML=heading(1,t('ロッカー '+num+' に本が届きました。','Your book is in locker '+num+'.'))+
+ '<div class="locks">'+[0,1,2].map(i=>'<button class="locker '+(i===target?'ready':'')+'" aria-label="'+t('ロッカー','Locker ')+'0'+(i+1)+'">'+(i===target?'<span class="spine">'+face(chosen)+'</span>':'')+'<span class="door"><span class="numeral">0'+(i+1)+'</span></span></button>').join('')+'</div><div class="row"><p class="tip" role="status" id="status">'+t('光っている扉を開けてください。','Open the glowing door.')+'</p><button id="again">'+t('選び直す','Change book')+'</button></div>';
+ focusTitle();$('again').onclick=()=>{if(!locked)shelf(true)};
+ main.querySelectorAll('.locker').forEach((el,i)=>el.onclick=()=>{
+  if(locked)return;
+  if(i!==target){$('status').textContent=t('この扉は閉まっています。番号は '+num+' です。','This door is locked. Try locker '+num+'.');return}
+  locked=true;el.classList.add('unlocked');$('status').textContent=books[chosen][0];
+  setTimeout(page,matchMedia('(prefers-reduced-motion: reduce)').matches?200:1350)
+ });
+}
+function page(){
+ const b=books[chosen];
+ main.innerHTML=heading(2,t('最初の一ページ','The first page'))+
+ '<article class="story"><div class="illus" style="--cloth:'+b[1]+'">'+art(chosen)+'</div><div class="leaf"><h2>'+b[0]+'</h2><p>'+b[2]+'</p></div></article>'+
+ '<div class="row"><p class="tip">'+t('次の一冊も、駅で。','Another story is waiting at the station.')+'</p><button id="another" class="cta">'+t('ほかの本を読む','Try another book')+' →</button></div>';
+ $('another').onclick=()=>{chosen=(chosen+1)%books.length;shelf(true)};focusTitle();
+}
+shelf(false);
+</script>
+</body></html>

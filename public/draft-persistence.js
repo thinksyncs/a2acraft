@@ -21,6 +21,9 @@ export function createDraftPersistence({write,onChange=()=>{},onError=()=>{},now
     inFlight=Promise.resolve().then(()=>write(JSON.parse(current.serialized))).then(()=>{
       committed=current.serialized;retryAt=0;lastError=null;
     },error=>{
+      // The host may have replaced the file before losing the IPC reply.
+      // Even an undo to the last acknowledged snapshot must write again.
+      committed=null;
       lastError=error instanceof Error?error:Error(String(error));retryAt=now()+retryDelayMs;
       onError(lastError);
     }).finally(()=>{

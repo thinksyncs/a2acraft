@@ -75,9 +75,10 @@ function timberFacades(out,x,z,w,d,h,wall){
     box(out,x,y,front,w,2,1.6,wood);box(out,right,y,z,1.6,2,d,wood);
   }
   if(w>=50&&h>=30){
-    const y0=4+h*.55,y1=4+h*.87;
-    for(const side of [-1,1])beam(out,[x+side*w*.44,y0,front+.25],[x+side*w*.16,y1,front+.25],b*.7,woodLight);
-    for(const side of [-1,1])beam(out,[right+.25,y0,z+side*d*.43],[right+.25,y1,z+side*d*.13],b*.7,woodLight);
+    // Seat each brace in the middle rail and the plate beneath the eaves.
+    const y0=5+h*.53,y1=h+3;
+    for(const side of [-1,1])beam(out,[x+side*(w-b)/2,y0,front+.15],[x+side*w*.16,y1,front+.15],b*.7,woodLight);
+    for(const side of [-1,1])beam(out,[right+.15,y0,z+side*(d-b)/2],[right+.15,y1,z+side*d*.13],b*.7,woodLight);
   }
 }
 
@@ -149,8 +150,15 @@ function castle(out,x,z,w,d,h){
   }
 }
 
+// Only the chosen finishes depend on the seed. Reuse the same map sprite
+// across conversations whenever the silhouette and these colors match.
+export function buildingPalette(building) {
+  const seed=hash(building.seed??building.id??building.kind??'house');
+  return {plaster:PLASTER[seed%PLASTER.length],roof:ROOFS[seed%ROOFS.length]};
+}
+
 export function buildingMesh(out,building={}){
-  const {x,y:z,width:w,depth:d,height:h,stage,kind}=buildingShape(building),seed=hash(building.seed??building.id??kind);
+  const {x,y:z,width:w,depth:d,height:h,stage,kind}=buildingShape(building);
   foundation(out,x,z,w,d);
   if(stage==='planned'||stage==='plan'){
     box(out,x,3.8,z,w-4,.7,d-4,c('#b8ad8a'));
@@ -176,8 +184,8 @@ export function buildingMesh(out,building={}){
   const forge=kind==='weapon'||kind==='shop',inn=kind==='tavern';
   // Supplied world colors remain the source of identity; neutral plaster keeps
   // the architecture legible instead of painting the entire house one color.
-  const accent=color(building.color,PLASTER[seed%PLASTER.length]);
-  const plaster=kind==='cottage'?accent:accent.map((n,i)=>n*.25+c(PLASTER[seed%PLASTER.length])[i]*.75);
+  const palette=buildingPalette(building),base=c(palette.plaster),accent=color(building.color,palette.plaster);
+  const plaster=kind==='cottage'?accent:accent.map((n,i)=>n*.25+base[i]*.75);
   timberFacades(out,x,z,w,d,h,forge?c('#a6a99a'):plaster);
   const doorW=Math.max(5,Math.min(17,w*.2)),doorH=Math.max(6,h*(inn?.48:.52));
   door(out,x+(forge?w*.17:0),z+d/2+.4,doorH,doorW);
@@ -186,13 +194,14 @@ export function buildingMesh(out,building={}){
     else windowFront(out,x+w*.34,4+h*.61,z+d/2+.4,w*.14,h*.21);
   }
   if(d>=28)for(const dz of [-d*.25,d*.25])windowSide(out,x+w/2+.4,4+h*.34,z+dz,Math.max(3,d*.17),Math.max(4,h*.25),inn);
-  const roofShade=c(forge?'#526d72':inn?'#955b45':stage==='testing'?'#617b85':ROOFS[seed%ROOFS.length]),rise=h*(inn?.36:.42);
+  const roofShade=c(forge?'#526d72':inn?'#955b45':stage==='testing'?'#617b85':palette.roof),rise=h*(inn?.36:.42);
   tiledRoof(out,x,h+4,z,w,d,rise,roofShade);
   if(inn){
     // A front-facing dormer and a deep door canopy separate the inn from homes.
-    box(out,x,h+rise*.24,z+d*.23,w*.23,h*.24,d*.25,plaster);
-    tiledRoof(out,x,h+rise*.24+h*.24,z+d*.23,w*.23,d*.25,h*.16,roofShade);
-    windowFront(out,x,h+rise*.25+2,z+d*.355,w*.1,h*.14,{lit:true});
+    const sill=h+rise+4;
+    box(out,x,h,z+d*.26,w*.22,sill+16-h,d*.32,plaster);
+    tiledRoof(out,x,sill+16,z+d*.26,w*.22,d*.32,8,roofShade);
+    windowFront(out,x,sill,z+d*.42,w*.10,9,{lit:true});
     tiledRoof(out,x,doorH+7,z+d*.49,w*.31,9,h*.12,roofShade);
     lantern(out,x+w*.2,doorH*.75,z+d/2+3);
   }
@@ -210,5 +219,5 @@ export function buildingMesh(out,building={}){
     for(const dx of [-2.5,2.5])box(out,px+dx,1,pz,1.1,top,1.1,woodLight);
     for(let y=5;y<top;y+=5)box(out,px,y,pz,6,1.1,1.1,wood);
   }
-  if(kind!=='cottage')stagePennant(out,x,z,w,d,h,stage);
+  if(kind!=='cottage'&&!inn)stagePennant(out,x,z,w,d,h,stage);
 }

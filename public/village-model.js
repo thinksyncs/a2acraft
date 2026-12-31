@@ -4,7 +4,7 @@ import {mapTranscriptText} from './world-dialogue.js';
 import {villageDelegation} from './village-delegates.js';
 
 // A local, conservative reading of saved conversations. These stages describe
-// evidence in the transcript, not an inspection or certification of software.
+// evidence in the transcript and changes observed in the chat's workspace.
 export const VILLAGE_STAGES=Object.freeze([
   Object.freeze({id:'planned',japanese:'構想',get label(){return worldText(this.japanese);}}),
   Object.freeze({id:'building',japanese:'建設中',get label(){return worldText(this.japanese);}}),
@@ -284,14 +284,28 @@ export function projectVillage(chats,overrides=[]){
     const status=string(chat.status)||'idle',activity=activities.has(status)?'working':status==='failed'?'attention':'resting';
     const times=[timestamp(chat.updatedAt),...messages.map(message=>timestamp(message.createdAt))].filter(value=>value!==null);
     const seed=hash(chat.id),resident={id:chat.id,conversationId:chat.id,name,title,status,activity,seed,appearance:residentAppearance(seed),messageCount:messages.length,updatedAt:times.reduce((latest,time)=>latest===null||time>latest?time:latest,null),projectId:null,delegation:villageDelegation(chat)};
-    const inspected=inspectedMessages(messages),development=developmentEvidence(title,inspected);
+    const inspected=inspectedMessages(messages);
+    // The diary title and first question express interests, not an assignment.
+    const workMessages=chat.familyOriginId?inspected.filter((_,i)=>!messages[i].residentQuestion):inspected;
+    const development=developmentEvidence(chat.familyOriginId?'':title,workMessages);
     const {projectKeywords,...interest}=conversationInterest(title,inspected);Object.assign(resident,interest);
-    if(override?.kind!=='resident'&&(override?.kind==='software'||manualStage||development)){
-      const estimated=estimatedProgress(inspected),stage=manualStage||estimated.stage;
+    const created = chat.workMode === 'work' && chat.workPermitFor === chat.id && !chat.project &&
+      Array.isArray(chat.workRevisions) && chat.workRevisions.length > 0;
+    if(override?.kind!=='resident'&&(override?.kind==='software'||manualStage||development||created)){
+      const delivered=created && status==='completed' && !chat.error &&
+        Array.isArray(chat.activity?.workRevisions) &&
+        chat.activity.workRevisions.some(version=>chat.workRevisions.includes(version));
+      const estimated=estimatedProgress(workMessages);
+      const stage=manualStage||(delivered?'complete':created && estimated.stage==='planned'?'building':estimated.stage);
       const stageLabel=VILLAGE_STAGES.find(value=>value.id===stage).label;
       const evidence=manualStage?[{kind:'manual',text:worldText('建物の進み具合を手動で設定しています。')}]:estimated.evidence.length?estimated.evidence:[{kind:'planning',text:development||worldText('進み具合を示す記述がないため、構想として表示しています。')}];
+      if (created && !manualStage) {
+        if (!estimated.evidence.length && !development) evidence.length = 0;
+        evidence.unshift({kind:'workspace',text:delivered?
+          worldText('今回の作業で成果物が保存されました。'):worldText('この会話の作業でファイルが更新されました。')});
+      }
       resident.projectId='project:'+chat.id;
-      projects.push({id:resident.projectId,conversationId:chat.id,title,stage,stageLabel,source:manualStage?'manual':'estimated',evidence,seed,activity,topicKeywords:projectKeywords});
+      projects.push({id:resident.projectId,conversationId:chat.id,title,stage,stageLabel,source:manualStage?'manual':delivered?'workspace':'estimated',evidence,seed,activity,topicKeywords:projectKeywords});
       stats.stages[stage]++;
     }
     residents.push(resident);if(activity==='working')stats.working++;

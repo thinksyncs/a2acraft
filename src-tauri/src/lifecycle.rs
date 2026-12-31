@@ -247,6 +247,19 @@ pub(crate) fn defer_close(window: &WebviewWindow) -> bool {
     true
 }
 
+// A slow renderer may have registered its save handler while the startup
+// failure dialog was visible. Never bypass it when a user retries.
+pub(crate) fn retry_startup(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if app.try_state::<Desktop>().is_some() {
+            request(&window, Action::Restart);
+            return;
+        }
+    }
+    crate::stop_desktop_runtime(app);
+    app.request_restart();
+}
+
 pub(crate) fn request_reload(window: &WebviewWindow) {
     let Some(state) = window.try_state::<Desktop>() else {
         return;
