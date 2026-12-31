@@ -56,7 +56,7 @@ test('a CI fix reuses the verified branch, pushes a descendant once and rejects 
   await assert.rejects(pushProjectRepair(workspaces,id,repo,project.jobs[2],other),/別の変更/);
 });
 
-test('only exact project requests select a single visible PR and target head',async()=>{
+test('exact merge requests select one PR and hand off to GitHub without an application merge',async()=>{
   for(const request of ['マージして','PR #33 をマージしてください','merge it','CIエラーの修正','状況は？'])assert.ok(projectChatInstruction(request));
   for(const request of ['マージしていい？','merge if everything is green','I was told to merge it','マージしないで'])assert.equal(projectChatInstruction(request),null);
   const makePr=n=>({repoId:'r',url:`https://github.com/example/repo/pull/${n}`,github:{number:n,state:'open',headSha:'a'.repeat(40),baseRef:'main'}});
@@ -68,6 +68,6 @@ test('only exact project requests select a single visible PR and target head',as
   const input={text,requestId:'delivery-1',target};
   await assert.rejects(handleProjectChatCommand(service,chat,{...input,target:{...target,headSha:'b'.repeat(40)}}));
   await handleProjectChatCommand(service,chat,input);await handleProjectChatCommand(service,chat,input);
-  assert.equal(merges,1);assert.equal(chat.messages.length,2);assert.match(chat.messages[1].text,/repo #33/);
+  assert.equal(merges,0);assert.equal(chat.messages.length,2);assert.match(chat.messages[1].text,/github\.com\/example\/repo\/pull\/33/);
   await assert.rejects(handleProjectChatCommand(service,{id:'outside',messages:[]},input));
 });

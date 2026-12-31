@@ -1,6 +1,5 @@
-"""Drive the project's real PR refresh/merge controls with an isolated local provider."""
+"""Drive PR refresh and GitHub merge handoff controls with an isolated local provider."""
 import json
-import os
 from pathlib import Path
 import sys
 import time
@@ -11,7 +10,6 @@ REPOSITORY = 'example/demo'
 NUMBER = 8
 FIRST = 'a' * 40
 SECOND = 'b' * 40
-MERGED = 'c' * 40
 
 
 def project_pr_fixture(folder):
@@ -39,32 +37,27 @@ def project_pr_fixture(folder):
     executable = folder / 'fixture-gh'
     executable.write_text(f'#!{sys.executable}\nimport runpy\nrunpy.run_path({str(Path(__file__).resolve())!r}, run_name="__main__")\n')
     executable.chmod(0o700)
-    return {'CHAT_UI_GH_BIN': str(executable), 'A2ACRAFT_PR_FIXTURE_MARKER': str(folder / 'merge-applied')}
+    return {'CHAT_UI_GH_BIN': str(executable)}
 
 
 def fake_github(args):
-    """Only the seeded read queries and a SHA-pinned local write are available."""
+    """Only seeded read queries are available; direct merge writes fail the fixture."""
     assert args[:3] == ['api', '--hostname', 'github.com'], args[:3]
     args = args[3:]
-    marker = Path(os.environ['A2ACRAFT_PR_FIXTURE_MARKER'])
     prefix = f'repos/{REPOSITORY}/'
     if args[0] == 'graphql':
         assert 'number=8' in args and 'owner=example' in args and 'repo=demo' in args
-        merged = marker.exists()
         check = {'name': 'native build', 'conclusion': 'SUCCESS', 'status': 'COMPLETED',
                  'detailsUrl': f'https://github.com/{REPOSITORY}/actions/runs/1'}
-        pull = {'number': NUMBER, 'state': 'MERGED' if merged else 'OPEN', 'isDraft': False,
+        pull = {'number': NUMBER, 'state': 'OPEN', 'isDraft': False,
                 'headRefOid': SECOND, 'headRefName': 'village/fixture/verify-r1', 'baseRefName': 'main',
                 'headRepository': {'nameWithOwner': REPOSITORY}, 'mergeStateStatus': 'CLEAN',
-                'mergedAt': '2026-12-06T10:00:00Z' if merged else None, 'mergeCommit': {'oid': MERGED} if merged else None,
+                'mergedAt': None, 'mergeCommit': None,
                 'commits': {'nodes': [{'commit': {'oid': SECOND, 'statusCheckRollup': {'state': 'SUCCESS',
                            'contexts': {'nodes': [check], 'totalCount': 1}}}}]}}
         return {'data': {'repository': {'nameWithOwner': REPOSITORY, 'viewerPermission': 'WRITE', 'pullRequest': pull}}}
     if args[0] == '--method':
-        assert args == ['--method', 'PUT', prefix + 'pulls/8/merge', '-f', 'sha=' + SECOND, '-f', 'merge_method=merge']
-        with marker.open('x') as out:
-            out.write(SECOND)
-        return {'merged': True, 'sha': MERGED}
+        raise AssertionError('application credentials must not issue direct pull request merges')
     assert len(args) == 1 and args[0].startswith(prefix), args
     return {'total_count': 0, 'workflow_runs': []} if '/actions/runs?' in args[0] else []
 
@@ -91,38 +84,37 @@ def check_project_pr(page, origin, output):
     details = card.locator('details')
     details.locator('summary').click()
     expect(details.locator('a')).to_contain_text('native build')
-    expect(merge).to_be_enabled()
+    expect(merge).to_have_count(0)
+    expect(card).to_contain_text('GitHubのPR画面でマージ')
     page.screenshot(path=output / 'checked-head.png')
 
     route = origin + '/api/projects/pr/merge'
     target = {'id': PROJECT, 'repoId': 'r1', 'number': NUMBER, 'headSha': FIRST}
     headers = {'X-Chat-UI': '1'}
-    # A browser with an obsolete view cannot merge the refreshed head.
+    # Neither an obsolete nor a current browser view can merge with application credentials.
     assert not page.request.post(route, data=target, headers=headers).ok
-    merge.press('Enter')
-    expect(card).to_contain_text('マージ済み')
-    expect(merge).to_have_count(0)
-    page.screenshot(path=output / 'merged-head.png')
-    assert page.request.post(route, data={**target, 'headSha': SECOND}, headers=headers).ok
+    assert not page.request.post(route, data={**target, 'headSha': SECOND}, headers=headers).ok
     state = page.request.get(origin + '/api/state').json()['projects']['items'][0]['pullRequests'][0]
-    assert state['github']['mergeSha'] == MERGED and state['mergeAttempt']['status'] == 'confirmed'
+    assert state['github']['state'] == 'open' and 'mergeAttempt' not in state
     assert state['githubHistory'][0]['ci']['status'] == 'failure'
-    # A personal chat linked from the village can read that district's exact result.
+    # A personal chat linked from the village hands the exact PR back to GitHub.
     assert page.request.post(origin + '/api/connect', headers=headers, data={'allowCloud': True}).ok
     page.goto(origin + '/?view=chat', wait_until='domcontentloaded')
     expect(page.locator('#mobile-chat')).to_have_value('district-operator')
     prompt = page.locator('#prompt')
-    prompt.fill('状況は？')
+    prompt.fill('マージして')
     expect(page.locator('#send-hint')).to_have_text('PR操作の検証')
     with page.expect_response(lambda res: res.url.endswith('/api/projects/chat-command')) as command:
         prompt.press('Enter')
     assert command.value.ok
     stored = page.request.get(origin + '/api/state').json()['conversations'][0]['messages']
-    assert len(stored) == 2 and stored[0]['projectInstruction'] == {'projectId': PROJECT, 'action': 'status'}
+    expected = {'projectId': PROJECT, 'action': 'merge', 'repoId': 'r1', 'number': NUMBER,
+                'headSha': SECOND, 'repository': REPOSITORY, 'base': 'main'}
+    assert len(stored) == 2 and stored[0]['projectInstruction'] == expected
     assert stored[1]['projectInstruction'] == stored[0]['projectInstruction']
-    assert SECOND[:8] in stored[1]['text'] and 'merged' in stored[1]['text']
+    assert SECOND in stored[1]['text'] and f'https://github.com/{REPOSITORY}/pull/{NUMBER}' in stored[1]['text']
     assert not errors, errors
-    print('Passed project PR controls: observed new head, rejected stale approval, SHA-pinned merge and retry')
+    print('Passed project PR controls: observed new head and handed merge control to GitHub')
 
 
 if __name__ == '__main__':
