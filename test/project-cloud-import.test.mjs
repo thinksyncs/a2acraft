@@ -5,7 +5,7 @@ import path from 'node:path';
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {ProjectService} from '../projects.mjs';
-import {ProjectWorkspaces} from '../project-workspaces.mjs';
+import {projectPullRequestBody,ProjectWorkspaces} from '../project-workspaces.mjs';
 import {normalizePull,storedPullTarget} from '../project-github.mjs';
 import {queueProjectRepair,pushProjectRepair} from '../project-repair.mjs';
 import {ProjectCloudImport} from '../project-cloud-import.mjs';
@@ -17,7 +17,7 @@ async function fixture(t, sourceBranch='main') {
   t.after(()=>rm(data,{recursive:true,force:true}));
   const ws=new ProjectWorkspaces(data), originalGit=ws.git.bind(ws);
   const upstream=path.join(data,'upstream.git');
-  const activity={push:0,post:0,verify:0,pulls:[],failVerify:false,loseReceipt:false};
+  const activity={push:0,post:0,verify:0,pulls:[],postArgs:null,failVerify:false,loseReceipt:false};
   ws.git=async(cwd,args,options)=>{
     if (['push','ls-remote','clone','fetch'].includes(args[0]) && args.includes(remote)) {
       if(args[0]==='push')activity.push++;
@@ -54,7 +54,7 @@ async function fixture(t, sourceBranch='main') {
   }
   ws.githubApi=async(_,args)=>{
     if(args[0]!=='-X')return activity.pulls;
-    activity.post++;
+    activity.post++;activity.postArgs=args;
     const branch=args.find(a=>a.startsWith('head=')).slice(5);
     const sha=await originalGit(upstream,['rev-parse',branch]);
     const pull={state:'open',number:3,html_url:'https://github.com/'+repository+'/pull/3',head:{repo:{full_name:repository},ref:branch,sha},base:{repo:{full_name:repository},ref:sourceBranch}};
@@ -84,6 +84,9 @@ test('reviewed change verifies once in an isolated worktree; explicit approval p
   const next=await f.restart();const [published,again]=await Promise.all([next.publish(approval),next.publish(approval)]);
   assert.equal(activity.push,1);assert.equal(activity.post,1);assert.equal(published.project.pullRequests.length,1);
   assert.equal(again.project.jobs.find(j=>j.id===job.id).publishUrl,'https://github.com/'+repository+'/pull/3');
+  const body=activity.postArgs.find(value=>value.startsWith('body='));
+  assert.equal(body,'body='+projectPullRequestBody({commit:job.commit,digest:input.expectedDigest}));
+  assert.doesNotMatch(body,/Ran the addition regression/);
 });
 
 test('stale, cross-repository, changed, empty, unsafe and binary patches never reach verifier or publication',async t=>{
