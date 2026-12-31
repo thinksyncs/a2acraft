@@ -103,7 +103,7 @@ def check_project_pr(page, origin, output):
     expect(page.locator('#mobile-chat')).to_have_value('district-operator')
     prompt = page.locator('#prompt')
     prompt.fill('マージして')
-    expect(page.locator('#send-hint')).to_have_text('PR操作の検証')
+    expect(page.locator('#send-hint')).to_have_text(f'{REPOSITORY} #{NUMBER} · {SECOND[:8]} → main')
     with page.expect_response(lambda res: res.url.endswith('/api/projects/chat-command')) as command:
         prompt.press('Enter')
     assert command.value.ok

@@ -21,12 +21,14 @@ test('Known GitHub remotes become HTTPS; other SSH transports and credentials ar
 });
 
 test('Finder-launched projects resolve the current PATH before standard Apple Silicon and Intel installations',()=>{
- const available=new Set(['/custom/gh','/opt/homebrew/bin/gh','/usr/local/bin/gh','/usr/bin/gh','/custom configured path/gh']);
+ const available=new Set(['/custom/gh','/opt/homebrew/bin/gh','/usr/local/bin/gh','/custom configured path/gh']);
  const resolve=(searchPath,platform='darwin')=>projectGithubExecutable(undefined,platform,searchPath,file=>available.has(file),file=>file);
  assert.equal(resolve('/usr/bin:/custom:/bin'),'/custom/gh');
  assert.equal(resolve('/usr/bin:/bin'),'/opt/homebrew/bin/gh');
  available.delete('/opt/homebrew/bin/gh');available.add('local/gh');
  assert.equal(resolve('local::/usr/bin:/bin'),'/usr/local/bin/gh');
+ available.add('/usr/bin/gh');
+ assert.equal(resolve('/usr/bin:/custom:/bin'),'/usr/bin/gh');
  assert.equal(resolve('/usr/bin:/bin','linux'),'/usr/bin/gh');
  assert.equal(projectGithubExecutable('/custom configured path/gh','darwin','',file=>available.has(file),file=>file),'/custom configured path/gh');
  assert.equal(projectGithubExecutable('relative/gh','darwin','',()=>true,file=>file),null);
@@ -126,7 +128,9 @@ test('PR bodies accept only fixed verified publication metadata',()=>{
 
 test('local PR publication excludes agent reports and check commands from its fixed body',async t=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'village-pr-body-'));t.after(()=>rm(dir,{recursive:true,force:true}));
- const ws=new ProjectWorkspaces(dir),project={id:'project-1',name:'Publish verified change',goal:'User-authored goal'};
+ const gh=path.join(dir,'gh');
+ await writeFile(gh,'#!/bin/sh\nexit 1\n',{mode:0o700});
+ const ws=new ProjectWorkspaces(dir,{gh}),project={id:'project-1',name:'Publish verified change',goal:'User-authored goal'};
  const repo={id:'r1',github:'sample/project',remote:'https://github.com/sample/project.git',base:'main'};
  const cwd=path.join(dir,'work');await mkdir(ws.directory(project.id),{recursive:true});await mkdir(cwd);
  const secret='agent-output-must-not-be-published';let createArgs;
