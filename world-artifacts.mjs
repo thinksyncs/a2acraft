@@ -186,32 +186,18 @@ export class WorldArtifacts extends LocalStore {
     const row = this.value.items.find((item) => item.id === id);
     if (!row || !["preview", "tool"].includes(row.kind))
       throw Error("確認するプレビューを選んでください。");
-    const url = new URL(artifactURL(row.target));
-    let status = "unavailable",
+    // Artifact targets can originate in model output. Record only the user's
+    // observation here; never turn a stored target into a backend request.
+    let status,
       evidence;
     if (confirmation === "opened") {
       status = "ready";
       evidence = "利用者が別画面で開いて利用を確認";
-    } else if (confirmation === "unavailable")
+    } else if (confirmation === "unavailable") {
+      status = "unavailable";
       evidence = "利用者が未起動または利用できない状態を確認";
-    else {
-      if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
-        throw Error("外部の成果は別画面で開いて確認してください。");
-      try {
-        const response = await fetch(url, {
-          redirect: "error",
-          signal: AbortSignal.timeout(4000),
-        });
-        await response.body?.cancel();
-        if (!response.ok) throw Error("HTTP " + response.status);
-        status = "ready";
-        evidence =
-          "ローカルの接続先からHTTP " +
-          response.status +
-          "の応答を確認（内容は未評価）";
-      } catch (error) {
-        evidence = "接続先の応答を確認できません: " + error.message;
-      }
+    } else {
+      throw Error("成果は別画面で開き、利用できたかを確認してください。");
     }
     await this.mutate((value) =>
       Object.assign(

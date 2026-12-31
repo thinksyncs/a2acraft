@@ -1,9 +1,13 @@
 import {getLocale, worldText} from './i18n-world.js';
 
 const pollDelay = 7_000;
+const limitedPollDelay = 60_000;
 const pollTimeout = 8_000;
 const keyOf = row => JSON.stringify([row.peer, row.direction, row.id]);
 const node = tag => document.createElement(tag);
+export function villageAgentExchangePollDelay(limitedPeers) {
+  return Array.isArray(limitedPeers) && limitedPeers.length ? limitedPollDelay : pollDelay;
+}
 function write(element, text) {
   if (element.textContent !== text) element.textContent = text;
 }
@@ -70,7 +74,7 @@ export function createVillageAgentExchange(host, header) {
   host.append(dialog);
 
   let rows = [], paired = false, unavailableCount = 0, selected = '', signature;
-  let stale = false, active = false, timer, inflight;
+  let stale = false, active = false, timer, inflight, nextPollDelay = pollDelay;
   function render() {
     const latest = rows[0];
     entry.hidden = !paired && !latest;
@@ -159,6 +163,7 @@ export function createVillageAgentExchange(host, header) {
       if (inflight !== controller) return;
       const next = snapshot.requests;
       if (!Array.isArray(next)) throw Error('Invalid exchange snapshot');
+      nextPollDelay = villageAgentExchangePollDelay(snapshot.limitedPeers);
       const nextPaired = Array.isArray(snapshot.peers) && snapshot.peers.length > 0;
       const nextUnavailableCount = Array.isArray(snapshot.unavailablePeers) ? snapshot.unavailablePeers.length : 0;
       const nextSignature = JSON.stringify([next, nextPaired, nextUnavailableCount]);
@@ -174,7 +179,7 @@ export function createVillageAgentExchange(host, header) {
       if (inflight === controller && !stale) { stale = true; render(); }
     } finally {
       clearTimeout(requestDeadline);
-      if (inflight === controller) { inflight = null; timer = setTimeout(refresh, pollDelay); }
+      if (inflight === controller) { inflight = null; timer = setTimeout(refresh, nextPollDelay); }
     }
   }
   return {

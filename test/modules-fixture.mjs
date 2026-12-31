@@ -16,8 +16,9 @@ export async function moduleFixture(t,initial={},environment={}){
   origin=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Backend startup timeout')),5000);child.on('message',m=>{if(m.type==='ready'){clearTimeout(timer);resolve(m.origin);}if(m.type==='startup-error'){clearTimeout(timer);reject(Error(m.message));}});child.once('exit',code=>{clearTimeout(timer);reject(Error('Backend exited '+code));});child.once('error',reject);});
  };
  t.after(async()=>{await stop();await rm(dir,{recursive:true,force:true});});await boot();
- const post=async(route,body={})=>{const response=await fetch(origin+'/api/'+route,{method:'POST',headers:{'X-Chat-UI':'1','Content-Type':'application/json'},body:JSON.stringify(body)});return {status:response.status,body:await response.json()};};
- const state=async()=>await(await fetch(origin+'/api/state')).json();
+ const headers=environment.CHAT_UI_DESKTOP==='1'?{Cookie:'chat_ui_session='+environment.CHAT_UI_SESSION_TOKEN}:{};
+ const post=async(route,body={})=>{const response=await fetch(origin+'/api/'+route,{method:'POST',headers:{...headers,'X-Chat-UI':'1','Content-Type':'application/json'},body:JSON.stringify(body)});return {status:response.status,body:await response.json()};};
+ const state=async()=>await(await fetch(origin+'/api/state',{headers})).json();
  const until=async predicate=>{for(let i=0;i<200;i++){const value=await state();if(predicate(value))return value;await new Promise(r=>setTimeout(r,15));}assert.fail('Expected state was not reached: '+JSON.stringify((await state()).party.quest));};
  await post('connect',{allowCloud:true});const chats=[];for(const title of ['Leader','Scout','Writer','Reviewer'])chats.push((await post('conversations',{title})).body);
  const config={name:'Fixture party',leaderId:chats[0].id,members:chats.map((chat,index)=>({conversationId:chat.id,role:['まとめ','調査','執筆','レビュー'][index]}))};

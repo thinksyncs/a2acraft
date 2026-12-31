@@ -19,7 +19,17 @@ function fixture(sandbox){
 }
 
 test('project starts reject broader effective permissions without sending work',async()=>{
- for(const [readOnly,sandbox] of [[true,{type:'workspaceWrite',writableRoots:[]}],[false,{type:'readOnly'}],[false,{type:'workspaceWrite',writableRoots:['/other']}],[false,{type:'dangerFullAccess'}]]){
+ for(const [readOnly,sandbox] of [
+  [true,{type:'workspaceWrite',writableRoots:[],networkAccess:false}],
+  [true,{type:'readOnly',networkAccess:true}],[true,{type:'readOnly'}],
+  [false,{type:'readOnly',networkAccess:false}],
+  [false,{type:'workspaceWrite',writableRoots:['/other'],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}],
+  [false,{type:'workspaceWrite',writableRoots:[],networkAccess:true,excludeTmpdirEnvVar:true,excludeSlashTmp:true}],
+  [false,{type:'workspaceWrite',writableRoots:[],excludeTmpdirEnvVar:true,excludeSlashTmp:true}],
+  [false,{type:'workspaceWrite',writableRoots:[],networkAccess:false,excludeTmpdirEnvVar:false,excludeSlashTmp:true}],
+  [false,{type:'workspaceWrite',writableRoots:[],networkAccess:false,excludeTmpdirEnvVar:true}],
+  [false,{type:'dangerFullAccess',networkAccess:false}]
+ ]){
   const f=fixture(sandbox);
   await assert.rejects(f.execute(readOnly),{code:'execution_scope'});
   assert.equal(f.calls.filter(call=>call.method==='turn/start').length,0);
@@ -28,7 +38,7 @@ test('project starts reject broader effective permissions without sending work',
 });
 
 test('project turns carry standing instructions and inherit the verified thread policy',async()=>{
- for(const [readOnly,sandbox] of [[true,{type:'readOnly',networkAccess:false}],[false,{type:'workspaceWrite',writableRoots:[],networkAccess:false,excludeTmpdirEnvVar:false,excludeSlashTmp:false}]]){
+ for(const [readOnly,sandbox] of [[true,{type:'readOnly',networkAccess:false}],[false,{type:'workspaceWrite',writableRoots:[],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}]]){
   const f=fixture(sandbox);await f.execute(readOnly);
   const start=f.calls.find(call=>call.method==='thread/start').params,turn=f.calls.find(call=>call.method==='turn/start').params;
   assert.match(start.developerInstructions,/Never read, list, search/);assert.match(start.developerInstructions,/Proton services/);

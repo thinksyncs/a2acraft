@@ -13,7 +13,8 @@ async function fixture(t) {
 }
 function response(request) {
   return {thread: {id: 'ephemeral-test'}, cwd: request.cwd, approvalPolicy: 'never',
-    sandbox: request.sandbox === 'read-only' ? {type: 'readOnly'} : {type: 'workspaceWrite', writableRoots: []}};
+    sandbox: request.sandbox === 'read-only' ? {type: 'readOnly', networkAccess: false} :
+      {type: 'workspaceWrite', writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true}};
 }
 const ready = {status: 'ready', code: 'ready', stage: 'permissions'};
 
@@ -77,7 +78,7 @@ test('returned effective permissions must match the requested scope before readi
       assert.equal(JSON.stringify(diagnostics).includes(workspace), false);
     }
   }
-  const result = await checkCodexReadiness({workspace, rpc: async (_method, request) => ({...response(request), sandbox: {type: 'readOnly'}})});
+  const result = await checkCodexReadiness({workspace, rpc: async (_method, request) => ({...response(request), sandbox: {type: 'readOnly', networkAccess: false}})});
   assert.deepEqual(result.chat, ready);
   assert.equal(result.work.code, 'permission_mismatch');
 });

@@ -4,10 +4,14 @@ import {createHash} from 'node:crypto';
 
 export const MAX_CODEX_HISTORY_BYTES=16*1024*1024;
 export const MAX_CODEX_HISTORY_MESSAGES=10000;
+export const MAX_CODEX_HISTORY_MESSAGE_CHARS=256*1024;
+export const MAX_CODEX_HISTORY_MESSAGE_LINE_BREAKS=4096;
 const MAX_ITEMS=50000,MAX_PAGES=1000,PAGE_SIZE=100;
 const attachmentPlaceholder='［添付ファイルは移行されていません］';
 const omittedWarning='ツール実行・内部指示・推論の記録は移行していません。';
 const credentialWarning='認識できた認証情報を取り込み時に伏せました。';
+const messageTruncatedWarning='長すぎるメッセージは安全な表示上限で省略しました。';
+const messageTruncationMarker='\n\n［長すぎるため、以降の本文は取り込みませんでした］';
 const injectedUserContext=/^(?:# AGENTS\.md instructions for(?:\s|$)|<environment_context(?:>|\s)|<permissions instructions>|<collaboration_mode>)/u;
 const attachmentWarning='添付ファイルの本体は移行していません。必要なファイルは送信前に添付し直してください。';
 // Legacy rollouts omit channel. Explicit assistant channels must identify text
@@ -57,6 +61,22 @@ export function visibleHistoryText(role,text){
  if(role==='user'&&injectedUserContext.test(text.trimStart()))return null;
  return redactHistoryText(text);
 }
+function limitHistoryText(text){
+ let end=Math.min(text.length,MAX_CODEX_HISTORY_MESSAGE_CHARS),lineBreaks=0;
+ for(let index=0;index<end;index++){
+  if(text[index]==='\r'){
+   if(lineBreaks===MAX_CODEX_HISTORY_MESSAGE_LINE_BREAKS){end=index;break;}
+   lineBreaks++;if(text[index+1]==='\n')index++;
+  }else if(text[index]==='\n'){
+   if(lineBreaks===MAX_CODEX_HISTORY_MESSAGE_LINE_BREAKS){end=index;break;}
+   lineBreaks++;
+  }
+ }
+ if(end===text.length)return {text,truncated:false};
+ end=Math.min(end,MAX_CODEX_HISTORY_MESSAGE_CHARS-messageTruncationMarker.length);
+ if(end&&/[\uD800-\uDBFF]/u.test(text[end-1]))end--;
+ return {text:text.slice(0,end)+messageTruncationMarker,truncated:true};
+}
 function collector(sourceThreadId){
  const messages=[],warnings=new Set();let bytes=0,itemCount=0;
  function add({role,text,createdAt=null,id,source,attachments=false}){
@@ -68,11 +88,13 @@ function collector(sourceThreadId){
   if(safe!==text){text=safe;warnings.add(credentialWarning);}
   if(attachments){warnings.add(attachmentWarning);text+=(text?'\n\n':'')+attachmentPlaceholder;}
   if(!text)return;
+  const limited=limitHistoryText(text);text=limited.text;
+  if(limited.truncated)warnings.add(messageTruncatedWarning);
   bytes+=Buffer.byteLength(text,'utf8');
   if(bytes>MAX_CODEX_HISTORY_BYTES)fail('会話本文が16 MiBの上限を超えています。');
   if(messages.length>=MAX_CODEX_HISTORY_MESSAGES)fail('会話のメッセージ数が10,000件の上限を超えています。');
   const messageId=createHash('sha256').update(`${sourceThreadId}\0${id||''}\0${messages.length}`).digest('hex').slice(0,32);
-  messages.push({id:`codex-${messageId}`,role,text,createdAt,...(identifier(id)?{sourceItemId:id}:{}),...(source?{source}: {})});
+  messages.push({id:`codex-${messageId}`,role,text,createdAt,...(limited.truncated?{historyTruncated:true}:{}),...(identifier(id)?{sourceItemId:id}:{}),...(source?{source}: {})});
  }
  return {messages,warnings,add};
 }

@@ -1439,8 +1439,8 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='GET'&&p==='/api/state')return json(res,200,{...publicState(),conversations,contextBoard:contextBoard.public(),attachmentDrafts:attachments.drafts()});
   if(req.method==='GET'&&p==='/api/resident-family')return json(res,200,familyView(conversations));
   if(req.method==='GET'&&p==='/api/agent-exchange'){
-   const {initialized,card,peers,requests,unavailablePeers}=await agentExchange(path.join(data,'agent-exchange'),'overview');
-   return json(res,200,{initialized,card:card?{id:card.id,name:card.name}:null,peers,requests,unavailablePeers});
+   const {initialized,card,peers,requests,unavailablePeers,limitedPeers}=await agentExchange(path.join(data,'agent-exchange'),'overview');
+   return json(res,200,{initialized,card:card?{id:card.id,name:card.name}:null,peers,requests,unavailablePeers,limitedPeers});
   }
   if(req.method==='GET'&&p==='/api/todos/item')return json(res,200,todos.item(url.searchParams.get('id')));
   if(req.method==='GET'&&/^\/api\/media\/[0-9a-f-]+$/.test(p)){const {bytes,item}=await media.read(p.split('/').at(-1));res.writeHead(200,{'Content-Type':item.mimeType,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'"});return res.end(bytes);}

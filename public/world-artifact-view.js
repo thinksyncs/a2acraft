@@ -62,7 +62,7 @@ export function createArtifactView({ api, demo, getWorld, onWorld, notify }) {
       );
       const check = async (confirmation) => {
         if (demo) {
-          status.textContent = "デモでは接続を確認しません。";
+          status.textContent = "デモでは利用状態を保存しません。";
           return;
         }
         status.textContent = "状態を確認しています…";
@@ -78,12 +78,6 @@ export function createArtifactView({ api, demo, getWorld, onWorld, notify }) {
           if (visit === generation) status.textContent = error.message;
         }
       };
-      if (
-        ["localhost", "127.0.0.1", "[::1]"].includes(
-          new URL(artifact.target).hostname,
-        )
-      )
-        dialog.append(button(worldText("起動状態を調べる"), () => check()));
       dialog.append(
         button(worldText("別画面で使えた"), () => check("opened")),
         button(worldText("まだ使えない"), () => check("unavailable")),

@@ -215,6 +215,29 @@ test('one offline peer leaves usable conversations and clearly marked local hist
   assert.equal(typeof inbox.requests[0].receivedAt,'number');
 });
 
+test('overview bounds hostile peer entries and recovers without rejecting ordinary exchanges',async t=>{
+  const {room,bob,callA,callB}=await fixture(t);
+  const day=86400000,cutoff=(Math.floor(Date.now()/day)-8)*day;
+  const hostile=path.join(room,'active',new Date(cutoff).toISOString().slice(0,10));
+  await mkdir(hostile,{recursive:true});
+  const names=Array.from({length:4097},(_,index)=>path.join(hostile,'irrelevant-'+index));
+  for(let index=0;index<names.length;index+=128)
+    await Promise.all(names.slice(index,index+128).map(file=>writeFile(file,'')));
+
+  for(let attempt=0;attempt<2;attempt++){
+    const snapshot=await callA('overview');
+    assert.deepEqual(snapshot.requests,[]);
+    assert.deepEqual(snapshot.unavailablePeers,[bob.id]);
+    assert.deepEqual(snapshot.limitedPeers,[bob.id]);
+  }
+
+  await rm(hostile,{recursive:true});
+  await callA('ask',{id:'after-limit',text:'Can normal exchange resume?'});
+  const recovered=await callB('overview');
+  assert.equal(recovered.limitedPeers,undefined);
+  assert.deepEqual(recovered.requests.map(row=>row.id),['after-limit']);
+});
+
 test('reading the inbox republishes the same receipt after the shared copy falls out of sync',async t=>{
   const {room,callA,callB}=await fixture(t);
   await callA('ask',{id:'retry-receipt',text:'Acknowledge this.'});

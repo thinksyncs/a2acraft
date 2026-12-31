@@ -4,6 +4,13 @@ import {parseConversationLink} from './conversation-history.js';
 
 const rendered = new WeakMap();
 const punctuation = /[\\`*_~\[!<\n]/;
+export const MAX_MARKDOWN_SOURCE_CHARS = 256 * 1024;
+export const MAX_MARKDOWN_LINE_BREAKS = 4096;
+export const MAX_MARKDOWN_DOM_NODES = 4096;
+export const MAX_MARKDOWN_PREVIEW_CHARS = 64 * 1024;
+const nodeBudgetExceeded = Symbol('markdown node budget exceeded');
+const plainTextNotice = '［メッセージが長いか複雑なため、書式設定を省略しました。］';
+const shortenedTextNotice = '［メッセージが長いか複雑なため、冒頭のみを表示しています。］';
 
 export function safeMarkdownUrl(value) {
   if (typeof value !== 'string' || /[\u0000-\u0020\u007f]/.test(value)) return null;
@@ -14,33 +21,39 @@ export function safeMarkdownUrl(value) {
   } catch { return null; }
 }
 
-function node(document, tag, text) {
+function reserveNodes(options, count = 1) {
+  if (options.nodes.remaining < count) throw nodeBudgetExceeded;
+  options.nodes.remaining -= count;
+}
+
+function node(document, tag, text, options) {
+  reserveNodes(options, text === undefined || text === '' ? 1 : 2);
   const result = document.createElement(tag);
   if (text !== undefined) result.textContent = text;
   return result;
 }
 
-function appendText(parent, value, document) {
-  if (value) parent.append(document.createTextNode(value));
+function appendText(parent, value, document, options) {
+  if (value) { reserveNodes(options); parent.append(document.createTextNode(value)); }
 }
 
 function link(document, label, destination, options) {
   if(options.onConversationLink && parseConversationLink(destination)) {
-    const button=node(document,'button',label);
+    const button=node(document,'button',label,options);
     button.type='button';button.className='conversation-source-link';
     button.addEventListener('click', event=>{event.stopPropagation();options.onConversationLink(destination);});
     return button;
   }
   const href = safeMarkdownUrl(destination);
-  if (!href) return document.createTextNode(label);
-  const result = node(document, 'a');
+  if (!href) { reserveNodes(options); return document.createTextNode(label); }
+  const result = node(document, 'a', undefined, options);
   result.href = href; result.target = '_blank'; result.rel = 'noopener noreferrer';
   result.title = href;
   if (options.openLink) result.addEventListener('click', event => {
     event.preventDefault();
     Promise.resolve().then(() => options.openLink(href)).catch(error => options.onLinkError?.(error));
   });
-  result.append(document.createTextNode(label));
+  appendText(result, label, document, options);
   return result;
 }
 
@@ -66,21 +79,21 @@ function unescapeDestination(value) {
 }
 
 function inline(parent, text, document, options, depth = 0) {
-  if (depth > 16) { appendText(parent, text, document); return; }
+  if (depth > 16) { appendText(parent, text, document, options); return; }
   let index = 0;
   while (index < text.length) {
-    if (options.budget.remaining < 0) { appendText(parent, text.slice(index), document); return; }
+    if (options.budget.remaining < 0) { appendText(parent, text.slice(index), document, options); return; }
     const rest = text.slice(index);
     let match;
     if ((match = /^\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/.exec(rest))) {
-      appendText(parent, match[1], document); index += match[0].length; continue;
+      appendText(parent, match[1], document, options); index += match[0].length; continue;
     }
     if ((match = /^`+/.exec(rest))) {
       const marker = match[0], end = findDelimiter(text, marker, index + marker.length, options.budget);
       if (end >= 0) {
         let code = text.slice(index + marker.length, end).replace(/\n/g, ' ');
         if (/^ .* $/.test(code) && /[^ ]/.test(code)) code = code.slice(1, -1);
-        parent.append(node(document, 'code', code)); index = end + marker.length; continue;
+        parent.append(node(document, 'code', code, options)); index = end + marker.length; continue;
       }
     }
     if (!options.linksDisabled && options.onConversationLink &&
@@ -122,17 +135,17 @@ function inline(parent, text, document, options, depth = 0) {
         }
         if (end > index + marker.length) {
           const tag = marker === '~~' ? 'del' : marker.length === 2 ? 'strong' : 'em';
-          const element = node(document, tag);
+          const element = node(document, tag, undefined, options);
           inline(element, text.slice(index + marker.length, end), document, options, depth + 1);
           parent.append(element); index = end + marker.length; continue;
         }
       }
     }
-    if (rest.startsWith('\n')) { parent.append(node(document, 'br')); index++; continue; }
+    if (rest.startsWith('\n')) { parent.append(node(document, 'br', undefined, options)); index++; continue; }
     let end = index + 1;
     while (end < text.length && !punctuation.test(text[end]) &&
       (!options.onConversationLink || (!text.startsWith('codex://threads/',end) && !text.startsWith('a2acraft://conversation/',end)))) end++;
-    appendText(parent, text.slice(index, end), document); index = end;
+    appendText(parent, text.slice(index, end), document, options); index = end;
   }
 }
 
@@ -160,7 +173,7 @@ function tableAlignments(line) {
 }
 
 function blocks(parent, lines, document, options, depth = 0) {
-  if (depth > 16) { parent.append(node(document, 'pre', lines.join('\n'))); return; }
+  if (depth > 16) { parent.append(node(document, 'pre', lines.join('\n'), options)); return; }
   let i = 0;
   while (i < lines.length) {
     const line = lines[i]; let match;
@@ -170,47 +183,47 @@ function blocks(parent, lines, document, options, depth = 0) {
       const code = [], close = new RegExp('^ {0,3}' + marker[0] + '{' + marker.length + ',}\\s*$');
       i++; while (i < lines.length && !close.test(lines[i])) code.push(lines[i++]);
       if (i < lines.length) i++;
-      const pre = node(document, 'pre'), body = node(document, 'code', code.join('\n'));
+      const pre = node(document, 'pre', undefined, options), body = node(document, 'code', code.join('\n'), options);
       if (/^[\w+-]{1,40}$/.test(language)) body.dataset.language = language;
       pre.append(body); parent.append(pre); continue;
     }
     if ((match = /^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line))) {
-      const heading = node(document, 'h' + match[1].length); inline(heading, match[2], document, options);
+      const heading = node(document, 'h' + match[1].length, undefined, options); inline(heading, match[2], document, options);
       parent.append(heading); i++; continue;
     }
     if (i + 1 < lines.length && /^ {0,3}(?:={3,}|-{3,})\s*$/.test(lines[i + 1])) {
-      const heading = node(document, lines[i + 1].trim()[0] === '=' ? 'h1' : 'h2');
+      const heading = node(document, lines[i + 1].trim()[0] === '=' ? 'h1' : 'h2', undefined, options);
       inline(heading, line, document, options); parent.append(heading); i += 2; continue;
     }
-    if (rule(line)) { parent.append(node(document, 'hr')); i++; continue; }
+    if (rule(line)) { parent.append(node(document, 'hr', undefined, options)); i++; continue; }
     if (/^ {0,3}>/.test(line)) {
-      const quote = [], element = node(document, 'blockquote');
+      const quote = [], element = node(document, 'blockquote', undefined, options);
       while (i < lines.length && /^ {0,3}>/.test(lines[i])) quote.push(lines[i++].replace(/^ {0,3}> ?/, ''));
       blocks(element, quote, document, options, depth + 1); parent.append(element); continue;
     }
     const alignment = tableAlignments(lines[i + 1]);
     if (line.includes('|') && alignment) {
-      const table = node(document, 'table'), head = node(document, 'thead'), body = node(document, 'tbody');
+      const table = node(document, 'table', undefined, options), head = node(document, 'thead', undefined, options), body = node(document, 'tbody', undefined, options);
       const row = (values, tag) => {
-        const tr = node(document, 'tr');
+        const tr = node(document, 'tr', undefined, options);
         alignment.forEach((align, column) => {
-          const cell = node(document, tag); cell.style.textAlign = align;
+          const cell = node(document, tag, undefined, options); cell.style.textAlign = align;
           if (tag === 'th') cell.setAttribute('scope', 'col');
           inline(cell, values[column] || '', document, options); tr.append(cell);
         }); return tr;
       };
       head.append(row(cells(line), 'th')); i += 2;
       while (i < lines.length && lines[i].trim() && lines[i].includes('|')) body.append(row(cells(lines[i++]), 'td'));
-      table.append(head, body); const scroll = node(document, 'div'); scroll.className = 'markdown-table';
+      table.append(head, body); const scroll = node(document, 'div', undefined, options); scroll.className = 'markdown-table';
       scroll.append(table); parent.append(scroll); continue;
     }
     if ((match = listItem(line))) {
-      const base = match[1].length, ordered = /^\d/.test(match[2]), list = node(document, ordered ? 'ol' : 'ul');
+      const base = match[1].length, ordered = /^\d/.test(match[2]), list = node(document, ordered ? 'ol' : 'ul', undefined, options);
       if (ordered && parseInt(match[2], 10) !== 1) list.setAttribute('start', String(parseInt(match[2], 10)));
       while (i < lines.length) {
         match = listItem(lines[i]);
         if (!match || match[1].length !== base || /^\d/.test(match[2]) !== ordered) break;
-        const indent = match[0].length - match[3].length, content = [match[3]], item = node(document, 'li');
+        const indent = match[0].length - match[3].length, content = [match[3]], item = node(document, 'li', undefined, options);
         i++;
         while (i < lines.length) {
           const next = listItem(lines[i]);
@@ -222,7 +235,7 @@ function blocks(parent, lines, document, options, depth = 0) {
         const task = /^\[([ xX])\]\s+/.exec(content[0]);
         if (task) {
           content[0] = content[0].slice(task[0].length);
-          const mark = node(document, 'span', task[1] === ' ' ? '☐ ' : '☑ ');
+          const mark = node(document, 'span', task[1] === ' ' ? '☐ ' : '☑ ', options);
           mark.className = 'markdown-task'; mark.setAttribute('aria-label', task[1] === ' ' ? '未完了' : '完了'); item.append(mark);
         }
         blocks(item, content, document, options, depth + 1); list.append(item);
@@ -233,24 +246,54 @@ function blocks(parent, lines, document, options, depth = 0) {
       const code = [];
       while (i < lines.length && (/^ {4}/.test(lines[i]) || !lines[i].trim())) code.push(lines[i++].slice(4));
       while (code.at(-1) === '') code.pop();
-      const pre = node(document, 'pre'); pre.append(node(document, 'code', code.join('\n'))); parent.append(pre); continue;
+      const pre = node(document, 'pre', undefined, options); pre.append(node(document, 'code', code.join('\n'), options)); parent.append(pre); continue;
     }
     const paragraph = [line]; i++;
     while (i < lines.length && lines[i].trim() && !fence(lines[i]) && !rule(lines[i]) && !listItem(lines[i]) &&
       !/^ {0,3}(?:#{1,6}\s|>)/.test(lines[i]) && !tableAlignments(lines[i + 1])) paragraph.push(lines[i++]);
-    const p = node(document, 'p'); inline(p, paragraph.join('\n'), document, options); parent.append(p);
+    const p = node(document, 'p', undefined, options); inline(p, paragraph.join('\n'), document, options); parent.append(p);
   }
+}
+
+function exceedsLineLimit(text) {
+  let lineBreaks = 0;
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === '\r') {
+      if (++lineBreaks > MAX_MARKDOWN_LINE_BREAKS) return true;
+      if (text[index + 1] === '\n') index++;
+    } else if (text[index] === '\n' && ++lineBreaks > MAX_MARKDOWN_LINE_BREAKS) return true;
+  }
+  return false;
+}
+
+function plainTextFragment(document, text) {
+  const fragment = document.createDocumentFragment(), shortened = text.length > MAX_MARKDOWN_PREVIEW_CHARS;
+  let preview = shortened ? text.slice(0, MAX_MARKDOWN_PREVIEW_CHARS) : text;
+  if (preview && /[\uD800-\uDBFF]/u.test(preview.at(-1))) preview = preview.slice(0, -1);
+  const pre = document.createElement('pre');
+  pre.textContent = preview + '\n\n' + (shortened ? shortenedTextNotice : plainTextNotice);
+  fragment.append(pre); return fragment;
 }
 
 export function renderMessageMarkdown(element, source, options = {}) {
   const text = String(source ?? '');
   if (rendered.get(element) === text) return false;
-  const document = element.ownerDocument, fragment = document.createDocumentFragment();
-  // Bound repeated unmatched delimiters in imported/streaming content. When the
-  // scan budget is spent, preserve the remaining source as text instead of doing
-  // quadratic searches or dropping it.
-  blocks(fragment, text.replace(/\r\n?/g, '\n').split('\n'), document,
-    {...options,budget:{remaining:Math.max(4096,text.length*16)}});
+  const document = element.ownerDocument;
+  let fragment;
+  // Bound imported/streaming content before splitting it, then cap every node
+  // created by Markdown parsing. Over-budget source becomes a bounded text
+  // preview instead of allocating nodes in proportion to attacker input.
+  if (text.length > MAX_MARKDOWN_SOURCE_CHARS || exceedsLineLimit(text)) fragment = plainTextFragment(document, text);
+  else {
+    fragment = document.createDocumentFragment();
+    try {
+      blocks(fragment, text.replace(/\r\n?/g, '\n').split('\n'), document,
+        {...options,budget:{remaining:Math.max(4096,text.length*16)},nodes:{remaining:MAX_MARKDOWN_DOM_NODES}});
+    } catch (error) {
+      if (error !== nodeBudgetExceeded) throw error;
+      fragment = plainTextFragment(document, text);
+    }
+  }
   element.replaceChildren(fragment); element.classList.add('message-markdown');
   rendered.set(element, text); return true;
 }

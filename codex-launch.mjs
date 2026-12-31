@@ -96,10 +96,10 @@ export function verifyThreadPermissions(result,{cwd,readOnly=true,expectedProfil
       return relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative);
     }))fail('管理設定の書き込み範囲が、この会話の作業フォルダを超えています。');
   }
-  if(expectedProfile!==undefined){
-    if(policy.networkAccess!==false)fail('Codexの外部通信を無効と確認できません。');
-    if(!readOnly&&(policy.excludeTmpdirEnvVar!==true||policy.excludeSlashTmp!==true))
-      fail('Codexの一時フォルダへの追加書き込みを無効と確認できません。');
-  }
+  // Legacy and managed responses must prove the same effective authority;
+  // the requested sandbox label is never evidence of network or temp denial.
+  if(policy.networkAccess!==false)fail('Codexの外部通信を無効と確認できません。');
+  if(!readOnly&&(policy.excludeTmpdirEnvVar!==true||policy.excludeSlashTmp!==true))
+    fail('Codexの一時フォルダへの追加書き込みを無効と確認できません。');
   return true;
 }
