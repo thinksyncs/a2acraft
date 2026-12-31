@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {ProjectService} from '../projects.mjs';
+import {ProjectService,verificationReceipt} from '../projects.mjs';
 import {ProjectWorkspaces} from '../project-workspaces.mjs';
 import {queueProjectRepair,pushProjectRepair} from '../project-repair.mjs';
 import {handleProjectChatCommand} from '../project-chat-commands.mjs';
@@ -32,7 +32,7 @@ test('a CI fix reuses the verified branch, pushes a descendant once and rejects 
       assert.equal(location,cwd);assert.equal(job.kind,'repair');
       attempts++;
       await writeFile(path.join(cwd,'checked'),'v2');
-      return {output:JSON.stringify({status:'done',summary:'build'}),checks:[{command:'npm test',exitCode:attempts===1?1:0}]};
+      return {output:JSON.stringify({status:'done',summary:'build'}),checks:[{command:'npm test',exitCode:attempts===1?1:0,verification:verificationReceipt('npm test',location)}]};
     }}).load();
   await runner.mutate(data=>data.items.push(project));
   const signal=new AbortController().signal, repairId=project.jobs[1].id, pushId=project.jobs[2].id;

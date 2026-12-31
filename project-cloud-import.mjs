@@ -168,7 +168,7 @@ export class ProjectCloudImport {
       const result=await this.projects.execute({project,job,cwd:job.workspace,readOnly:true,prompt,signal});
       if (result.failed || signal.aborted) throw Error(result.error||'検証が完了しませんでした。');
       const output=parseProjectOutput(result.output,'verify',project.repositories);
-      if (output.status!=='done' || !successfulChecks(result.checks)) throw Error('変更に対応するテストまたはビルドの成功を確認できませんでした。');
+      if (output.status!=='done' || !successfulChecks(result.checks,job.workspace)) throw Error('変更に対応するテストまたはビルドの成功を確認できませんでした。');
       await verifiedCheckout(this.ws,job,task.revision,signal);
       await this.projects.update(id,jobId,(p,j)=>{
         Object.assign(j,{status:'done',output:output.summary,checks:result.checks,completedAt:Date.now()});
@@ -181,7 +181,7 @@ export class ProjectCloudImport {
 
   async send(project,selection,input,signal) {
     const {task,repo,remote,jobId}=selection,id=project.id,job=this.projects.job(project,jobId);
-    if (!successfulChecks(job.checks) || job.cloudImport?.digest!==input.expectedDigest || !sameSource(job.cloudImport,task)) throw Error(changed);
+    if (!successfulChecks(job.checks,job.workspace) || job.cloudImport?.digest!==input.expectedDigest || !sameSource(job.cloudImport,task)) throw Error(changed);
     const git=await verifiedCheckout(this.ws,job,task.revision,signal);
     const api=args=>this.ws.githubApi(id,args,signal), endpoint='repos/'+task.repository+'/pulls';
     const params=new URLSearchParams({state:'all',head:task.repository.split('/')[0]+':'+job.branch,base:task.branch,per_page:'2'});
