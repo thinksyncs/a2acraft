@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setImmediate as flushViewer } from "node:timers/promises";
+import { closestRoadPoint } from "../public/world-road-walk.js";
+import { highStreet } from "../public/village-lanes.js";
 import { initVillage } from "../public/village.js";
+import { createResidentWork } from "../public/resident-work.js";
 import { villageIsland, village3DScene } from "../public/village-3d-scene.js";
 import { villageRiverWater, villageBridge } from "../public/world-terrain.js";
 import { VILLAGE_WORLD } from "../public/village-world.js";
@@ -16,7 +20,7 @@ import { villageDemoActivityState, villageDemoChats } from "../public/village-de
 // Run the actual controller, animation and canvas drawing, without a browser,
 // external services or WebGL. Character ground shadows locate the rendered
 // party; real canvas transforms keep viewport culling meaningful in the fixture.
-function fixture(t, { saved, api, demo = false, sampleWalk = false, search, building = false, visible = true, extraChats = [], withTeams = false, withSquare = false, teamMessaging, initiative, meetingOptions } = {}) {
+function fixture(t, { saved, api, demo = false, sampleWalk = false, search, building = false, visible = true, extraChats = [], withTeams = false, withSquare = false, withCouncil = false, teamMessaging, initiative, meetingOptions } = {}) {
   const frames = new Map(), storage = new Map(), navigations = [], openedChats = [];
   const documentListeners = new Map();
   let nextFrame = 0, now = 0, view, root;
@@ -45,6 +49,7 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, search, buil
     getClientRects() { return [this.getBoundingClientRect()]; }
     getBoundingClientRect() { return {width:1000,height:640,left:0,top:0,right:1000,bottom:640}; }
     append(...items) { for (const item of items) { item.parentElement=this; this.children.push(item); } }
+    get childElementCount() { return this.children.length; }
     add(item) { this.append(item); }
     replaceChildren(...items) { this.children=[]; this.append(...items); }
     setAttribute(key,value) { this.attributes.set(key,value); }
@@ -55,9 +60,14 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, search, buil
       this["on"+type]?.(event);for(const listener of this.listeners.get(type)||[])listener(event);
     }
     click() { this.dispatch("click"); }
+    showModal() { this.open=true; }
+    close() { this.open=false;this.dispatch("close"); }
     focus() { document.activeElement=this; }
     contains(node) { return node===this||this.children.some(child=>child.contains?.(node)); }
-    matches(selector) { return selector[0]==="#" ? this.id===selector.slice(1) : selector===this.tagName; }
+    matches(selector) {
+      if(selector.endsWith('[open]'))return this.open&&this.matches(selector.slice(0,-6));
+      return selector[0]==="#" ? this.id===selector.slice(1) : selector===this.tagName;
+    }
     querySelectorAll(selector) { return this.children.flatMap(child=>[...(child.matches?.(selector)?[child]:[]),...(child.querySelectorAll?.(selector)||[])]); }
     querySelector(selector) { return this.querySelectorAll(selector)[0]||null; }
     remove() { if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(node=>node!==this); }
@@ -92,6 +102,7 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, search, buil
   const start=()=>{
     root=new Element();root.id="history-village";body.replaceChildren(root);
     if(withSquare){const life=new Element('aside');life.id='village-life';life.hidden=true;body.append(life);}
+    if(withCouncil){const host=new Element("section");host.id="village-council";host.hidden=true;body.append(host);}
     view=initVillage({...meetingOptions,...(api?{api}:{}),getChats:()=>chats,getState:()=>state,demo,teamMessaging,initiative,onNavigate:id=>navigations.push(id),
       onOpenChat:(id,encounter)=>openedChats.push({id,encounter})});
     if(visible)view.setVisible(true);return view;
@@ -108,6 +119,160 @@ function fixture(t, { saved, api, demo = false, sampleWalk = false, search, buil
     reload(record) {view.dispose();if(record)storage.set(key,JSON.stringify(record));return start();},
   };
 }
+
+test('a building opens its own work without switching chats and rechecks permission while open', t => {
+  const visits=[];
+  const f=fixture(t,{building:true,meetingOptions:{onOpenArtifacts:id=>visits.push(id)}});
+  const owner=f.chats.find(chat=>chat.id==='a');
+  Object.assign(owner,{workMode:'work',workPermitFor:'a'});
+  const site=f.root.querySelectorAll('button').find(button=>button.dataset.villageProject==='a');
+  site.click();
+  const action=f.element('village-open-artifacts');
+  assert.equal(action.hidden,false);
+  assert.equal(action.getAttribute('aria-haspopup'),'dialog');
+  assert.equal(action.getAttribute('data-i18n'),'world.成果物を開く');
+  assert.deepEqual(visits,[], 'visiting a building does not open files');
+  action.click();
+  assert.deepEqual(visits,['a']);
+  assert.equal(f.element('village-detail').open,true,'keep the source building available on return');
+  assert.deepEqual(f.openedChats,[]);
+
+  owner.workPermitFor='b';
+  action.click();
+  assert.equal(action.hidden,true,'a stale action cannot use another conversation’s permission');
+  assert.deepEqual(visits,['a']);
+  owner.workPermitFor='a';
+  f.view.render();
+  assert.equal(action.hidden,false);
+  owner.workMode='chat';
+  f.view.render();
+  assert.equal(action.hidden,true);
+  owner.workMode='work';owner.project={id:'elsewhere'};
+  f.view.render();
+  assert.equal(action.hidden,true,'the separate project workspace is not a conversation folder');
+  f.element('village-detail-close').click();
+  action.click();
+  assert.deepEqual(visits,['a']);
+});
+
+function workBuilding(t,desktop={isTauri:true}) {
+  const version='a'.repeat(64), preview='/api/resident-work/view/12345678-abcd-1234-1234-abcdef012345';
+  const chat={id:'library',characterName:'Aria',title:'Library',status:'completed',workMode:'work',workPermitFor:'library',
+    workRevisions:[version],activity:{id:'latest',workRevisions:[version]},messages:[{role:'user',text:'Books'}]};
+  const file={name:'index.html',kind:'app',version,fromWork:true,size:720,modified:100};
+  const calls=[], replies={
+    'resident-work/list':()=>({files:[file]}),
+    'resident-work/open':()=>({preview}),
+  };
+  let viewer;
+  const f=fixture(t,{extraChats:[chat],meetingOptions:{onOpenArtifacts:(...args)=>viewer.open(...args)}});
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'window');
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{desktop}});
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,'window',previous);else delete globalThis.window;});
+  viewer=createResidentWork({getChat:id=>f.chats.find(c=>c.id===id),api:async (route,data)=>{
+    calls.push([route,data]);return replies[route]();
+  }});
+  const site=f.root.querySelectorAll('button').find(button=>button.dataset.villageProject===chat.id);
+  return {...f,chat,file,calls,replies,preview,site,viewer,dialog:f.element('resident-work')};
+}
+
+test('one click on the marked building opens the current app, with files and the original record one step away',async t=>{
+  const f=workBuilding(t);
+  assert.equal(f.site.dataset.hasWork,'true');
+  assert.match(f.site.getAttribute('aria-label'),/Aria · 完成 · 成果物を開く/);
+  f.site.click();
+  await flushViewer();
+  assert.deepEqual(f.calls,[
+    ['resident-work/list',{id:f.chat.id}],
+    ['resident-work/open',{id:f.chat.id,version:f.file.version,source:false}],
+  ]);
+  const frame=f.dialog.querySelector('iframe');
+  assert.equal(frame.src,f.preview);
+  assert.equal(frame.getAttribute('sandbox'),'allow-scripts');
+  assert.equal(frame.referrerPolicy,'no-referrer');
+  assert.equal(f.element('village-detail-stage').textContent,'今回の作業で更新 · 完成');
+  f.element('resident-work-back').click();
+  await flushViewer();
+  assert.equal(f.dialog.querySelector('iframe'),null);
+  assert.equal(f.dialog.querySelectorAll('li').length,1);
+  assert.equal(f.calls.length,3,'back never opens the app a second time');
+  f.element('resident-work-close').click();
+  assert.equal(f.dialog.open,false);
+  assert.equal(f.element('village-detail').open,true);
+  f.element('village-open-artifacts').click();
+  await flushViewer();
+  assert.equal(f.dialog.querySelectorAll('li').length,1,'manual browsing still offers the source and file list');
+  assert.deepEqual(f.openedChats,[]);
+});
+
+test('a changed, ambiguous or older file requires explicit selection',async t=>{
+  const f=workBuilding(t);
+  for(const files of [[f.file,{...f.file,name:'copy.html'}],[{...f.file,fromWork:false}],
+                      [{...f.file,version:'b'.repeat(64)}],[{...f.file,name:'notes.md',kind:'text'}]]){
+    f.replies['resident-work/list']=()=>({files});
+    f.site.click();
+    await flushViewer();
+    assert.equal(f.dialog.querySelectorAll('li').length,files.length);
+    f.element('resident-work-close').click();
+    f.element('village-detail-close').click();
+  }
+  f.replies['resident-work/list']=()=>({files:[f.file]});
+  for(const patch of [{status:'failed'}, {status:'completed',activity:{id:'latest',workRevisions:[]}},
+                      {activity:{id:'new-task',workRevisions:[f.file.version]}}]){
+    Object.assign(f.chat,patch);
+    f.site.click();
+    await flushViewer();
+    assert.equal(f.dialog.querySelectorAll('li').length,1);
+    f.element('resident-work-close').click();
+    f.element('village-detail-close').click();
+  }
+  assert.ok(f.calls.every(([route])=>route==='resident-work/list'));
+});
+
+test('a browser never runs an app just by visiting a building',async t=>{
+  const f=workBuilding(t,null);
+  f.site.click();
+  await flushViewer();
+  assert.equal(f.dialog.querySelectorAll('li').length,1);
+  assert.deepEqual(f.calls,[['resident-work/list',{id:f.chat.id}]]);
+});
+
+test('revocation during direct open discards the pending document',async t=>{
+  const f=workBuilding(t,{isElectron:true});
+  let finish;
+  f.replies['resident-work/open']=()=>new Promise(resolve=>{finish=resolve;});
+  f.site.click();
+  await flushViewer();
+  f.chat.workMode='chat';
+  finish({preview:f.preview});
+  await flushViewer();
+  assert.equal(f.dialog.open,false);
+  assert.equal(f.dialog.querySelector('iframe'),null);
+});
+
+test('a resident record opens the correct work even without an estimated software building', t => {
+  const visits=[];
+  const resident={id:'artist',characterName:'Art',title:'Letters',workMode:'work',workPermitFor:'artist',
+    messages:[{role:'user',text:'Write a letter'}]};
+  const f=fixture(t,{extraChats:[resident],meetingOptions:{onOpenArtifacts:id=>visits.push(id)}});
+  f.element('village-find').click();
+  f.root.querySelectorAll('button').find(button=>button.dataset.villageRecord==='artist').click();
+  assert.equal(f.element('village-detail-stage').dataset.stage,'resident');
+  const action=f.element('village-open-artifacts');
+  assert.equal(action.hidden,false);
+  action.click();
+  assert.deepEqual(visits,['artist']);
+});
+
+test('demo buildings do not open any work folders, even for a permitted-looking sample chat', t => {
+  const resident={id:'sample',characterName:'Luna',title:'Build a web app',workMode:'work',workPermitFor:'sample',
+    messages:[{role:'user',text:'Build a web app.'}]};
+  const f=fixture(t,{demo:true,extraChats:[resident],meetingOptions:{onOpenArtifacts:()=>assert.fail('demo work')}});
+  f.root.querySelectorAll('button').find(button=>button.dataset.villageProject==='sample').click();
+  const action=f.element('village-open-artifacts');
+  assert.equal(action.hidden,true);
+  action.click();
+});
 
 test("the village opens without the inset even when older automatic view state was stored",t=>{
   const f=fixture(t,{saved:{insetVisible:true}});
@@ -152,6 +317,33 @@ test("a castle map report opens the matching squad card without taking control, 
   f.view.openSquadRecord("todo:castle-trail");
   assert.equal(f.element("village-quest-drawer").hidden, false);
   assert.equal(f.element("village-quest-peek").hidden, true);
+});
+
+test("a fresh village opens close to the square and still offers the entire island", t => {
+  const f=fixture(t,{saved:{camera:null}});
+  const initial=f.camera();
+  assert.ok(Number(initial.zoom)>1 && Math.abs(Number(initial.x)-490)<50);
+  f.element("village-fit").click();
+  assert.ok(Number(f.camera().zoom)<1);
+  f.reload({camera:{x:620,y:410,zoom:.75}});
+  assert.deepEqual(f.camera(),{x:"620.0",y:"410.0",zoom:"0.75"});
+});
+
+test("the castle guide follows the market bends, crosses the deck and navigates only on arrival",async t=>{
+  const f=fixture(t);
+  f.element("village-castle").click();
+  assert.deepEqual(f.navigations,[]);
+  const market=[],deck=[];
+  for(let i=0;i<135&&!f.navigations.length;i++){
+    f.advance(1,300);await Promise.resolve();
+    const p=f.hero();
+    if(p.x>540&&p.x<800&&closestRoadPoint(p,[highStreet]).distance<2)market.push(p.y);
+    if(p.x>villageBridge.x+20&&p.x<villageBridge.x+villageBridge.w-20)deck.push(p.y);
+  }
+  assert.ok(market.length>=3 && Math.max(...market)-Math.min(...market)>6);
+  assert.ok(deck.length>0 && deck.every(y=>y>=villageBridge.y&&y<=villageBridge.y+villageBridge.h));
+  assert.equal(f.root.dataset.arrivedPlace,"castle");
+  assert.deepEqual(f.navigations,["castle"]);
 });
 
 test("Island overview changes the camera without cancelling the party walk",t=>{
@@ -415,7 +607,7 @@ test('sample outing follows the main footpath and reaches a resident through the
   for(let i=0;i<100&&f.root.dataset.encounterStatus!=='talking';i++){
     f.advance(1,300);await Promise.resolve();
     const hero=f.hero();
-    if(Math.abs(hero.y-400.5)<2)lanePositions.push(hero.x);
+    if(closestRoadPoint(hero,[highStreet]).distance<2)lanePositions.push(hero.x);
   }
   assert.ok(Math.max(...lanePositions)-Math.min(...lanePositions)>80,'a continuous part of the trip traverses the visible lane');
   assert.equal(f.root.dataset.encounterStatus,'talking');
@@ -978,4 +1170,89 @@ test('the autonomous square opens in an empty village, resumes after hiding and 
   f.element('village-canvas').dispatch('keydown',{key:'ArrowRight'});
   assert.equal(focus.getAttribute('aria-pressed'),'false','manual camera navigation ends the close-up');
   assert.equal(f.chats.length,0);assert.equal(f.state.todos,undefined);
+});
+
+test('sample village prayers support personal and shared decisions without requests or chat edits',async t=>{
+  const calls=[];
+  const f=fixture(t,{withCouncil:true,withSquare:true,demo:true,search:'?demo=1&village=sample',
+    api:async(...args)=>calls.push(args)});
+  const host=f.element('village-council'),dialog=host.querySelector('dialog'),life=f.element('village-life');
+  const find=text=>dialog.querySelectorAll('button').find(b=>b.textContent===text);
+  const before=structuredClone(f.chats);
+  await host.querySelector('button').onclick();
+  assert.equal(dialog.open,true);
+  assert.equal(dialog.querySelectorAll('details').length,3);
+  const target=dialog.querySelector('select');
+  target.value='0';target.onchange();
+  await find('自分で確かめる').onclick();
+  assert.doesNotMatch(host.querySelector('span').textContent,/信仰/);
+  await find('影響を消す').onclick();
+  assert.match(host.querySelector('span').textContent,/信仰 2人/);
+  await find('奇跡で泉を湧かす').onclick();
+  assert.match(host.querySelector('span').textContent,/広場の泉/);
+  find('見守る').click();
+  f.advance(2);
+  assert.equal(life.dataset.story,'debate','second topic remains split');
+  await host.querySelector('button').onclick();
+  await find('仲裁する').onclick();
+  find('見守る').click();
+  f.advance(2);
+  assert.equal(life.dataset.story,'peace');
+  assert.deepEqual(f.chats,before);
+  assert.deepEqual(calls,[]);
+  f.view.setVisible(false);
+  assert.equal(host.hidden,true);
+});
+
+test('a failed prayer request offers a read-only refresh, never a retry of the action',async t=>{
+  const {councilView,newCouncil}=await import('../public/village-beliefs.js');
+  const data=councilView([{id:'guidance',members:[
+    {id:'a',own:1,evidence:[]},{id:'b',own:-1,evidence:[]}
+  ]}],newCouncil(),JSON.stringify);
+  const calls=[];
+  const f=fixture(t,{withCouncil:true,api:async(route,input)=>{
+    if(route!=='village/council')return;
+    calls.push(input.action);
+    if(input.action!=='view')throw Error('stale');
+    return data;
+  }});
+  const host=f.element('village-council'),dialog=host.querySelector('dialog');
+  const find=text=>dialog.querySelectorAll('button').find(b=>b.textContent===text);
+  await host.querySelector('button').onclick();
+  await find('仲裁する').onclick();
+  assert.equal(find('仲裁する'),undefined);
+  await find('村の様子を再読').onclick();
+  assert.ok(find('仲裁する'));
+  assert.deepEqual(calls,['view','mediate','view']);
+});
+
+test('a prayer can be acknowledged late or immediately without forcing a truce or calling the API',async t=>{
+  const calls=[];
+  const f=fixture(t,{withCouncil:true,withSquare:true,demo:true,search:'?demo=1&village=sample',
+    api:async(...args)=>calls.push(args)});
+  const host=f.element('village-council'),dialog=host.querySelector('dialog');
+  const summary=host.querySelector('span');
+  const click=async text=>{
+    const button=dialog.querySelectorAll('button').find(b=>b.textContent===text);
+    assert.ok(button,text);
+    await button.onclick();
+  };
+  await host.querySelector('button').onclick();
+  assert.match(summary.textContent,/願い 2件/);
+  assert.match(summary.textContent,/信仰 2人/);
+  await click('見本で4件進める');
+  assert.doesNotMatch(summary.textContent,/信仰/);
+  assert.ok(dialog.querySelectorAll('p').some(p=>p.textContent.includes('4件以上')));
+  await click('見守る');
+  await host.querySelector('button').onclick();
+  assert.doesNotMatch(summary.textContent,/信仰/);
+  await click('願いを聞いたと伝える');
+  assert.match(summary.textContent,/願い 1件/);
+  assert.match(summary.textContent,/信仰 2人/);
+  assert.match(summary.textContent,/対立 2件/);
+  assert.ok(dialog.querySelectorAll('p').some(p=>p.textContent.includes('4件以上')));
+  await click('見本を最初に戻す');
+  await click('願いを聞いたと伝える');
+  assert.ok(dialog.querySelectorAll('p').some(p=>p.textContent.includes('待った出来事は2件')));
+  assert.deepEqual(calls,[]);
 });

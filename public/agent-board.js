@@ -34,14 +34,15 @@ export function createAgentBoard({
   status.setAttribute("role", "status");
   const entries = node("div", undefined, "agent-board-entries");
   const refresh = button(worldBinding("新着を確認"), () => load());
+  const tools = node("div", undefined, "agent-board-tools");
+  tools.append(scopeLabel, refresh);
   dialog.append(
     header,
     node(
       "p",
       worldBinding("発見や引継ぎを、担当同士で共有しています。投稿元の会話で詳しく確認できます。"),
     ),
-    scopeLabel,
-    refresh,
+    tools,
     status,
     entries,
   );
@@ -106,6 +107,7 @@ export function createAgentBoard({
       selected = scope.value,
       revision = getState().agentBoard?.revision || 0;
     pending = true;
+    status.dataset.state = "loading";
     status.textContent = worldText("便りを読み込んでいます…");
     try {
       const result = demo
@@ -127,6 +129,7 @@ export function createAgentBoard({
       renderedRevision = revision;
       const rows = result.entries.slice().reverse(),
         next = JSON.stringify([getLocale(),selected,rows]);
+      status.dataset.state = rows.length ? "ready" : "empty";
       status.textContent = demo
         ? worldText("{count}件の便り", {count:rows.length})
         : rows.length
@@ -153,7 +156,7 @@ export function createAgentBoard({
           node("small", entry.author.jobTitle),
         );
         if (entry.createdAt) {
-          const time = node("time", new Date(entry.createdAt).toLocaleString());
+          const time = node("time", new Date(entry.createdAt).toLocaleString(getLocale(), {dateStyle:"medium",timeStyle:"short"}));
           time.dateTime = new Date(entry.createdAt).toISOString();
           card.append(time);
         }
@@ -169,6 +172,7 @@ export function createAgentBoard({
     } catch (error) {
       if (ticket === generation) {
         renderedRevision = revision;
+        status.dataset.state = "error";
         status.textContent = worldText("読み込めませんでした: ") + error.message;
       }
     } finally {

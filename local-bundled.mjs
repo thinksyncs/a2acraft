@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {constants} from 'node:fs';
-import {access,lstat} from 'node:fs/promises';
+import {access,lstat,open} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -10,6 +11,10 @@ const executable=path.join(directory,'llama-completion'), model=path.join(direct
 const missing='同梱のローカルAIを利用できません。内蔵モデル付きのMac版を確認してください。';
 const stopped='端末上の生成を停止しました。';
 const maxPromptBytes=30*1024, outputLimit=128*1024, maxTokens=512;
+// Keep these in sync with scripts/prepare-local-model.py. No runtime override.
+const modelSHA256='c5396e06af294bd101b30dce59131a76d2b773e76950acc870eda801d3ab0515';
+const maxModelBytes=398_000_000;
+const invalidModel='内蔵モデルを確認できません。公式のMac版を再インストールしてください。';
 let active=false;
 
 export async function bundledModelAvailable(){
@@ -24,6 +29,33 @@ export async function bundledModelAvailable(){
   }
   return true;
  }catch{return false;}
+}
+
+// Discovery only checks the layout. Verify the bytes for every generation.
+// Positional reads leave the inherited file offset at zero on macOS.
+async function openVerifiedModel(signal){
+ let file;
+ try{
+  file=await open(model,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  const before=await file.stat({bigint:true});
+  if(!before.isFile()||before.size<1n||before.size>maxModelBytes)throw Error(invalidModel);
+  const size=Number(before.size), hash=createHash('sha256');
+  const buffer=Buffer.allocUnsafe(Math.min(size,1024*1024));
+  for(let offset=0;offset<size;){
+   if(signal?.aborted)throw Error(stopped);
+   const {bytesRead}=await file.read(buffer,0,Math.min(buffer.length,size-offset),offset);
+   if(!bytesRead)throw Error(invalidModel);
+   hash.update(buffer.subarray(0,bytesRead));
+   offset+=bytesRead;
+  }
+  const after=await file.stat({bigint:true});
+  if(after.size!==before.size||after.mtimeNs!==before.mtimeNs||after.ctimeNs!==before.ctimeNs||
+     hash.digest('hex')!==modelSHA256)throw Error(invalidModel);
+  return file;
+ }catch{
+  await file?.close();
+  throw Error(signal?.aborted?stopped:invalidModel);
+ }
 }
 
 function chatPrompt(messages){
@@ -55,15 +87,19 @@ export async function completeBundledChat({messages,signal}){
  if(signal?.aborted)throw Error(stopped);
  if(active)throw Error('内蔵モデルが生成中です。');
  active=true;
+ let verified;
  try{
+  verified=await openVerifiedModel(signal);
+  if(signal?.aborted)throw Error(stopped);
   // Byte count upper-bounds BPE tokens. Keep small prompts inexpensive and
   // leave room for the answer without relying on an implicit context shift.
   const context=Math.max(2048,Math.ceil((Buffer.byteLength(prompt)+maxTokens+64)/1024)*1024);
   const args=['--offline','--device','none','-ngl','0','--no-conversation','--no-display-prompt',
    '--no-escape','--color','off','--no-warmup','--no-perf','-t','4','-c',String(context),
-   '-n',String(maxTokens),'--temp','0','-m',model,'-f','/dev/stdin'];
+   '-n',String(maxTokens),'--temp','0','-m','/dev/fd/3','-f','/dev/stdin'];
   return await new Promise((resolve,reject)=>{
-   const child=spawn(executable,args,{cwd:directory,env:{LANG:'C',LC_ALL:'C'},stdio:['pipe','pipe','ignore']});
+   // Pass the verified file itself, never a second lookup of the bundle path.
+   const child=spawn(executable,args,{cwd:directory,env:{LANG:'C',LC_ALL:'C'},stdio:['pipe','pipe','ignore',verified.fd]});
    let failure='',size=0,killTimer;
    const parts=[];
    const force=()=>{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');};
@@ -92,5 +128,8 @@ export async function completeBundledChat({messages,signal}){
    // --file removes one trailing newline. Preserve ChatML's final role newline.
    child.stdin.end(prompt+'\n');
   });
- }finally{active=false;}
+ }finally{
+  active=false;
+  await verified?.close();
+ }
 }

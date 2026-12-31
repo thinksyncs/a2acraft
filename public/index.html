@@ -28,6 +28,10 @@
 <link rel="stylesheet" href="/refined-quests.css">
 <link rel="stylesheet" href="/refined-utilities.css">
 <link rel="stylesheet" href="/village.css">
+<link rel="stylesheet" href="/village-council.css">
+<link rel="stylesheet" href="/resident-family.css">
+<link rel="stylesheet" href="/resident-work.css">
+<link rel="stylesheet" href="/village-results.css">
 <link rel="stylesheet" href="/conversation-text-size.css">
 <link rel="stylesheet" href="/projects.css">
 <link rel="stylesheet" href="/agent-board.css">
@@ -42,6 +46,7 @@
 <link rel="stylesheet" href="/connect-screen.css">
 <link rel="stylesheet" href="/chat-surface.css">
 <link rel="stylesheet" href="/resident-visit.css">
+<link rel="stylesheet" href="/notice-board.css">
 </head>
 <body data-motion="full">
 <section id="connect-screen" aria-labelledby="connect-title" aria-busy="true">
@@ -180,7 +185,10 @@
         <section id="adventure-world" aria-label="成長と冒険の世界地図" data-i18n-aria-label="shell.map.world"></section>
         <button id="village-resume-drafts" type="button" class="outline" hidden></button>
         <section id="village-work-board" class="village-work-board" hidden></section>
-        <aside id="village-life" hidden></aside>
+        <div id="village-square-row">
+          <aside id="village-life" hidden></aside>
+          <section id="village-council" hidden></section>
+        </div>
         <section id="history-village" aria-label="会話が育てる村" data-i18n-aria-label="shell.map.village"></section>
         <div id="birth-visit" hidden>
           <p id="birth-visit-name" role="status" aria-atomic="true"></p>
@@ -194,7 +202,7 @@
           <button class="town-place town-spell" type="button" data-town-destination="spell" aria-label="呪文屋へ移動" data-i18n-aria-label="shell.town.visitSpells"><svg viewBox="0 0 224 164" preserveAspectRatio="none" aria-hidden="true"><use href="/assets/town.svg#spell-room" width="224" height="164"/></svg><strong data-i18n="shell.town.spells">呪文屋</strong><small data-i18n="shell.town.spellsIntro">知識を呪文にする</small></button>
           <button class="town-place town-tavern" type="button" data-town-destination="tavern" aria-label="酒場へ移動" data-i18n-aria-label="shell.town.visitTavern"><svg viewBox="0 0 224 164" preserveAspectRatio="none" aria-hidden="true"><use href="/assets/town.svg#tavern-room" width="224" height="164"/></svg><strong data-i18n="shell.town.tavern">酒場</strong><small data-i18n="shell.town.tavernIntro">仲間と役割を決める</small></button>
           <button class="town-place town-castle" type="button" data-town-destination="castle" aria-label="お城へ移動" data-i18n-aria-label="shell.town.visitCastle"><svg viewBox="0 0 224 164" preserveAspectRatio="none" aria-hidden="true"><use href="/assets/town.svg#castle-room" width="224" height="164"/></svg><strong data-i18n="shell.town.castle">お城</strong><small data-i18n="shell.town.castleIntro">クエストを受ける</small></button>
-          <button id="town-board-open" class="town-board" type="button" aria-label="街のクエスト掲示板を開く" data-i18n-aria-label="shell.town.openBoard" aria-haspopup="dialog"><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#59432f" d="M9 8h46v35H9zM15 43h6v18h-6zm28 0h6v18h-6z"/><path fill="#ba945e" d="M6 5h52v6H6zm5 8h42v27H11z"/><path fill="#ead6a5" d="M16 17h13v17H16zm18-2h13v20H34z"/><path fill="#977b4e" d="M19 21h7v2h-7zm0 5h7v2h-7zm18-7h7v2h-7zm0 6h7v2h-7zm0 5h5v2h-5z"/></svg><strong data-i18n="shell.town.board">掲示板</strong><span id="town-board-count" aria-hidden="true">0</span></button>
+          <button id="town-board-open" class="town-board" type="button" aria-label="街のクエスト掲示板を開く" data-i18n-aria-label="shell.town.openBoard" aria-haspopup="dialog"><img src="/assets/notice-board.svg" width="60" height="52" alt=""><strong data-i18n="shell.town.board">掲示板</strong><span id="town-board-count" aria-hidden="true">0</span></button>
           <span class="town-plaza" aria-hidden="true" data-i18n="shell.town.square">広場</span>
           <div id="town-walkfield" aria-label="パーティを誘導する広場" data-i18n-aria-label="shell.town.walkArea" aria-describedby="town-walk-help" tabindex="0">
             <div id="town-traveler"><svg viewBox="0 0 64 80" aria-hidden="true"><use href="/assets/equipment.svg#hero"/></svg><span id="town-traveler-name"><!--i18n:shell.town.traveler-->冒険者</span></div>
@@ -204,7 +212,7 @@
         </details>
       </section>
       <section id="castle-view" class="detail-page" hidden aria-labelledby="castle-title">
-        <div class="castle-heading"><svg viewBox="0 0 140 132" aria-hidden="true"><use href="/assets/town.svg#castle"/></svg><div><h2 id="castle-title" lang="en">Quest Desk</h2></div></div>
+        <div class="castle-heading"><svg viewBox="0 0 140 132" aria-hidden="true"><use href="/assets/town.svg#castle"/></svg><div><h2 id="castle-title" lang="en">Quest Desk</h2></div><button id="castle-permissions" type="button" class="outline" data-i18n="shell.castle.tools">王様にツールの許可を求める</button></div>
         <section id="castle-practice-guide" class="castle-practice-guide" aria-labelledby="castle-practice-title" hidden><h3 id="castle-practice-title"><!--i18n:shell.practice.expenses-->経費精算で、ひと通り試す</h3><p><!--i18n:shell.practice.budget-->予算120Gから交通費30Gと備品費20Gを計算する練習です。最後のまとめに <strong data-i18n="shell.practice.result">支出50G・残金70G</strong><!--i18n:shell.practice.checkResult--> が出ることを確認します。</p><ol><li><!--i18n:shell.practice.reviewRequest-->下の依頼を確認し、<strong data-i18n="shell.castle.plan">クエスト案を作る</strong><!--i18n:shell.practice.period-->。</li><li><!--i18n:shell.practice.reviewProposals-->2件の案を確認して、<strong data-i18n="shell.castle.addTodos">この内容でTODOに登録</strong><!--i18n:shell.practice.period-->。</li><li><!--i18n:shell.practice.board-->広場の掲示板で<strong data-i18n="shell.castle.autoPatrol">掲示板を自動巡回</strong><!--i18n:shell.practice.watch-->をONにし、集合からリーダーのまとめまで見る。</li></ol><p data-i18n="shell.practice.noSubmission">処理には実際のChatGPT利用枠を使います。領収書の確認や外部への提出は行いません。</p><div class="castle-actions"><button id="castle-practice-sample" type="button" class="outline"><!--i18n:shell.practice.useSample-->サンプルを入力</button></div><p id="castle-practice-sample-note" class="module-note"></p></section>
         <section class="castle-work-planner" aria-labelledby="castle-work-title">
           <h3 id="castle-work-title"><!--i18n:shell.quest.create-->仕事をクエストにする</h3>
@@ -246,7 +254,8 @@
           <button id="chat-navigation" type="button" class="text-btn" aria-label="すべての機能を開く" data-i18n-aria-label="shell.nav.openAll" aria-controls="workspace-menu" aria-expanded="false">☰</button>
           <strong id="chat-heading"><!--i18n:shell.nav.chat-->会話</strong><span id="chat-topic" hidden></span><span id="chat-status" role="status"></span>
           <button id="chat-connect" type="button" hidden aria-label="Codex未接続。接続設定を開く" data-i18n-aria-label="shell.connect.offlineSettings" title="Codex未接続。接続設定を開く" data-i18n-title="shell.connect.offlineSettings"><!--i18n:shell.connection.offline-->未接続</button>
-          <button id="chat-chatgpt-login" aria-controls="inline-cloud-choice" type="button" class="text-btn" hidden data-i18n="shell.connect.signIn">ChatGPTでログイン</button>
+          <button id="chat-chatgpt-login" aria-controls="inline-cloud-choice" type="button" class="reply-switch" hidden aria-label="ChatGPTでログイン" data-i18n-aria-label="shell.connect.signIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17a5 5 0 0 1-.1-10 7 7 0 0 1 13 2A4 4 0 0 1 18 17H6Z"/></svg><span class="reply-name">Codex</span><span id="chat-cloud-label" data-i18n="shell.connect.signIn">ChatGPTでログイン</span></button>
+          <button id="chat-switch-local" type="button" class="reply-switch" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H4zM2 20h20"/></svg><span data-i18n="shell.reply.toLocal">端末内 AI に戻る</span></button>
           <div id="chat-layout" class="segments" role="group" aria-label="会話の表示レイアウト" data-i18n-aria-label="shell.chat.layout"><button type="button" data-layout="1" aria-label="1×1表示" data-i18n-aria-label="shell.chat.onePane" title="1つの会話を表示" data-i18n-title="shell.chat.showOne">1×1</button><button type="button" data-layout="2" aria-label="1×2表示" data-i18n-aria-label="shell.chat.twoPanes" title="2つの会話を並べる" data-i18n-title="shell.chat.showTwo">1×2</button><button type="button" data-layout="4" aria-label="2×2表示" data-i18n-aria-label="shell.chat.fourPanes" title="4つの会話を並べる" data-i18n-title="shell.chat.showFour">2×2</button></div>
           <details id="chat-actions" class="chat-disclosure">
             <summary aria-label="会話のメニュー" data-i18n-aria-label="shell.chat.menu" title="履歴・共有・新しい会話" data-i18n-title="shell.chat.menuHint">⋯</summary>
@@ -279,7 +288,7 @@
             <button id="workspace-menu-resident-twin" type="button" aria-haspopup="dialog" aria-controls="resident-twin-dialog"><strong data-i18n="shell.twin.title">住民の対話</strong><span data-i18n="shell.twin.hint">関連する仕事と、そこから生まれた会話を見る</span></button>
             <button id="workspace-menu-party-map" type="button"><strong data-i18n="shell.menu.square">パーティの広場</strong><span data-i18n="shell.menu.squareHint">掲示板・作業・お城への報告を見る</span></button>
             <button id="workspace-menu-village-preview" type="button"><strong data-i18n="shell.menu.demo">村のデモを見る</strong><span data-i18n="shell.menu.demoHint">169人・16棟の街を体験</span></button>
-            <button type="button" data-view="castle"><strong data-i18n="shell.town.castle">お城</strong><span data-i18n="shell.menu.plan">大きな依頼を計画する</span></button>
+            <button type="button" data-view="castle"><strong data-i18n="shell.town.castle">お城</strong><span data-i18n="shell.menu.plan">ツールの許可・依頼の計画</span></button>
             <button type="button" data-view="todos"><strong data-i18n="shell.tasks.notebook">依頼ノート</strong><span data-i18n="shell.menu.tasks">TODOと進み具合を確認</span></button>
             <button type="button" data-view="image"><strong data-i18n="shell.nav.media">画像と資料</strong><span data-i18n="shell.menu.media">画像を確認・会話に添付</span></button>
             <button type="button" data-view="inbox"><strong data-i18n="shell.nav.inbox">お知らせ</strong><span data-i18n="shell.menu.inbox">完了や確認が必要なこと</span></button>
@@ -292,7 +301,14 @@
           </nav>
           <div class="workspace-menu-footer"><p data-i18n="shell.menu.advancedHint">一覧や状態表示をまとめて使うときは</p><button id="workbench-toggle" type="button" class="outline" aria-pressed="false"><!--i18n:shell.menu.advanced-->詳細な作業デスクを表示</button></div>
         </section>
-        <section id="context-board-panel" aria-label="共有コンテキストのメッセージボード" data-i18n-aria-label="shell.chat.sharedBoard" hidden><p data-i18n="shell.chat.sharedHint">共有内容は受信先の次の送信・追加指示に添付します。</p><div id="context-board-list"></div></section>
+        <section id="context-board-panel" aria-label="共有コンテキストのメッセージボード" data-i18n-aria-label="shell.chat.sharedBoard" hidden>
+          <header>
+            <h2 data-i18n="shell.chat.sharedNotes">共有メモ</h2>
+            <button id="context-board-close" type="button" data-i18n="shell.close">閉じる</button>
+          </header>
+          <p data-i18n="shell.chat.sharedHint">共有内容は受信先の次の送信・追加指示に添付します。</p>
+          <div id="context-board-list"></div>
+        </section>
         <div id="chat-tabs" class="chat-tabs" role="group" aria-label="会話タブ" data-i18n-aria-label="shell.chat.tabs"></div>
         <div id="grid" class="chat-grid layout-4"></div>
         <div id="chat-resident-identity" hidden>
@@ -303,18 +319,44 @@
           <small id="chat-demo-scope" hidden></small>
         </div>
         <form id="composer" class="composer">
-          <div id="local-chat-controls" hidden>
-            <span id="local-chat-status" role="status"></span>
+          <div id="codex-reply-controls" class="reply-strip" hidden>
+            <strong>Codex</strong>
+            <span id="codex-allowance" data-i18n="shell.reply.quota">ChatGPT の利用枠を使用</span>
+            <button id="chat-scope" type="button" aria-live="polite" aria-haspopup="dialog" aria-controls="royal-permissions"></button>
+          </div>
+          <div id="restore-local-draft" hidden>
+            <span data-i18n="shell.reply.draftNotice">切り替え前の下書きがあります。入力欄に戻しても送信されません。</span>
+            <button type="button" id="restore-draft-text" data-i18n="shell.reply.restore">下書きを戻す</button>
+            <button type="button" id="dismiss-draft-restore" data-i18n="shell.close">閉じる</button>
+          </div>
+          <div id="reply-settings" hidden>
+            <span id="local-chat-status" role="status" hidden></span>
             <details id="local-chat-settings">
-              <summary><span data-i18n="shell.chat.localModel">端末のモデル</span> <strong id="local-chat-current"></strong></summary>
-              <div class="local-chat-toolbar"><label id="local-chat-model-label" for="local-chat-model" data-i18n="shell.chat.model">モデル</label>
-                <select id="local-chat-model"></select><button class="outline" id="local-chat-reload" type="button" data-i18n="shell.chat.localReload">モデルを再読み込み</button>
+              <summary aria-label="返信するAIの設定" data-i18n-aria-label="shell.reply.providerSettings" aria-describedby="reply-device reply-cost local-chat-current">
+                <strong id="reply-device" class="local-reply-source"></strong>
+                <span id="reply-cost" class="local-reply-cost" data-i18n="shell.reply.free">AI 利用料なし</span>
+                <span id="local-chat-current"></span>
+              </summary>
+              <div id="reply-provider-row" hidden>
+                <label for="reply-provider" data-i18n="shell.reply.provider">返信するAI</label>
+                <select id="reply-provider">
+                  <option value="local" data-i18n="shell.reply.local">端末内 AI</option>
+                  <option value="online">Codex</option>
+                  <option value="responses">OpenAI · Responses API</option>
+                  <option value="gemini">Google · Gemini API</option>
+                </select>
               </div>
-              <details id="local-chat-setup"><summary data-i18n="shell.chat.localSetup">追加のモデルを使う</summary>
-                <p data-i18n="shell.chat.installOllama">同梱モデルはそのまま選べます。別のモデルを使う場合やモデルが一覧にない場合は、Ollama をインストールして起動し、端末で下のコマンドを実行して「モデルを再読み込み」を押してください。</p>
-                <code>ollama pull qwen2.5:0.5b</code> · <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer" data-i18n="shell.chat.ollamaDownload">Ollama 公式サイト</a>
-              </details>
+              <div id="local-chat-controls" hidden>
+                <div class="local-chat-toolbar"><label id="local-chat-model-label" for="local-chat-model" data-i18n="shell.chat.model">モデル</label>
+                  <select id="local-chat-model"></select><button class="outline" id="local-chat-reload" type="button" data-i18n="shell.chat.localReload">モデルを再読み込み</button>
+                </div>
+                <details id="local-chat-setup"><summary data-i18n="shell.chat.localSetup">追加のモデルを使う</summary>
+                  <p data-i18n="shell.chat.installOllama">同梱モデルはそのまま選べます。別のモデルを使う場合やモデルが一覧にない場合は、Ollama をインストールして起動し、端末で下のコマンドを実行して「モデルを再読み込み」を押してください。</p>
+                  <code>ollama pull qwen2.5:0.5b</code> · <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer" data-i18n="shell.chat.ollamaDownload">Ollama 公式サイト</a>
+                </details>
+              </div>
             </details>
+            <small id="responses-cost" role="status" hidden></small>
           </div>
           <div id="attachment-list" class="attachment-list" aria-label="添付ファイル" data-i18n-aria-label="shell.chat.attachments" hidden></div>
           <input id="attachment-input" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.ppt,.pptx,.xls,.xlsx,.doc,.docx,.odt,.ods,.odp,.csv,.tsv,.txt,.md">
@@ -416,6 +458,15 @@
     </div>
     <p data-i18n="shell.twin.encounters" class="history-help">出会いからオンラインで仕事を始める機能は別設定です。村の「この辺りの会話」→「住民の出会い」で切り替えます。</p>
   </div>
+  <details id="resident-family" hidden>
+    <summary data-i18n="shell.family.title">交換日記と家族</summary>
+    <div class="family-shelf">
+      <select id="family-select" aria-label="交換日記を選ぶ" data-i18n-aria-label="shell.family.select"></select>
+      <button type="button" id="family-refresh" data-i18n="shell.family.refresh">日記を更新</button>
+    </div>
+    <p id="family-status" role="status"></p>
+    <div id="family-page"></div>
+  </details>
   <section aria-labelledby="resident-twin-recent">
     <h3 id="resident-twin-recent" data-i18n="shell.twin.results">生まれたチャット</h3>
     <button id="resident-twin-example" data-i18n="shell.twin.example" type="button" hidden>対話の例を開く</button>
@@ -508,6 +559,39 @@
 
     <button id="history-finish" type="button" class="primary" hidden></button>
   </section>
+</dialog>
+<dialog id="royal-permissions" aria-labelledby="royal-title" aria-describedby="royal-speech">
+  <div class="royal-audience">
+    <img loading="lazy" src="/assets/room-king.webp" alt="">
+    <div>
+      <span data-i18n="shell.castle.room">玉座の間  /  王様</span>
+      <h2 id="royal-title" data-i18n="shell.castle.access">ツールの許可</h2>
+      <p id="royal-speech" aria-live="polite"></p>
+    </div>
+  </div>
+  <div class="royal-body">
+    <div class="royal-tools">
+      <button type="button" data-tool="files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h7l3 3h8v11H3zM3 10h18"/></svg><span data-i18n="shell.castle.files">Codex の作業</span></button>
+      <button type="button" data-tool="terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4"/></svg><span data-i18n="shell.castle.terminal">手動ターミナル</span></button>
+    </div>
+    <div id="royal-files">
+      <label for="royal-chat" data-i18n="shell.castle.chat">対象の会話</label>
+      <select id="royal-chat"></select>
+      <label id="royal-reader-option" hidden><input type="checkbox" id="royal-readers"><span id="royal-reader-label"></span></label>
+      <p data-i18n="shell.castle.scope">この会話の専用フォルダで、Codex にファイルの作成・編集とコマンド実行を許可します。</p>
+      <p class="royal-note" data-i18n="shell.castle.until">取り消すまで有効です。ほかの会話、予約実行、端末内 AI には適用されません。</p>
+    </div>
+    <div id="royal-terminal" hidden>
+      <p data-i18n="shell.castle.manual">あなたが手動で操作するシェルです。端末の通常権限で動き、専用フォルダの外にもアクセスできます。</p>
+      <p class="royal-note" data-i18n="shell.castle.once">許可は今回の起動だけに使います。Codex はこのシェルを操作できません。</p>
+    </div>
+    <p id="royal-status" role="status"></p>
+    <p id="royal-error" role="alert" hidden></p>
+    <div class="royal-actions">
+      <button id="royal-back" type="button" autofocus data-i18n="shell.castle.cancel">戻る</button>
+      <button id="royal-confirm" type="button"></button>
+    </div>
+  </div>
 </dialog>
 <script type="module" src="/i18n-shell.js"></script>
 <script type="module" src="/app.js"></script>

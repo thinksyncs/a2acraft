@@ -378,6 +378,11 @@ function createDesktopSession(startupURL){
   desktopSession.setPermissionCheckHandler(() => false);
   desktopSession.on('will-download', event => event.preventDefault());
   desktopSession.webRequest.onBeforeRequest((details, callback) => {
+    // Only the isolated, single-use document is a valid subframe target.
+    if (details.resourceType === 'subFrame') {
+      const allowed = isAppUrl(details.url, origin) && /^\/api\/resident-work\/view\/[a-f0-9-]{36}$/.test(new URL(details.url).pathname);
+      return callback({cancel: !allowed});
+    }
     const isStartupPage = !origin && details.resourceType === 'mainFrame' && details.url === startupURL;
     callback({cancel: !isStartupPage && !isAppUrl(details.url, origin)});
   });
@@ -410,7 +415,9 @@ function createWindow(desktopSession, startupURL) {
     if (quitting) return;
     event.preventDefault(); closeWithSavedDrafts();
   });
-  window.webContents.on('did-start-loading', () => { rendererFlushReady = false; });
+  window.webContents.on('did-start-navigation', (_event, details, inPlace, main) => {
+    if ((details?.isMainFrame ?? main) && !(details?.isSameDocument ?? inPlace)) rendererFlushReady = false;
+  });
   window.webContents.on('did-fail-load',(_event,code,_description,_url,isMainFrame)=>{
     if(origin&&isMainFrame&&code!==-3)reportRuntimeFailure(nativeText('画面の読み込みに失敗しました。 ', 'The window could not load. ')+processDiagnostic({code}),{rendererLost:true});
   });
@@ -459,8 +466,7 @@ async function smokeCheck() {
   try {
     const result = await window.webContents.executeJavaScript(`(async () => {
       const terminalResponse = await fetch('/api/terminal/start', {method:'POST',headers:{'Content-Type':'application/json','X-Chat-UI':'1'},body:JSON.stringify({cols:80,rows:24})});
-      const terminalSession = await terminalResponse.json();
-      const terminalCloseStatus = terminalResponse.ok ? (await fetch('/api/terminal/close', {method:'POST',headers:{'Content-Type':'application/json','X-Chat-UI':'1'},body:JSON.stringify({id:terminalSession.id})})).status : null;
+      // Smoke checks must not authorize or start a user's interactive shell.
       const terminalAssets = await Promise.all(['/vendor/xterm.mjs','/vendor/addon-fit.mjs','/vendor/xterm.css'].map(async url => (await fetch(url)).status));
       const villagePreview = new URL(location.href).searchParams.get('village') === 'sample';
       const visibleVillage = () => Boolean(document.querySelector('#village-canvas')?.getClientRects().length);
@@ -476,13 +482,12 @@ async function smokeCheck() {
       villagePreview,
       villageVisible: visibleVillage(),
       terminalStatus: terminalResponse.status,
-      terminalCloseStatus,
       terminalAssets
     }; })()`);
     const prefs = window.webContents.getLastWebPreferences();
     const unauthorized = await fetch(origin + '/api/state');
     const secure = result.electron && !result.nodeExposed && !result.sessionCookieExposed && result.apiStatus === 200 && unauthorized.status === 403 && prefs.contextIsolation && prefs.sandbox && !prefs.nodeIntegration;
-    const terminalOk = result.terminalStatus === 200 && result.terminalCloseStatus === 200 && result.terminalAssets.every(status => status === 200);
+    const terminalOk = result.terminalStatus === 403 && result.terminalAssets.every(status => status === 200);
     console.log('ELECTRON_SMOKE ' + JSON.stringify({ ...result, unauthorizedStatus: unauthorized.status, secure }));
     if (!secure || !terminalOk || result.villagePreview && !result.villageVisible) process.exitCode = 1;
   } catch (error) { console.error('ELECTRON_SMOKE_FAILED ' + error.message); process.exitCode = 1; }

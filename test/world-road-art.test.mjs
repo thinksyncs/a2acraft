@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {drawRoadNetwork, drawVillageRoadNetwork, villageRoadRects} from '../public/world-road-art.js';
+import {districtLanes} from '../public/village-lanes.js';
+import {drawRoadNetwork} from '../public/world-road-art.js';
 import {ROAD_SURFACE,ROAD_WEAR,ROAD_EARTH,ROAD_VERGE,ROAD_FEATHER,ROAD_GRAVEL} from '../public/road-material.js';
 const earth=new Set([ROAD_SURFACE,ROAD_WEAR,ROAD_EARTH,...ROAD_GRAVEL]);
 
@@ -65,15 +66,15 @@ test('a bend has a continuous road surface and saved routes do not gain outlines
 });
 
 test('village cross streets have no bright or dark boundary across the junction',()=>{
-  const ctx=sampledCanvas([[295,400],[324,400],[310,385],[310,414],[295,450]]);
-  drawVillageRoadNetwork(ctx,villageRoadRects());
+  const ctx=sampledCanvas([[302,400],[318,400],[310,390],[310,411],[311,355]]);
+  drawRoadNetwork(ctx,districtLanes().filter(r=>r.kind==='lane'));
   assert.ok(ctx.samples.every(p=>earth.has(p.color)),'junction and exposed lane edge stay earth, without a bright outline');
 });
 
 test('south exit joins the travel hub and clearing boundary without drawing over the bridge',()=>{
-  const south=Array.from({length:70},(_,i)=>[500,570+i]);
+  const south=districtLanes().find(r=>r.id==='grove').points.map(({x,y})=>[x,y]);
   const ctx=sampledCanvas([...south,[885,400]]);
-  drawVillageRoadNetwork(ctx,villageRoadRects());
+  drawRoadNetwork(ctx,districtLanes().filter(r=>r.kind==='lane'));
   assert.ok(ctx.samples.slice(0,-1).every(p=>earth.has(p.color)));
   assert.equal(ctx.samples.at(-1).color,null,'river gap belongs to the timber bridge renderer');
 });

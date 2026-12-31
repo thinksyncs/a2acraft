@@ -3,6 +3,22 @@ import {registerMessages, t} from './i18n.js';
 // Japanese message IDs are also the fallback copy. Only product-owned labels
 // and diagnostic reasons belong here. Keep saved chat text and filenames intact.
 const english = {
+  "ChatGPT の利用枠を使用": "Uses your ChatGPT allowance",
+  "今日は何を進めますか？": "What’s on your mind?",
+  "端末内 AI で相談できます。\nファイルの作成や編集は Codex に任せられます。": "Chat privately on this device.\nSwitch to Codex to create or edit files.",
+  "Codex に相談できます。\nファイルを作るには「ファイル作業を許可」を選びます。": "Ask Codex a question.\nChoose “Allow file work” to create files.",
+  "Codex がこの会話の専用フォルダで作業します。": "Codex can work in this chat’s dedicated folder.",
+  "過去の会話を開く": "Open chat history",
+  "ファイル作業を許可": "Allow file work",
+  "作業許可あり · 許可を確認": "Work enabled · Review access",
+  "Codex に切り替える": "Switch to Codex",
+  "このアプリの会話を Codex に切り替えます。送信や作業には ChatGPT の利用枠を使い、有効な予約や自動作業も再開できます。下書きは送信されません。": "Switch chats in this app to Codex. Messages and tasks use your ChatGPT allowance. Enabled schedules and automatic tasks can resume. Your draft won’t be sent.",
+  "お城で王様にターミナルの起動を申請してください。": "Ask the king at the castle before launching a terminal.",
+  "お城で王様にこの会話の作業を申請してください。": "Ask the king at the castle for work access in this chat.",
+  "許可の対象を確認してください。": "Check which tool and chat you selected.",
+  "通常の会話を選んでください。": "Choose a regular chat.",
+  "進行中の処理が終わってから実行範囲を変更してください。": "Wait until the current task finishes before changing the scope.",
+  "処理が始まりました。完了後に実行範囲を変更してください。": "A task started. Change the scope after it finishes.",
   "デモ受付": "Demo receipt",
   "すべてのプロジェクト": "All projects",
   "個人の会話": "Personal chat",
@@ -476,6 +492,8 @@ export function messageAuthorLabel(message, residentName, demo) {
     const label = message.steer ? author + ' · STEER' : author;
     return message.contextIds?.length ? label + ' · CONTEXT ' + message.contextIds.length : label;
   }
+  if (message.role === 'assistant' && message.origin === 'responses') return 'Responses API';
+  if (message.role === 'assistant' && message.origin === 'gemini') return 'Gemini API';
   if (message.origin === 'demo-note') return chatText('デモ受付');
   if (message.origin === 'demo-example' && message.residentSpeaker?.name) return message.residentSpeaker.name + chatText(' · デモ');
   if (message.role === 'assistant' && message.origin === 'resident-twin' && message.residentSpeaker?.name) {

@@ -2,7 +2,7 @@
 // fake-codex executable. Exercise the same controls as a person in the webview.
 (() => {
   if (window.top !== window || !window.desktop?.isTauri) return;
-  const report = value => window.__TAURI__.core.invoke('desktop_request', {action:'qaReport', value});
+  const report = value => window.__TAURI__.core.invoke('desktop_request', {action:'qaReport', value, bridgeKey:'__A2A_BRIDGE_KEY__'});
   const find = selector => document.querySelector(selector);
   const visible = node => Boolean(node?.getClientRects().length);
   const promptText = 'Tauri conversation check';

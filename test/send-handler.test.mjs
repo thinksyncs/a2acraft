@@ -37,7 +37,10 @@ async function fixture({write,files=[]}={}){
     api:async(route,data)=>{calls.push({route,data});return pending.promise;},
     fetch:async()=>{fetchCount++;return {ok:true,json:async()=>JSON.parse(JSON.stringify(server))};}
   });
-  vm.runInContext(source.slice(start,end),context);
+  const providerStart=source.indexOf('function replyMode(');
+  const providerEnd=source.indexOf('const localChat=',providerStart);
+  assert.ok(providerStart>=0&&providerEnd>providerStart);
+  vm.runInContext(source.slice(providerStart,providerEnd)+source.slice(start,end),context);
   return {context,prompt,pending,calls,notices,restores,snapshots,server,desktopDrafts,fetchCount:()=>fetchCount,submit:()=>composer.onsubmit({preventDefault(){}})};
 }
 

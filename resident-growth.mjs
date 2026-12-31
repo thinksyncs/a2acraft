@@ -39,7 +39,8 @@ export function findGrowthPair(chats, eligibleRoots) {
     const twin = chat.residentTwin;
     if (!twin) continue;
     residents.set(twin.key, chat);
-    if (!twin.growth && parentQuestion(chat)) {
+    // A family diary is shared with its child, never a seed for auto-growth.
+    if (!chat.familyOriginId && !twin.growth && parentQuestion(chat)) {
       const anchors = citedRoots(chat, roots);
       if (anchors) families.push({seed:chat, anchors});
     }

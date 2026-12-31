@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {moduleFixture} from './modules-fixture.mjs';
+import {authorizeWork,moduleFixture} from './modules-fixture.mjs';
 
 const startedThreads=calls=>calls.filter(call=>call.method==='thread/start');
 const turns=calls=>calls.filter(call=>call.method==='turn/start');
@@ -61,7 +61,7 @@ test('wrong managed profiles and broad write roots reject readiness and real sen
    assert.equal(result.body.work.diagnostics.excludeTmpdirEnvVar,true);
    assert.equal(result.body.work.diagnostics.excludeSlashTmp,true);
   }
-  if(variant.mode==='work')assert.equal((await f.post('conversation-mode',{id:f.chats[0].id,mode:'work'})).status,200);
+  if(variant.mode==='work')assert.equal((await authorizeWork(f,f.chats[0].id)).status,200);
   const before=(await f.state()).conversations.find(chat=>chat.id===f.chats[0].id).messages;
   assert.equal((await f.post('send',{id:f.chats[0].id,text:'Must not reach a model',model:'fixture-model'})).status,400);
   assert.equal(turns(await f.log()).length,0);

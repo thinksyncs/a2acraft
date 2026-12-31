@@ -86,7 +86,7 @@ try {
   // Both desktop shells ship the same allowlisted server modules and frontend.
   const backendSpec = source.build.extraResources.find(entry=>entry.from==='.' && entry.to==='backend');
   if (!backendSpec?.filter.includes('server.mjs')) throw Error('Missing desktop backend resource list');
-  for (const module of backendSpec.filter.filter(file=>/^[\w-]+\.mjs$/.test(file))) {
+  for (const module of backendSpec.filter.filter(file=>file==="himepiyo.bin" || /^[\w-]+\.mjs$/.test(file))) {
     await regularCopy(path.join(root,module),path.join(backend,module));
   }
   await frontend.copyPackagedFrontend({root,destination:path.join(backend,'public')});

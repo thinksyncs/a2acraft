@@ -9,9 +9,12 @@ export function projectModel(item,{district=false}={}){
     stage,kind:'house',color:district?{planned:'#bdaf85',building:'#c68a52',testing:'#709ea1',finished:'#d0b276'}[stage]:walls[seed%walls.length]};
 }
 export function facilityModel(place,{district=false}={}){
-  return {id:'place:'+place.id,seed:'facility:'+place.id,x:place.x,y:place.y-(district?30:40),kind:place.id,
-    width:district?140:place.id==='castle'?170:120,depth:district?90:100,
-    height:district?(place.id==='castle'?130:85):(place.id==='castle'?100:64),stage:'finished',
+  const inn=place.id==='tavern';
+  // Keep the doorway on the same path while shortening the roof behind it.
+  const depth=district?90:inn?72:100;
+  return {id:'place:'+place.id,seed:'facility:'+place.id,x:place.x,y:place.y-(district?30:depth/2-10),kind:place.id,
+    width:district?140:place.id==='castle'?170:120,depth,
+    height:district?(place.id==='castle'?130:85):(place.id==='castle'?100:inn?72:64),stage:'finished',
     color:place.id==='castle'?'#99a9bb':place.id==='tavern'?'#c28d68':'#86a6a0'};
 }
 export function cottageModel(item){

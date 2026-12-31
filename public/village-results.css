@@ -1,0 +1,97 @@
+/* The strip shares the chat's column. It never covers the transcript or input. */
+#work-horizon:not([hidden]) {
+  flex:none; display:flex; align-items:center; gap:8px; padding:3px 8px;
+  background:#172b2e; border-block:1px solid #355050; min-width:0;
+}
+#town-view #chat-view #work-horizon { display:none }
+#work-horizon button,#work-results button,#village-results-open {
+  cursor:pointer; font:inherit; font-size:14px; min-height:44px; border-radius:8px;
+  padding:5px 12px; color:#f9e9c8; background:#284347; border:1px solid #517071;
+}
+:is(#work-horizon,#work-results) button:is(:hover,:focus-visible),
+#village-results-open:is(:hover,:focus-visible) {border-color:#ffd38b; color:white}
+#work-horizon #work-results-open {
+  display:flex; align-items:center; gap:12px; flex:1; min-width:0; padding:0;
+  text-align:start; background:none; border-color:transparent;
+}
+#work-horizon #work-results-open:hover { background:#20393b }
+#work-results-open span {min-width:0}
+#work-horizon :is(strong,small) {
+  display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.45
+}
+#work-horizon small {font-weight:550;color:#b7d9ca}
+#work-horizon canvas, #village-results-open canvas, #work-results canvas {
+  display:block; image-rendering:pixelated; border-radius:6px
+}
+#work-horizon canvas {width:min(25%,164px);height:44px;object-fit:cover}
+#work-horizon #work-results-current, #work-results .harvest-primary {
+  color:#102927; background:#ffda94; border-color:#ffda94; font-weight:700;
+}
+#village-work-board #village-results-open:not([hidden]) {
+  display:flex; gap:6px; align-items:center; margin:0; font-size:13px; padding:3px 8px;
+}
+#village-results-open canvas {width:88px;height:28px}
+#work-results {
+  background:#15272d; color:#f7edd8; border:1px solid #657977; padding:0;
+  border-radius:18px; width:min(660px,94vw); max-height:90vh; max-height:90dvh;
+  box-shadow:0 18px 80px #00101788; overflow:auto;
+}
+#work-results[open] {display:flex; flex-direction:column; gap:12px; padding:16px}
+#work-results::backdrop {background:#050e16b8}
+#work-results header,#work-results article {display:flex; gap:8px; align-items:center}
+#work-results h2 {font-size:20px; line-height:1.4; margin:0; flex:1}
+#work-results canvas {width:100%; height:auto; flex:none}
+#work-results .harvest-tally {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px}
+#work-results [data-built] {padding-inline-start:9px; border-inline-start:3px solid #547478}
+#work-results [data-built=true] {border-color:#ffcf76; color:#ffdf9c}
+#work-results small {display:block; font-size:12px; font-weight:500; color:#b4cbca; margin-top:3px}
+#work-results input {
+  background:#0e1c22; border:1px solid #4e676d; border-radius:9px;
+  color:white; font:inherit; width:100%; min-height:44px; padding:8px 12px
+}
+#work-results input::placeholder {color:#b6c9ca}
+#work-results aside {color:#ffda94}
+#work-results p {font-size:14px; color:#c1d8d5; margin:4px 0 0}
+#work-results .harvest-list {min-height:112px; overflow:auto; overscroll-behavior:contain}
+#work-results article {border-top:1px solid #345155; padding-block:12px}
+#work-results article > div {flex:1; min-width:0; overflow-wrap:anywhere}
+#work-results button:disabled {opacity:.65; cursor:wait}
+#royal-permissions[data-direct] :is(.royal-audience img,.royal-audience span,.royal-tools,#royal-chat,#royal-files label) {display:none}
+#royal-permissions[data-direct] .royal-audience {min-height:0; background:#172d33; padding:0 20px}
+#royal-permissions[data-direct] .royal-audience div {min-width:0;overflow-wrap:anywhere}
+@media (max-width:650px), (max-height:610px) {
+  #work-horizon:not([hidden]) {gap:5px; padding:2px 5px}
+  #work-horizon #work-results-open {gap:6px}
+  #work-horizon button {font-size:13px; padding-inline:8px}
+  #work-horizon canvas {width:20%;max-width:88px;object-position:25%}
+  #village-results-open canvas {display:none}
+  #work-results[open] {gap:10px;padding:12px}
+  #work-results .harvest-tally {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #work-results article {gap:6px}
+  #work-results button {padding:4px 8px}
+}
+@media (max-height:530px) {
+  #work-results canvas, #work-results .harvest-tally {display:none}
+}
+
+/* The work board can otherwise use a second row on narrow screens, or
+   displace the map controls on a short laptop display. */
+@media (min-width:701px) and (pointer:fine) {
+  #village-work-board #village-results-open:not([hidden]) {min-height:28px; padding-block:0}
+  #village-results-open canvas {height:26px}
+}
+.history-village[data-shallow=true] .village-context {
+  inset:10px auto auto 50%; transform:translateX(-50%);
+  max-width:min(280px,calc(100% - 550px)); max-height:calc(50% - 40px)
+}
+#royal-permissions #royal-files label#royal-reader-option:not([hidden]) {
+  display:flex; align-items:flex-start; gap:9px; padding:10px; margin-top:10px;
+  background:#213937; color:#e0f2e8; border-radius:8px; line-height:1.5; cursor:pointer
+}
+#royal-reader-option input {width:18px; height:18px; margin:2px 0; flex:none}
+#work-results .harvest-report {color:#ffda91; line-height:1.5; margin:5px 0}
+#work-results .harvest-note {font-size:13px; margin-top:6px; min-height:36px; background:#1f4143}
+@media(max-width:530px) {
+  #work-results article:has(.harvest-note) {flex-wrap:wrap}
+  #work-results article:has(.harvest-note) > div {flex-basis:100%}
+}
