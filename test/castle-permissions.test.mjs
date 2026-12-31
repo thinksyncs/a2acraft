@@ -35,11 +35,8 @@ test('legacy settings and copied grants do not enable work or shell tools', () =
   assert.equal(automatic.thread.config['features.unified_exec'], false);
 });
 
-test('desktop checks the target, persists the grant and forgets pending permits on revocation', async t => {
-  const f = await moduleFixture(t, {}, {
-    CHAT_UI_DESKTOP: '1',
-    CHAT_UI_SESSION_TOKEN: randomBytes(32).toString('hex'),
-  });
+test('desktop server checks the target, persists the grant and forgets pending permits on revocation', async t => {
+  const f = await moduleFixture(t, {}, {CHAT_UI_DESKTOP:'1', CHAT_UI_SESSION_TOKEN:randomBytes(32).toString('hex')});
   const [a, b] = f.chats;
   const issue = async () => (await f.post('castle/permit', {tool:'files', id:a.id})).body.permit;
   const work = (id, permit) => f.post('conversation-mode', {id, mode:'work', permit});
