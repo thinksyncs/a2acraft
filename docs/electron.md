@@ -22,7 +22,7 @@ Mac配布版は公式Codex CLI 0.169.0と必要な実行時ファイルを同梱
 CODEX_BIN=/absolute/path/to/codex npm run desktop
 ```
 
-ブラウザ版は従来どおり `npm start` で起動します。
+ブラウザ版は従来どおり `npm start` で起動します。ブラウザ版では認証済みのデスクトップ通信を利用できないため、TerminalタブとターミナルAPIは無効です。
 
 ## 保存と起動方式
 

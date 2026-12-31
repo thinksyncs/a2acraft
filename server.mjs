@@ -94,6 +94,7 @@ const vendorFiles = {
 const requestedPort=Number(process.env.PORT??4317), desktop=process.env.CHAT_UI_DESKTOP==='1', sessionToken=process.env.CHAT_UI_SESSION_TOKEN||'';
 if(!Number.isInteger(requestedPort)||requestedPort<0||requestedPort>65535)throw Error('Invalid PORT');
 if(desktop&&sessionToken.length<32)throw Error('Desktop session token is required');
+const terminalEnabled=desktop;
 let port=requestedPort,origin=`http://127.0.0.1:${port}`,closing=false;
 let conversations=[],durableConversations=[],persistenceError=null,persistenceEventsReady=false;
 startupStage('history');
@@ -1421,6 +1422,7 @@ const server=http.createServer(async(req,res)=>{
   if(!authenticated(req))return json(res,403,{error:'Invalid desktop session'});
   if(closing)return json(res,503,{error:'Shutting down'});
   const url=new URL(req.url,origin),p=url.pathname;
+  if(p.startsWith('/api/terminal/')&&!terminalEnabled)return json(res,404,{error:'Not found'});
   if(req.method==='GET' && /^\/api\/resident-work\/view\/[a-f0-9-]{36}$/.test(p)){
    if(req.headers['sec-fetch-dest']!=='iframe')return json(res,403,{error:'Frame only'});
    try {
