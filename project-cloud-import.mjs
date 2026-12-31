@@ -2,7 +2,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, realpath, rm, writeFile, lstat} from 'node:fs/promises';
 import {ensureAgentWorkspace} from './codex-workspace-policy.mjs';
-import {guardProjectPaths, normalizedRepositoryRemote} from './project-workspaces.mjs';
+import {guardProjectPaths, normalizedRepositoryRemote, projectPullRequestBody} from './project-workspaces.mjs';
 import {parseProjectOutput, successfulChecks} from './projects.mjs';
 
 const oid = /^[0-9a-f]{40}$/;
@@ -196,7 +196,7 @@ export class ProjectCloudImport {
       if (!remoteHead) await git('push','--force-with-lease='+ref+':',remote,job.commit+':'+ref);
       else if (remoteHead!==job.commit) throw Error('公開先のブランチに別の変更があります。');
       pull=await api(['-X','POST',endpoint,'-f','base='+task.branch,'-f','head='+job.branch,'-f','title='+task.title.slice(0,100),
-        '-f','body='+job.output+'\n\nCloud: '+task.providerId+'\nCommit: '+job.commit+'\nPatch SHA-256: '+input.expectedDigest]);
+        '-f','body='+projectPullRequestBody({commit:job.commit,digest:input.expectedDigest})]);
     }
     const url='https://github.com/'+task.repository+'/pull/'+pull?.number;
     if (!Number.isSafeInteger(pull?.number) || pull.number<1 || pull.html_url!==url || (pull.state!=='open' && !pull.merged_at) ||
