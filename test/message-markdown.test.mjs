@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderMessageMarkdown,safeMarkdownUrl} from '../public/message-markdown.js';
+import {
+  renderMessageMarkdown,safeMarkdownUrl,MAX_MARKDOWN_SOURCE_CHARS,
+  MAX_MARKDOWN_LINE_BREAKS,MAX_MARKDOWN_DOM_NODES,MAX_MARKDOWN_PREVIEW_CHARS
+} from '../public/message-markdown.js';
 
 function fixture(){
   const document={};
@@ -23,6 +26,7 @@ function fixture(){
   return document.createElement('div');
 }
 const all=(root,tag)=>[...(root.tagName===tag?[root]:[]),...root.children.flatMap(child=>all(child,tag))];
+const descendantCount=root=>root.children.reduce((count,child)=>count+1+descendantCount(child),0);
 
 test('renders development Markdown: headings, nested lists, emphasis, literal fences and aligned tables',()=>{
   const root=fixture();
@@ -95,6 +99,24 @@ test('long imported text with unmatched delimiters is bounded and remains readab
     renderMessageMarkdown(root,source);
     assert.equal(root.textContent,source);
     assert.ok(performance.now()-start<1500,'Unmatched delimiters must not cause quadratic parsing');
+  }
+});
+
+test('over-budget Markdown uses a bounded plain-text preview',()=>{
+  const sources=[
+    'line\n'.repeat(MAX_MARKDOWN_LINE_BREAKS+1),
+    'line\r\n'.repeat(MAX_MARKDOWN_LINE_BREAKS+1),
+    '**node** '.repeat(MAX_MARKDOWN_DOM_NODES),
+    'x'.repeat(MAX_MARKDOWN_SOURCE_CHARS+1)
+  ];
+  for(const source of sources){
+    const root=fixture();renderMessageMarkdown(root,source);
+    assert.equal(all(root,'pre').length,1);
+    assert.equal(all(root,'br').length,0);
+    assert.equal(all(root,'strong').length,0);
+    assert.ok(descendantCount(root)<=2);
+    assert.ok(root.textContent.length<=MAX_MARKDOWN_PREVIEW_CHARS+80);
+    assert.match(root.textContent,/書式設定を省略|冒頭のみを表示/);
   }
 });
 

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCodexRollout,parseCodexRolloutBundle,MAX_CODEX_HISTORY_BYTES} from '../codex-history.mjs';
+import {
+  parseCodexRollout,parseCodexRolloutBundle,MAX_CODEX_HISTORY_BYTES,
+  MAX_CODEX_HISTORY_MESSAGE_CHARS,MAX_CODEX_HISTORY_MESSAGE_LINE_BREAKS
+} from '../codex-history.mjs';
 
 const response=(role,text,channel)=>({
   type:'response_item',payload:{type:'message',role,...(channel===undefined?{}:{channel}),content:[{type:role==='user'?'input_text':'output_text',text}]}
@@ -61,6 +64,25 @@ test('assistant channel filtering does not discard user-authored text',()=>{
     response('assistant','Visible answer','final')
   ]);
   assert.deepEqual(texts(result),['Please analyze the map','Visible answer']);
+});
+
+test('rollout import bounds individual messages and records every truncation',()=>{
+  const inputs=[
+    'x'.repeat(MAX_CODEX_HISTORY_MESSAGE_CHARS+20),
+    Array.from({length:MAX_CODEX_HISTORY_MESSAGE_LINE_BREAKS+2},()=> 'line').join('\n'),
+    Array.from({length:MAX_CODEX_HISTORY_MESSAGE_LINE_BREAKS+2},()=> 'line').join('\r\n')
+  ];
+  for(const input of inputs){
+    const result=parse([event('user_message',input)]),message=result.messages[0];
+    assert.equal(message.historyTruncated,true);
+    assert.ok(message.text.length<=MAX_CODEX_HISTORY_MESSAGE_CHARS);
+    assert.match(message.text,/以降の本文は取り込みませんでした/);
+    assert.ok((message.text.replace(/\r\n?/g,'\n').match(/\n/g)||[]).length<=MAX_CODEX_HISTORY_MESSAGE_LINE_BREAKS+2);
+    assert.ok(result.warnings.some(warning=>warning.includes('安全な表示上限')));
+  }
+  const ordinary=parse([event('user_message','first line\nsecond line')]);
+  assert.equal(ordinary.messages[0].text,'first line\nsecond line');
+  assert.equal(ordinary.messages[0].historyTruncated,undefined);
 });
 
 const session=id=>[

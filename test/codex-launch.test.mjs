@@ -23,11 +23,25 @@ test('effective thread permissions fail closed and do not accept requested mode 
   assert.throws(()=>verifyThreadPermissions({...result,cwd:'/other'},{cwd:result.cwd}),/作業フォルダ/);
   assert.throws(()=>verifyThreadPermissions({...result,approvalPolicy:'on-request'},{cwd:result.cwd}),/承認設定/);
   assert.throws(()=>verifyThreadPermissions(result,{cwd:result.cwd,readOnly:false}),/ファイル作業を開始できません/);
-  const work={...result,sandbox:{type:'workspaceWrite',writableRoots:[]}};
+  const work={...result,sandbox:{type:'workspaceWrite',writableRoots:[],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}};
   assert.equal(verifyThreadPermissions(work,{cwd:result.cwd,readOnly:false}),true);
   assert.equal(verifyThreadPermissions({...work,sandbox:{...work.sandbox,writableRoots:['/task/workspace/child']}},{cwd:result.cwd,readOnly:false}),true);
   for(const writableRoots of [undefined,['/task/workspace-sibling'],['/task'],['relative'],[null]])
     assert.throws(()=>verifyThreadPermissions({...work,sandbox:{...work.sandbox,writableRoots}},{cwd:result.cwd,readOnly:false}),/書き込み範囲/);
+});
+
+test('effective network and temporary-directory policy is required for legacy and managed responses',()=>{
+  const cwd='/task/workspace',read={cwd,approvalPolicy:'never',sandbox:{type:'readOnly',networkAccess:false}};
+  const work={cwd,approvalPolicy:'never',sandbox:{type:'workspaceWrite',writableRoots:[],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}};
+  for(const [readOnly,result,profile] of [[true,read,'a2acraft-chat'],[false,work,'a2acraft-work']])for(const expectedProfile of [undefined,profile]){
+    const effective=expectedProfile===undefined?result:{...result,activePermissionProfile:{id:expectedProfile}};
+    const options={cwd,readOnly,...(expectedProfile===undefined?{}:{expectedProfile})};
+    assert.equal(verifyThreadPermissions(effective,options),true);
+    for(const networkAccess of [true,undefined])
+      assert.throws(()=>verifyThreadPermissions({...effective,sandbox:{...effective.sandbox,networkAccess}},options),/外部通信/);
+    if(!readOnly)for(const key of ['excludeTmpdirEnvVar','excludeSlashTmp'])for(const value of [false,undefined])
+      assert.throws(()=>verifyThreadPermissions({...effective,sandbox:{...effective.sandbox,[key]:value}},options),/一時フォルダ/);
+  }
 });
 
 test('managed thread requests select only explicitly allowed fixed child profiles with the exact working root',()=>{
@@ -60,7 +74,7 @@ test('missing, denied, malformed or unknown profile requirements retain the orig
   assert.throws(()=>threadPermissionRequest({...params,cwd:'relative'},{allowedPermissionProfiles:{'a2acraft-chat':true}}),{code:'execution_scope'});
 });
 
-test('an expected profile must match without weakening legacy effective-permission validation',()=>{
+test('an expected profile must match in addition to effective-permission validation',()=>{
   const result={cwd:'/task/workspace',approvalPolicy:'never',sandbox:{type:'readOnly',networkAccess:false},activePermissionProfile:{id:'a2acraft-chat'}};
   assert.equal(verifyThreadPermissions(result,{cwd:result.cwd,expectedProfile:'a2acraft-chat'}),true);
   for(const activePermissionProfile of [undefined,null,{id:'protected-workspace'},{id:'a2acraft-work'},{}])
@@ -70,10 +84,4 @@ test('an expected profile must match without weakening legacy effective-permissi
   const work={...result,sandbox:{type:'workspaceWrite',writableRoots:[result.cwd],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true},activePermissionProfile:{id:'a2acraft-work'}};
   assert.equal(verifyThreadPermissions(work,{cwd:work.cwd,readOnly:false,expectedProfile:'a2acraft-work'}),true);
   assert.throws(()=>verifyThreadPermissions({...work,sandbox:{type:'workspaceWrite',writableRoots:['/task']}},{cwd:work.cwd,readOnly:false,expectedProfile:'a2acraft-work'}),/書き込み範囲/);
-  for(const networkAccess of [true,undefined]){
-    assert.throws(()=>verifyThreadPermissions({...result,sandbox:{...result.sandbox,networkAccess}},{cwd:result.cwd,expectedProfile:'a2acraft-chat'}),/外部通信/);
-    assert.throws(()=>verifyThreadPermissions({...work,sandbox:{...work.sandbox,networkAccess}},{cwd:work.cwd,readOnly:false,expectedProfile:'a2acraft-work'}),/外部通信/);
-  }
-  for(const key of ['excludeTmpdirEnvVar','excludeSlashTmp'])for(const value of [false,undefined])
-    assert.throws(()=>verifyThreadPermissions({...work,sandbox:{...work.sandbox,[key]:value}},{cwd:work.cwd,readOnly:false,expectedProfile:'a2acraft-work'}),/一時フォルダ/);
 });

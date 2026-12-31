@@ -128,7 +128,9 @@ test('PR bodies accept only fixed verified publication metadata',()=>{
 
 test('local PR publication excludes agent reports and check commands from its fixed body',async t=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'village-pr-body-'));t.after(()=>rm(dir,{recursive:true,force:true}));
- const ws=new ProjectWorkspaces(dir),project={id:'project-1',name:'Publish verified change',goal:'User-authored goal'};
+ const gh=path.join(dir,'gh');
+ await writeFile(gh,'#!/bin/sh\nexit 1\n',{mode:0o700});
+ const ws=new ProjectWorkspaces(dir,{gh}),project={id:'project-1',name:'Publish verified change',goal:'User-authored goal'};
  const repo={id:'r1',github:'sample/project',remote:'https://github.com/sample/project.git',base:'main'};
  const cwd=path.join(dir,'work');await mkdir(ws.directory(project.id),{recursive:true});await mkdir(cwd);
  const secret='agent-output-must-not-be-published';let createArgs;

@@ -73,13 +73,22 @@ export async function directory(candidate,{create=false,sharedMode}={}){
   return realpath(candidate);
 }
 
-export async function names(folder,maximum=4096){
-  const result=[];
+export async function scanNames(folder,visit,maximum=4096){
+  if(!Number.isSafeInteger(maximum)||maximum<0)
+    throw failure('INVALID_ARGUMENT','A finite exchange scan limit is required.');
+  let count=0;
   const entries=await opendir(folder);
   for await(const entry of entries){
-    if(result.length>=maximum)throw failure('LIMIT','Too many exchange files to scan.');
-    result.push({name:entry.name,file:entry.isFile()});
+    if(count>=maximum)throw failure('LIMIT','Too many exchange files to scan.');
+    count++;
+    visit({name:entry.name,file:entry.isFile()});
   }
+  return count;
+}
+
+export async function names(folder,maximum=4096){
+  const result=[];
+  await scanNames(folder,entry=>result.push(entry),maximum);
   return result;
 }
 

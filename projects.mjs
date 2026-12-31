@@ -10,6 +10,84 @@ const busy=new Set(['preparing','running','stopping']);
 const json=value=>JSON.stringify(value);
 const inputReasons=new Set(['routine_choice','missing_information','authorization','scope_change']);
 const decisions=value=>Array.isArray(value)?value.filter(item=>typeof item==='string'&&item.trim()).slice(0,8).map(item=>item.trim().slice(0,320)):[];
+// Publication accepts only host-classified runner invocations. Arguments may
+// select repository tests, but cannot compose another shell command or request
+// an evidence-free help, listing, dry-run or script-skipping mode.
+const verificationScript=/^(?:test|check|lint|build)(?::[\w.-]+)*$/i;
+const noExecutionArgument=new Set(['--help','-h','--version','--dry-run','--collect-only','--list','--list-tests','--listtests','--no-run','--if-present','--ignore-scripts','--passwithnotests','--show-config','--showconfig','--fixtures','--setup-plan']);
+function commandWords(command){
+ const words=[];let word='',quote=null,started=false;
+ const end=()=>{if(started){words.push(word);word='';started=false;}};
+ for(const character of command){
+  if(character==='\n'||character==='\r')return null;
+  if(quote){
+   if(character===quote){quote=null;continue;}
+   if(quote==='"'&&['\\','$','`'].includes(character))return null;
+   word+=character;started=true;continue;
+  }
+  if(character==="'"||character==='"'){quote=character;started=true;continue;}
+  if(/\s/.test(character)){end();continue;}
+  if(/[\\;&|<>$`(){}\[\]*?!#~]/.test(character))return null;
+  word+=character;started=true;
+ }
+ if(quote)return null;end();return words.length?words:null;
+}
+function executableName(value){
+ const normalized=value.replaceAll('\\','/'),absolute=normalized.includes('/');
+ if(absolute&&!/^\.\/(?:gradlew|mvnw)(?:\.cmd|\.bat)?$/i.test(normalized)&&!normalized.startsWith('/bin/')&&!normalized.startsWith('/usr/bin/')&&!normalized.startsWith('/usr/local/bin/')&&!normalized.startsWith('/opt/homebrew/bin/')&&value!==process.execPath&&!/^[A-Za-z]:\/Program Files\//i.test(normalized))return null;
+ return normalized.split('/').at(-1).replace(/\.(?:exe|cmd|bat)$/i,'').toLowerCase();
+}
+function verificationCommand(command){
+ if(typeof command!=='string'||!command.trim()||command.length>2000)return null;
+ let words=commandWords(command.trim());
+ for(let depth=0;words&&depth<2;depth++){
+  const shell=executableName(words[0]);
+  if(!['bash','sh','zsh'].includes(shell))break;
+  if(words.length!==3||!/^-[a-z]*c[a-z]*$/i.test(words[1]))return null;
+  words=commandWords(words[2]);
+ }
+ if(!words)return null;
+ const executable=executableName(words[0]),args=words.slice(1),lower=args.map(value=>value.toLowerCase());
+ if(!executable||lower.some(value=>noExecutionArgument.has(value)||/^-d(?:skiptests|maven\.test\.skip)(?:=true)?$/.test(value)))return null;
+ const script=value=>verificationScript.test(value||'')?value.toLowerCase().split(':')[0]:null;
+ let action=null;
+ if(['npm','pnpm','yarn','bun'].includes(executable)){
+  if(lower[0]==='test')action='test';
+  else if(['run','run-script'].includes(lower[0]))action=script(lower[1]);
+  else if(executable==='yarn'||executable==='pnpm')action=script(lower[0]);
+ }else if(executable==='node'&&lower[0]==='--test')action='test';
+ else if(['python','python3','py'].includes(executable)&&lower[0]==='-m'&&['pytest','unittest'].includes(lower[1]))action='test';
+ else if(['pytest','py.test','jest','ctest','phpunit','rspec'].includes(executable))action='test';
+ else if(executable==='vitest'&&(!lower[0]||lower[0]==='run'||(lower[0]!=='list'&&!lower[0].startsWith('-'))))action='test';
+ else if(executable==='playwright'&&lower[0]==='test')action='test';
+ else if(executable==='npx'&&['jest','vitest','ctest','pytest'].includes(lower[0]))action='test';
+ else if(executable==='npx'&&lower[0]==='playwright'&&lower[1]==='test')action='test';
+ else if(executable==='npx'&&['eslint','tsc'].includes(lower[0]))action=lower[0]==='eslint'?'lint':'check';
+ else if(executable==='deno'&&['test','check','lint'].includes(lower[0]))action=lower[0];
+ else if(executable==='go'&&lower[0]==='test')action='test';
+ else if(executable==='cargo'&&['test','check','clippy','build'].includes(lower[0]))action=lower[0]==='clippy'?'lint':lower[0];
+ else if(executable==='dotnet'&&['test','build'].includes(lower[0]))action=lower[0];
+ else if(['mvn','mvnw','gradle','gradlew'].includes(executable)){
+  const target=lower.find(value=>/^(?:test|check|build|verify|package)$/.test(value)||/:(?:test|check|build)$/.test(value));
+  if(target)action=target.endsWith('test')?'test':target.endsWith('check')?'check':'build';
+ }else if(executable==='make'){
+  if(lower.includes('-n')||lower.includes('-q')||lower.includes('--just-print')||lower.includes('--question'))return null;
+  action=lower.map(script).find(Boolean)||null;
+ }else if(executable==='cmake'&&lower[0]==='--build')action='build';
+ else if(executable==='meson'&&['test','compile'].includes(lower[0]))action=lower[0]==='test'?'test':'build';
+ else if(executable==='swift'&&['test','build'].includes(lower[0]))action=lower[0];
+ else if(executable==='mix'&&lower[0]==='test')action='test';
+ else if(executable==='bundle'&&lower[0]==='exec'&&lower[1]==='rspec')action='test';
+ else if(executable==='composer')action=script(lower[0]);
+ else if(executable==='eslint'&&args.length)action='lint';
+ else if(executable==='tsc')action='check';
+ if(!action)return null;
+ return {version:1,executable,args,action};
+}
+export function verificationReceipt(command,cwd){
+ if(typeof cwd!=='string'||!cwd.trim())return null;
+ const verification=verificationCommand(command);return verification?{...verification,cwd}:null;
+}
 export function parseProjectOutput(output,kind,repositories){
  if(typeof output!=='string'||output.length>60000)throw Error('作業報告の形式または長さを確認できません。');
  let result;try{result=JSON.parse(output.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/,'$1'));}catch{throw Error('作業報告をJSONで読み取れません。');}
@@ -26,17 +104,15 @@ export function parseProjectOutput(output,kind,repositories){
  if(repositories.some(repo=>!steps.some(step=>step.repoId===repo.id)))throw Error('各repoについて目的に対応した工程を計画してください。');
  return {status:'done',summary,steps,decisions:decisions(result.decisions)};
 }
-export function successfulChecks(checks){
+export function successfulChecks(checks,cwd){
+ if(!Array.isArray(checks))return false;
  const latest=new Map();
- for(const check of checks||[])if(typeof check.command==='string'&&Number.isInteger(check.exitCode))latest.set(check.command,check);
- const values=[...latest.values()];
- const meaningful=values.filter(row=>{
-  // App Server may report the command wrapped in a shell invocation. Text that
-  // merely mentions tests, and Git whitespace checks, are not test evidence.
-  let command=row.command.trim();for(let i=0;i<2;i++){const wrapped=/^(?:\S*\/)?(?:bash|sh|zsh)\s+-[a-z]*c\s+(['"])([\s\S]*)\1$/.exec(command);if(wrapped)command=wrapped[2].trim();}
-  if(/^(?:echo|printf|cat|rg|grep|git)\b/.test(command))return false;
-  return /(?:\b(?:test|check|lint|build|pytest|unittest|vitest|jest|playwright|ctest|clippy)\b|--test)/i.test(command);
- });
+ for(const check of checks){
+  if(typeof check?.command!=='string'||!Number.isInteger(check.exitCode)||!check.verification)continue;
+  const receipt=verificationReceipt(check.command,cwd);
+  if(receipt&&JSON.stringify(receipt)===JSON.stringify(check.verification))latest.set(JSON.stringify(receipt),check);
+ }
+ const meaningful=[...latest.values()];
  return meaningful.length>0&&meaningful.every(row=>row.exitCode===0);
 }
 export function projectPrompt(project,job){
@@ -237,6 +313,7 @@ export class ProjectService extends LocalStore{
    }
    if(job.kind==='publish'){
     const verified=this.job(p,job.dependencies[0]);
+    if(!successfulChecks(verified.checks,verified.workspace))throw Error('検証記録が作業場所または信頼済みのテスト・ビルド手順と一致しません。再検証してください。');
     await this.update(projectId,jobId,(_,j)=>{j.workspace=verified.workspace;j.branch=verified.branch;j.output=verified.output;j.checks=verified.checks;j.status='running';});
     uncertain=true;const url=await this.workspaces.publish(p,repo,this.job(this.find(projectId),jobId),signal);
     await this.update(projectId,jobId,(p,j)=>{j.status='done';j.url=url;j.output='PRを作成しました: '+url;if(!p.pullRequests.some(item=>item.url===url))p.pullRequests.push({repoId:repo.id,url,createdAt:Date.now()});this.resolve(p,j);this.progress(p,j,'PRが届きました');});
@@ -255,7 +332,7 @@ export class ProjectService extends LocalStore{
    if(output.status==='needs_input'){
     await this.update(projectId,jobId,(p,j)=>{j.checks=result.checks||[];this.handleInput(p,j,output,{uncertain,aborted:signal.aborted});});return;
    }
-   if((job.kind==='verify'||job.kind==='repair')&&!successfulChecks(result.checks))throw Error('成功したテスト・ビルド・動作確認の実行記録がありません。確認を実行し、失敗があれば修正してください。');
+   if((job.kind==='verify'||job.kind==='repair')&&!successfulChecks(result.checks,job.workspace))throw Error('成功したテスト・ビルド・動作確認の実行記録がありません。確認を実行し、失敗があれば修正してください。');
    if(job.kind==='repair')await checkRepairWorkspace(this.workspaces,job,signal);
    const commit=repo?await this.workspaces.commit(job.workspace,'feat: '+job.title,signal):null;
    await this.update(projectId,jobId,(p,j)=>{

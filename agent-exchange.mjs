@@ -1,7 +1,7 @@
 import path from 'node:path';
 import {stat} from 'node:fs/promises';
 import {createHash,createPrivateKey,createPublicKey,generateKeyPairSync,sign,verify} from 'node:crypto';
-import {createOnce,directory,failure,hasMarkerInAncestors,names,overlaps,readJson} from './agent-exchange-store.mjs';
+import {createOnce,directory,failure,hasMarkerInAncestors,names,overlaps,readJson,scanNames} from './agent-exchange-store.mjs';
 
 const identityFile='owner.private.json',roomFile='a2acraft-pair-v1.json';
 const fingerprint=/^[a-f0-9]{64}$/;
@@ -11,7 +11,7 @@ const version=1,defaultTTL=86400,minTTL=60,maxTTL=604800;
 const utcLimit=300000;
 const dayMilliseconds=86400000;
 const recentDays=8;
-const scanConcurrency=12;
+const scanConcurrency=12,scanDirectoryEntries=4096,scanPeerEntries=4096;
 const shareErrors=new Set(['UNAVAILABLE','EACCES','EPERM','ENOENT','ENOTDIR','ESTALE','EIO','EROFS','ENOSPC','ENOTSUP']);
 const bodyKeys=['version','action','id','from','to','text','createdAt','expiresAt','questionHash'];
 const err=(code,msg)=>{throw failure(code,msg);};
@@ -255,15 +255,17 @@ async function respond(ch,slot,q,kind,action,text){
 async function scanChannel(ch,markRead){
   const candidates=new Map(),items=[];
   const now=Date.now(),cutoff=recentCutoff(now);
+  let entriesRemaining=scanPeerEntries;
   const dates=[];
   for(let day=cutoff;day<=now+utcLimit;day+=dayMilliseconds)dates.push(dateBucket(day));
   for(const folder of [ch.folder,ch.ledger].filter(Boolean)){
     const collect=async (source,legacy)=>{
       if(!source)return;
-      for(const entry of await names(source,Infinity)){
+      const scanned=await scanNames(source,entry=>{
         const match=entry.file&&filePattern.exec(entry.name);
         if(match&&(!legacy||!candidates.has(match[1])))candidates.set(match[1],legacy);
-      }
+      },Math.min(scanDirectoryEntries,entriesRemaining));
+      entriesRemaining-=scanned;
     };
     await collect(folder,true);
     const active=await directory(path.join(folder,'active'));
@@ -308,7 +310,7 @@ async function scanChannel(ch,markRead){
 }
 
 async function listRequests(owner,contacts,markRead){
-  const requests=[],unavailablePeers=[];
+  const requests=[],unavailablePeers=[],limitedPeers=[];
   for(const peer of contacts){
     try{
       const ch=await channel(owner,peer,markRead);
@@ -316,19 +318,23 @@ async function listRequests(owner,contacts,markRead){
     }catch(error){
       if(!shareErrors.has(error.code)&&!['CONFLICT','INVALID_ARGUMENT','INVALID_RECORD','LIMIT'].includes(error.code))throw error;
       unavailablePeers.push(peer.card.id);
-      if(!markRead){
+      if(error.code==='LIMIT')limitedPeers.push(peer.card.id);
+      else if(!markRead){
         // The UI can still show prior, locally retained evidence for that peer.
         // A cached row never implies that we contacted or acknowledged a peer.
         const ch=await channel(owner,peer,false,true);
         try{requests.push(...await scanChannel(ch,false));}
-        catch(cacheError){if(cacheError.code!=='LIMIT')throw cacheError;}
+        catch(cacheError){
+          if(cacheError.code!=='LIMIT')throw cacheError;
+          limitedPeers.push(peer.card.id);
+        }
       }
     }
   }
   // The observer follows changes. Keep the agent's inbox in question creation order.
   requests.sort((a,b)=>(markRead?0:latestActivity(b)-latestActivity(a))||
     b.createdAt-a.createdAt||a.peer.localeCompare(b.peer)||a.id.localeCompare(b.id)||a.direction.localeCompare(b.direction));
-  return unavailablePeers.length?{requests,unavailablePeers}:{requests};
+  return {requests,...unavailablePeers.length&&{unavailablePeers},...limitedPeers.length&&{limitedPeers}};
 }
 
 async function readStatus(ch,id,direction){

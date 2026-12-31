@@ -4,6 +4,7 @@ import {standingAgentInstructions} from './codex-workspace-policy.mjs';
 import {checkPlan} from './policy.mjs';
 import {agentBoardTools,agentBoardInstructions,boardSnapshot,callAgentBoard} from './agent-board-tools.mjs';
 import {contextInput} from './context-board.mjs';
+import {verificationReceipt} from './projects.mjs';
 
 // Project turns share the authenticated App Server connection, but never a
 // thread writer or a completion callback. Legacy chat keeps its existing policy.
@@ -25,7 +26,7 @@ export class ProjectCodex{
    if(signal.aborted)throw Object.assign(Error('停止しました。'),{code:'stopped'});
    let finish;
    const completed=new Promise(resolve=>{finish=resolve;});
-   turn={chat,projectId:project.id,projectName:project.name,jobId:job.id,jobTitle:job.title,attempt:job.attempt,threadId:chat.threadId,turnId:null,finish,checks:[],outputs:new Map(),closed:false,requested:false,signal};
+   turn={chat,projectId:project.id,projectName:project.name,jobId:job.id,jobTitle:job.title,attempt:job.attempt,threadId:chat.threadId,turnId:null,finish,cwd,checks:[],outputs:new Map(),closed:false,requested:false,signal};
    this.turns.set(turn.threadId,turn);
    const abort=()=>{if(turn.closed)return;if(turn.turnId&&turn.interruptedTurnId!==turn.turnId){turn.interruptedTurnId=turn.turnId;this.rpc('turn/interrupt',{threadId:turn.threadId,turnId:turn.turnId}).catch(()=>{});}chat.status='stopping';this.save(chat).catch(()=>{});if(!turn.abortTimer)turn.abortTimer=setTimeout(()=>{chat.status='failed';chat.turnId=null;this.save(chat).catch(()=>{});this.finish(turn,{failed:true,uncertain:true,error:'停止の完了を確認できません。作業記録を確認してください。'});},5000);};turn.abort=abort;
    signal.addEventListener('abort',abort,{once:true});
@@ -78,7 +79,15 @@ export class ProjectCodex{
    try{const report=JSON.parse(item.text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/,'$1'));if(typeof report.summary==='string')item.text=[report.summary,report.question,...(Array.isArray(report.steps)?report.steps.map(step=>step.title):[])].filter(Boolean).join('\n\n');}catch{}
   }
   if(message.method==='item/completed'&&params.item?.type==='commandExecution'){
-   const item=params.item;if(typeof item.command==='string'&&Number.isInteger(item.exitCode))turn.checks.push({command:item.command.slice(0,2000),exitCode:item.exitCode,at:Date.now()});if(turn.checks.length>200)turn.checks.shift();
+   const item=params.item;
+   if(typeof item.command==='string'&&Number.isInteger(item.exitCode)){
+    // Only the display copy is shortened. Verify the full command and reject
+    // a different execution directory when the app server reports one.
+    const verification=item.cwd===undefined||item.cwd===turn.cwd
+     ?verificationReceipt(item.command,turn.cwd):null;
+    turn.checks.push({command:item.command.slice(0,2000),exitCode:item.exitCode,at:Date.now(),...(verification?{verification}:{})});
+    if(turn.checks.length>200)turn.checks.shift();
+   }
   }
   if(message.method==='turn/completed'){
    if(turn.turnId&&params.turn.id!==turn.turnId)return true;

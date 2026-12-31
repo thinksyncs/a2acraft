@@ -8,13 +8,17 @@ const macWorkflow = '.github/workflows/notarized-macos.yml';
 const pagesWorkflow = '.github/workflows/film-pages.yml';
 const reviewed = {
   // These release workflows pin the source and compare packaged API resources.
-  [macWorkflow]: ['857e06c574febeb9b3200948fe0e841a75768870', 'b24f844d5d577a76ebf2a8476ba399774b80b76f', '6357653722be8991adda5582b5ec269acabcc943', '6b1bd949937edd938c19b0df3d2f067dd5428812'],
+  [macWorkflow]: ['857e06c574febeb9b3200948fe0e841a75768870', 'b24f844d5d577a76ebf2a8476ba399774b80b76f', '6357653722be8991adda5582b5ec269acabcc943', '6b1bd949937edd938c19b0df3d2f067dd5428812',
+    // The PR archive is separate from the signing input. Release checks are unchanged.
+    '8aab307ed9871109c90b98937bfd40a303cb4d7d'],
   'scripts/package-macos-ci.py': ['dd0c3c4ed01be9d5a82af9347ad9e053baabd307'],
   'scripts/verify-macos-first-launch.sh': ['6944c5a0ab38ba7e865fe7c5e5db01dea77fcfe6', '99a25c2623665fa6ccca21565ae4e4c203c3fdea'],
   // This harness adds native Keychain checks to the existing first-launch journeys.
   'scripts/macos-first-launch': ['e0b1c760949e10ff636d9fe51ce43c2e28299666', 'dc00cdef7c2593071a61b99a6ee8becb53e2f6e6', '930409bb6f16afedeb98f2eafd52526969993dc5'],
   // These revisions retain the published first-reply check.
-  [pagesWorkflow]: ['4e3bf8a111ed7fc684f2d524e876dcf0172bb16e', '57ff6e06724c96cc2ca3dc7ad86a2ff2f3f028ee', '5fbda767e1ba7a65acabb4ba851f0dff7c0160d5', 'd465d53b41f34282bc818abf20dbc659d73313d6'],
+  [pagesWorkflow]: ['4e3bf8a111ed7fc684f2d524e876dcf0172bb16e', '57ff6e06724c96cc2ca3dc7ad86a2ff2f3f028ee', '5fbda767e1ba7a65acabb4ba851f0dff7c0160d5', 'd465d53b41f34282bc818abf20dbc659d73313d6',
+    // Retain the UX evidence on every run of the same first-reply tests.
+    '37368a1159774a44423a9e87235b6036fff2d44d'],
   // The current public check also downloads the archive and validates its digest.
   'site/try/test_published.py': ['58b98ecf04f4d6ad3087254ccbf7360cd16fe456', 'b0fbf684c1c78ae207938cb054b36b5d64beec9f'],
   'site/try/test_sample.py': [

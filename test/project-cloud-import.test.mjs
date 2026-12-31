@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {ProjectService} from '../projects.mjs';
+import {ProjectService,verificationReceipt} from '../projects.mjs';
 import {projectPullRequestBody,ProjectWorkspaces} from '../project-workspaces.mjs';
 import {normalizePull,storedPullTarget} from '../project-github.mjs';
 import {queueProjectRepair,pushProjectRepair} from '../project-repair.mjs';
@@ -28,10 +28,10 @@ async function fixture(t, sourceBranch='main') {
   const config={workspaces:ws,ensureConversation:async()=>'conversation',execute:async({cwd,readOnly,job})=>{
     assert.equal(readOnly,true);activity.verify++;
     assert.equal(await ws.git(cwd,['rev-parse','HEAD']),job.commit);
-    const command='node --test addition.test.mjs';
+    const command=activity.verificationCommand||'node --test addition.test.mjs';
     let exitCode=0;
     try { await ws.command(process.execPath,['--test','addition.test.mjs'],cwd); } catch { exitCode=1; }
-    return {output:JSON.stringify({status:'done',summary:'Ran the addition regression.'}),checks:[{command,exitCode:activity.failVerify?1:exitCode}]};
+    return {output:JSON.stringify({status:'done',summary:'Ran the addition regression.'}),checks:[{command,exitCode:activity.failVerify?1:exitCode,verification:verificationReceipt(command,cwd)}]};
   }};
   let projects=await new ProjectService(data,config).load();
   const p=await projects.create({requestId:'init',goal:'Correct the addition function',repositories:[remote],executionEnvironment:'cloud'});
@@ -119,6 +119,13 @@ test('failed verification, modified worktree, moved source and unrelated pull re
   activity.source={...activity.source,revision:'f'.repeat(40)};await assert.rejects(f.client.publish(approve),/公開元/);
   activity.pulls=[{number:4,state:'open',html_url:'https://github.com/sample/product/pull/4',head:{repo:{full_name:'other/fork'},sha:job.commit,ref:job.branch},base:{repo:{full_name:repository},ref:'main'}}];
   await assert.rejects(f.client.publish(approve),/一致/);assert.equal(activity.post,0);assert.equal(activity.push,0);
+});
+
+test('a keyword-bearing no-op cannot create a Cloud verification receipt or unlock publication',async t=>{
+  const f=await fixture(t);f.activity.verificationCommand='/bin/true test';
+  await assert.rejects(f.client.prepare(f.input),/テストまたはビルド/);
+  const job=f.projects.find(f.input.projectId).jobs.find(row=>row.kind==='cloud-verify');
+  assert.equal(job.status,'failed');assert.equal(f.activity.push,0);assert.equal(f.activity.post,0);
 });
 
 test('a stacked Cloud PR uses its verified source and only the explicitly requested local repair runs', async t => {
