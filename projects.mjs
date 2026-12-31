@@ -3,7 +3,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {LocalStore} from './local-store.mjs';
 import {repositorySource} from './project-workspaces.mjs';
 import {checkRepairWorkspace,pushProjectRepair} from './project-repair.mjs';
-import {storedPullTarget, observePull, mergeStoredPull} from './project-github.mjs';
+import {storedPullTarget, observePull} from './project-github.mjs';
 
 const text=(value,max,label)=>{if(typeof value!=='string'||!value.trim()||value.length>max)throw Error(label+'を1〜'+max+'文字で入力してください。');return value.trim();};
 const busy=new Set(['preparing','running','stopping']);
@@ -112,7 +112,7 @@ export class ProjectService extends LocalStore{
  async pullOperation(input, kind, action){
   if(this.closed)throw Error('アプリを終了しています。');
   // Only a stored project+repo+PR can enter the queue. Serialize observations
-  // and merges so a slower pre-merge read never wins over the confirmed write.
+  // so a slower provider read never overwrites a newer result.
   const {id,repoId,number}=input;
   storedPullTarget(this.find(id),repoId,number);
   const key=JSON.stringify([id,repoId,number]),previous=this.pullOperations.get(key);
@@ -125,7 +125,10 @@ export class ProjectService extends LocalStore{
   try{return await promise;}finally{if(this.pullOperations.get(key)?.promise===promise)this.pullOperations.delete(key);}
  }
  refreshPullRequest(input){return this.pullOperation(input,input.includeDelivery===false?'refresh-ci':'refresh',()=>observePull(this,input));}
- mergePullRequest(input){return this.pullOperation(input,'merge',()=>mergeStoredPull(this,input));}
+ async mergePullRequest({id,repoId,number}){
+  storedPullTarget(this.find(id),repoId,number);
+  throw Error('対象ブランチを確認し、GitHubのPR画面でマージしてください。');
+ }
  async configure({id,action}){
   if(!['pause','resume','manual','automatic','pause-repairs','resume-repairs'].includes(action))throw Error('projectの操作を確認してください。');
   await this.mutate(value=>{
