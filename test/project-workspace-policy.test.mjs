@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {githubHelpMessage,normalizedRepositoryRemote,projectCommandEnvironment,projectGithubExecutable,ProjectWorkspaces} from '../project-workspaces.mjs';
+import {githubHelpMessage,normalizedRepositoryRemote,projectCommandEnvironment,projectGithubExecutable,projectPullRequestBody,ProjectWorkspaces} from '../project-workspaces.mjs';
 
 test('Project commands discard inherited Git/SSH overrides and disable external SSH transport',()=>{
  const source={PATH:'/usr/bin:/bin',GH_TOKEN:'fixture-only',GIT_CONFIG_COUNT:'1',GIT_CONFIG_KEY_0:'core.sshCommand',GIT_CONFIG_VALUE_0:'unexpected-command',GIT_CONFIG_PARAMETERS:'unexpected',GIT_CONFIG:'/tmp/untrusted-config',GIT_DIR:'/tmp/other-repo',GIT_WORK_TREE:'/tmp/other-worktree',GIT_SSH_COMMAND:'unexpected-command',SSH_AUTH_SOCK:'/tmp/agent',GCM_INTERACTIVE:'always',NODE_OPTIONS:'--require untrusted',BASH_ENV:'/tmp/startup'};
@@ -52,4 +52,32 @@ test('missing CLI and expired sign-in give a retry path without exposing provide
  await assert.rejects(ws.git(dir,['-c',"alias.readcredential=!printf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill",'readcredential']),{code:'github-cli-missing'});
  await writeFile(gh,"#!/bin/sh\nprintf 'HTTP 401: Bad credentials (fixture diagnostic)\\n' >&2\nexit 1\n",{mode:0o700});
  await assert.rejects(ws.command(ws.gh,['api','user'],dir),error=>error.code==='github-login-required'&&error.message.includes('gh auth login')&&!error.message.includes('fixture diagnostic'));
+});
+
+test('PR bodies accept only fixed verified publication metadata',()=>{
+ const secret='agent-output-must-not-be-published';
+ const body=projectPullRequestBody({commit:'a'.repeat(40),digest:'b'.repeat(64),summary:secret});
+ assert.match(body,/Commit: `a{40}`/);assert.match(body,/Patch SHA-256: `b{64}`/);assert.doesNotMatch(body,new RegExp(secret));
+ assert.throws(()=>projectPullRequestBody({commit:secret}),/コミット/);
+ assert.throws(()=>projectPullRequestBody({digest:secret}),/ダイジェスト/);
+ assert.throws(()=>projectPullRequestBody({commit:{toString:()=> 'a'.repeat(40)}}),/コミット/);
+});
+
+test('local PR publication excludes agent reports and check commands from its fixed body',async t=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'village-pr-body-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const ws=new ProjectWorkspaces(dir),project={id:'project-1',name:'Publish verified change',goal:'User-authored goal'};
+ const repo={id:'r1',github:'sample/project',remote:'https://github.com/sample/project.git',base:'main'};
+ const cwd=path.join(dir,'work');await mkdir(ws.directory(project.id),{recursive:true});await mkdir(cwd);
+ const secret='agent-output-must-not-be-published';let createArgs;
+ ws.git=async(_cwd,args)=>{assert.equal(args[0],'push');return '';};
+ ws.command=async(_file,args)=>{
+  if(args[0]==='pr'&&args[1]==='list')return '[]';
+  if(args[0]==='pr'&&args[1]==='create'){createArgs=args;return 'https://github.com/sample/project/pull/7';}
+  throw Error('Unexpected command');
+ };
+ const url=await ws.publish(project,repo,{workspace:cwd,branch:'village/project-1/verify-r1',output:secret,checks:[{command:'printf '+secret,exitCode:0}]});
+ const bodyFile=createArgs[createArgs.indexOf('--body-file')+1],body=await readFile(bodyFile,'utf8');
+ assert.equal(url,'https://github.com/sample/project/pull/7');assert.equal(body,projectPullRequestBody());
+ assert.doesNotMatch(body,new RegExp(secret));assert.doesNotMatch(body,/User-authored goal/);
+ assert.deepEqual(createArgs.slice(createArgs.indexOf('--base'),createArgs.indexOf('--body-file')),['--base','main','--head','village/project-1/verify-r1','--title','Publish verified change']);
 });
