@@ -23,11 +23,12 @@ function fixture({layout=4,encounter=true}={}){
   const buttons=[1,2,4].map(value=>{const button=new Node();button.dataset.layout=value;return button;});
   const chats=Array.from({length:8},(_,index)=>({id:'chat-'+index,title:'Conversation '+index,status:'idle',messages:[]}));
   const groups=[{id:'first',conversationIds:chats.slice(0,4).map(chat=>chat.id)},{id:'second',conversationIds:chats.slice(4).map(chat=>chat.id)}];
-  const quiet={render(){}};
+  const quiet={render(){}},resultsFor=[];
   const context=vm.createContext({chatText, getLocale, chats,selected:'chat-0',layout,activeEncounter:encounter?{conversationId:'chat-0'}:null,
     view:'chat',pendingView:null,drafts:{'chat-1':'Second saved draft'},groupSelections:new Map(),panels,renderedNavigation:'',
     conversationRenderTimer:0,clearTimeout(){},document:{activeElement:null},CSS:{escape:value=>value},esc:value=>value,
     $:node,$$:()=>buttons,active:()=>false,setText(){},equipment:quiet,contextSharing:quiet,workspaceTabs:quiet,town:quiet,history:quiet,village:quiet,
+    results:{render(){resultsFor.push(context.selected);}},
     chatCaptions:()=>new Map(chats.map(chat=>[chat.id,chat.title])),
     rememberReading(){context.readingPlaces.set(context.selected,{layout:context.layout});},readingPlaces:new Map(),
     syncDraftRole(){},requestAnimationFrame(){},updateComposer(){},persist(){},api(){throw Error('Changing layout must not create conversations');},
@@ -37,7 +38,7 @@ function fixture({layout=4,encounter=true}={}){
     updatePanel(chat){if(!panels.has(chat.id)){const element=new Node();element.dataset.select=chat.id;panels.set(chat.id,{element});}rendered.push(chat.id);return panels.get(chat.id).element;}
   });
   vm.runInContext(renderSource+'\n'+selectSource,context);
-  return {context,node,panels,buttons,chats,rendered};
+  return {context,node,panels,buttons,chats,rendered,resultsFor};
 }
 
 test('a resident-origin conversation respects the existing four-pane workspace',()=>{
@@ -72,7 +73,9 @@ test('talking on the map shows the selected resident and keeps their draft and w
 test('selecting another visible pane changes the composer without replacing panes or losing drafts',()=>{
   const f=fixture();f.context.renderChats();
   const previous=[...f.node('#grid').children];
+  assert.equal(f.resultsFor.at(-1),'chat-0');
   f.context.select('chat-1');
+  assert.equal(f.resultsFor.at(-1),'chat-1');
   assert.equal(f.context.selected,'chat-1');
   assert.equal(f.context.drafts['chat-0'],'First unsent draft');
   assert.equal(f.node('#prompt').value,'Second saved draft');

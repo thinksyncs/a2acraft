@@ -13,6 +13,19 @@ import {cottageModel} from './world-model-descriptors.js';
 export {hash,color,box} from './world-model-primitives.js';
 export {buildingShape} from './world-building-model.js';
 
+// A shared pair of vertices at each turn keeps the dirt continuous without
+// overlap or a separate cylindrical cap for every short sampled section.
+function villageLaneMesh(out,{width,points}){
+ const shade=color('#cbb77b');
+ let previous;
+ for(let i=0;i<points.length;i++){
+  const p=points[i],a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];
+  const dx=b.x-a.x,dz=b.y-a.y,k=width/2/(Math.hypot(dx,dz)||1);
+  const pair=[[p.x-dz*k,.36,p.y+dx*k],[p.x+dz*k,.36,p.y-dx*k]];
+  if(previous)quad(out,previous[0],pair[0],pair[1],previous[1],shade);
+  previous=pair;
+ }
+}
 function road(out, from, to, width, height = 0.16, rounded = false) {
   const dx = to.x - from.x, dz = to.y - from.y, length = Math.hypot(dx, dz);
   if (!length) return;
@@ -300,8 +313,11 @@ export function staticMesh(scene,{separateNature=false}={}) {
     {points: [{x: bounds.left, y: centerY}, {x: bounds.right, y: centerY}], width: 22},
     {points: [{x: centerX, y: bounds.top}, {x: centerX, y: bounds.bottom}], width: 22},
   ];
-  for (const route of roads) for (let i = 1; i < (route.points?.length || 0); i++)
-    road(out, route.points[i - 1], route.points[i], clamp(finite(route.width, 20), 3, 80), finite(route.height, 0.16),route.rounded===true);
+  for (const route of roads) {
+    if(route.kind==='lane'){villageLaneMesh(out,route);continue;}
+    for (let i = 1; i < (route.points?.length || 0); i++)
+      road(out, route.points[i - 1], route.points[i], clamp(finite(route.width, 20), 3, 80), finite(route.height, 0.16),route.rounded===true);
+  }
   for (const building of buildings) buildingMesh(out, building);
   for(const bridge of scene.bridges||[])bridgeMesh(out,bridge);
   for(const item of scene.scenery||[])if(!separateNature||!naturalKind.has(item.kind))sceneryMesh(out,item);

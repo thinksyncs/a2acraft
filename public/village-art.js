@@ -5,9 +5,11 @@ import {VILLAGE_PLACES,VILLAGE_WORLD} from './village-world.js';
 import {biomeLandmarks} from './world-biomes.js';
 import {biomeColorField} from './world-biome-blend.js';
 import {mainAgentLabel} from './village-delegates.js';
-import {drawVillageRoadNetwork, drawRoadNetwork, villageRoadRects} from './world-road-art.js';
+import {meadowPattern,paintMeadowBanks,paintTracks,understory} from './village-meadow.js';
+import {districtLanes} from './village-lanes.js';
+import {drawRoadNetwork} from './world-road-art.js';
 import {constructionCrew, paintConstructionBridges} from './village-construction-art.js';
-import {districtScenery, villageRiverBanks, villageRiverSection, villageBridge, villageOutskirtsGeometry, villageSurroundingsScenery} from './world-terrain.js';
+import {sceneryOutsideClearings, districtScenery, villageRiverBanks, villageRiverSection, villageBridge, villageOutskirtsGeometry, villageSurroundingsScenery} from './world-terrain.js';
 export {drawWorldHydrology,drawWorldHydrologyOutlets,drawWorldBridges} from './world-hydrology-art.js';
 
 // Original canvas artwork. The settlement occupies a 1000 × 640 clearing in a
@@ -16,9 +18,8 @@ const WIDTH=1000,HEIGHT=640;
 const grass=['#718e4c','#789451','#819b55','#6e8a48','#8b9f5c'];
 const clothing=['#cfaa5b','#7895ae','#c36e56','#af8ba3','#789b6c','#e0c7a1','#687b9e','#a6bfb0'];
 const objectLayers={project:0,marker:1,resident:2,adventurer:3,builder:3};
-let cachedBackground=null,cachedHomes=-1;
-let cachedOutskirts=null;
-const outskirtsBounds={left:-700,top:-400,right:1720,bottom:540};
+let cachedBackground=null,cachedHomes=-1,cachedPlots="";
+const outskirtsBounds={left:-700,top:-440,right:1780,bottom:780};
 const surroundingTiles=new Map(),TILE=256,MAX_SURROUNDING_TILES=128;
 const islandBackgrounds=new WeakMap();
 const integer=value=>Number(value)||0;
@@ -46,18 +47,41 @@ function line(ctx,color,x1,y1,x2,y2,width=2){ctx.strokeStyle=color;ctx.lineWidth
 function tree(ctx,x,y,size=1,tone=0){drawMapScenery(ctx,{kind:'tree',x,y,size,tone});}
 function pine(ctx,x,y,size=1){drawMapScenery(ctx,{kind:'pine',x,y,size});}
 function rock(ctx,x,y,size=1){drawMapScenery(ctx,{kind:'rock',x,y,size});}
-function field(ctx,x,y,w=92,h=48,kind=0){
- rect(ctx,'#586d3c',x-4,y-4,w+8,h+8);rect(ctx,'#685c36',x,y,w,h);
- for(let row=5;row<h;row+=9){
-  rect(ctx,'#9a8750',x+3,y+row,w-6,3);
-  for(let col=7;col<w;col+=12){
-   const color=kind?'#b4a15b':'#6d994d';
-   rect(ctx,'#3e6437',x+col-2,y+row-4,7,5);rect(ctx,color,x+col,y+row-6,3,6);
-   if(kind)rect(ctx,'#dfc978',x+col-1,y+row-7,5,3);else rect(ctx,'#93ae5a',x+col-2,y+row-4,6,2);
+function railFence(ctx,points){
+ for(let i=1;i<points.length;i++){
+  const [ax,ay]=points[i-1],[bx,by]=points[i],n=Math.ceil(Math.hypot(bx-ax,by-ay)/16);
+  line(ctx,'#45533055',ax+2,ay+1,bx+2,by+1,4);
+  for(const h of [3,8]){
+   line(ctx,'#78502e',ax,ay-h,bx,by-h,3);
+   line(ctx,'#daad6a',ax,ay-h-1,bx,by-h-1,1.6);
+  }
+  for(let j=0;j<=n;j++){
+   const a=ax+(bx-ax)*j/n,b=ay+(by-ay)*j/n;
+   rect(ctx,'#654129',a-1,b-11,4,13);rect(ctx,'#b88749',a-1,b-11,2,11);rect(ctx,'#f3cc88',a-1,b-12,4,2);
   }
  }
- for(let n=0;n<w;n+=18){rect(ctx,'#c4ae74',x+n,y+h+1,3,8);rect(ctx,'#7a633d',x+n+2,y+h+1,2,8);}
- rect(ctx,'#a48e59',x,y+h+4,w,2);
+}
+function field(ctx,x,y,w=92,h=48,kind=0){
+ const rng=random(cellSeed(x,y,31));
+ polygon(ctx,'#5c7538',[[x-4,y],[x+w,y-5],[x+w+6,y+h],[x,y+h+6]]);
+ rect(ctx,'#795832',x,y,w,h);
+ for(let row=5;row<h;row+=8){
+  line(ctx,'#9c7642',x+2,y+row+1,x+w-2,y+row-1,5);
+  for(let col=4;col<w-2;col+=kind?3:7){
+   const a=x+col+rng()*2,b=y+row+rng()*3-2*col/w;
+   rect(ctx,'#604425',a-1,b-2,5,3);
+   if(kind){
+    const height=5+rng()*5;
+    rect(ctx,'#b1812b',a-1,b-height,3,height);
+    rect(ctx,rng()>.6?'#ffc255':'#e9a93e',a-1,b-height,2,height*.67);
+    rect(ctx,rng()>.6?'#ffdf87':'#ffd15e',a-2,b-height-2,3,4);
+   }else{
+    rect(ctx,'#395726',a-3,b-4,7,5);rect(ctx,'#70a242',a-2,b-6,5,5);
+    rect(ctx,rng()>.5?'#a9cc51':'#91bf45',a-3,b-6,3,3);rect(ctx,'#639038',a+1,b-6,3,3);
+   }
+  }
+ }
+ railFence(ctx,[[x-3,y+3],[x-3,y+h+4],[x+w*.62,y+h+4]]);
 }
 function cottage(ctx,x,y,tone=0){drawMapBuilding(ctx,cottageModel({x,y,tone}));}
 function well(ctx,x,y){
@@ -71,36 +95,9 @@ function well(ctx,x,y){
 }
 
 
-function tavern(ctx,x,y){drawMapBuilding(ctx,facilityModel({id:'tavern',x,y}));}
-
-
-
-function castle(ctx,x,y){drawMapBuilding(ctx,facilityModel({id:'castle',x,y}));}
-function weaponShop(ctx,x,y){drawMapBuilding(ctx,facilityModel({id:'weapon',x,y}));}
-function drawOutskirts(ctx){
- const outskirts=villageOutskirtsGeometry();
- for(const clearing of outskirts.clearings){
-  const {x,y,rx,ry}=clearing,rng=random(clearing.seed);
-  for(let i=0;i<18;i++)rng();
-  polygon(ctx,clearing.color,clearing.points);
-  polygon(ctx,'#8ba05a',clearing.inset);
-  for(let i=0;i<350;i++){
-   const dx=(rng()*2-1)*rx,dy=(rng()*2-1)*ry;
-   if(dx*dx/(rx*rx)+dy*dy/(ry*ry)>.9)continue;
-   rect(ctx,['#829951','#91a560','#869c56'][i%3],x+dx,y+dy,3+rng()*8,2+rng()*3);
-  }
- }
- drawVillageRoadNetwork(ctx,outskirts.roadRects);
- for(const place of VILLAGE_PLACES){
-  if(place.id==='castle')castle(ctx,place.x,place.y);
-  else if(place.id==='weapon')weaponShop(ctx,place.x,place.y);
-  else if(place.id==='tavern')tavern(ctx,place.x,place.y);
- }
- drawTerrainScenery(ctx,outskirts.landmarks);
-}
-
 function drawTerrainScenery(ctx,items){
  for(const item of items){
+  if(item.kind==='tree'||item.kind==='pine')understory(ctx,item.x,item.y,item.size||1);
   if(item.kind==='field')field(ctx,item.x,item.y,item.w,item.h,item.tone);
   else if(item.kind==='cottage')cottage(ctx,item.x,item.y,item.tone);
   else if(item.kind==='well')well(ctx,item.x,item.y);
@@ -141,13 +138,14 @@ function biomePainting(field) {
  return canvas;
 }
 
-export function drawWorldBiomes(ctx,biomes,{left=-Infinity,right=Infinity,top=-Infinity,bottom=Infinity}={}){
+export function drawWorldBiomes(ctx,biomes,{left=-Infinity,right=Infinity,top=-Infinity,bottom=Infinity,meadow=false}={}){
  if(!biomes)return;
  const visible=item=>item.x+item.width>=left&&item.x<=right&&item.y+item.depth>=top&&item.y<=bottom;
  const field=biomeColorField(biomes), painting=field && biomePainting(field);
  if(painting){
   ctx.save();
   ctx.imageSmoothingEnabled=true;
+  if(meadow)ctx.globalAlpha=.82;
   ctx.drawImage(painting,field.left*field.step,field.top*field.step,field.width*field.step,field.height*field.step);
   ctx.restore();
  }else for(const patch of biomes.ground||[])if(visible(patch))rect(ctx,patch.color,patch.x,patch.y,patch.width,patch.depth);
@@ -155,63 +153,124 @@ export function drawWorldBiomes(ctx,biomes,{left=-Infinity,right=Infinity,top=-I
   drawMapScenery(ctx,item);
  }
 }
-function outskirts(ctx){
- if(!cachedOutskirts){
-  // A bounded transparent cache covers all three landmarks and connecting roads.
-  let canvas;const {left,top,right,bottom}=outskirtsBounds,width=right-left,height=bottom-top;
-  if(typeof OffscreenCanvas!=='undefined')canvas=new OffscreenCanvas(width,height);
-  else if(typeof document!=='undefined'){canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;}
-  const context=canvas?.getContext('2d');
-  if(context){context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';context.translate(-left,-top);drawOutskirts(context);cachedOutskirts={canvas,left,top};}
- }
- if(cachedOutskirts)ctx.drawImage(cachedOutskirts.canvas,cachedOutskirts.left,cachedOutskirts.top);
- else drawOutskirts(ctx);
-}
-function drawTerrain(ctx,homes){
- rect(ctx,'#78924f',0,0,WIDTH,HEIGHT);
- const rng=random(58377);
- polygon(ctx,'#6a8749',[[0,38],[120,24],[300,42],[520,28],[740,45],[1000,30],[1000,80],[790,52],[610,77],[360,54],[160,85],[0,55]]);
- polygon(ctx,'#91a460',[[150,120],[360,92],[720,135],[810,300],[760,580],[510,625],[210,580],[135,360]]);
- polygon(ctx,'#839e55',[[140,165],[200,110],[490,122],[730,155],[780,348],[735,600],[360,607],[147,479]]);
- for(let i=0;i<2300;i++){
-  const x=Math.floor(rng()*WIDTH/4)*4,y=Math.floor(rng()*HEIGHT/4)*4;
-  rect(ctx,grass[Math.floor(rng()*grass.length)],x,y,3+Math.floor(rng()*8),2+Math.floor(rng()*5));
- }
- // Shallow banks trace a river independently from the village's grid.
- const {left,right}=villageRiverBanks();
- polygon(ctx,'#b5b58b',left.map(([x,y])=>[x-13,y]).concat(right.map(([x,y])=>[x+13,y])));
- polygon(ctx,'#4d8781',left.map(([x,y])=>[x-4,y]).concat(right.map(([x,y])=>[x+4,y])));
- polygon(ctx,'#477d87',left.concat(right));
- polygon(ctx,'#599ba0',left.map(([x,y])=>[x+9,y]).concat(right.map(([x,y])=>[x-20,y])));
- for(let i=0;i<70;i++){const y=8+i*9,x=villageRiverSection(y).left+20+(i%3)*14;rect(ctx,i%3?'#79b5b0':'#a1ccc0',x,y,8+(i%4)*4,2);}
- // Roads connect every software plot to three broad walking streets.
- drawVillageRoadNetwork(ctx,villageRoadRects());
- // A sheltered public square and a modest timber bridge.
- rect(ctx,'#c1b580',420,386,148,63);rect(ctx,'#d5c695',429,392,130,48);
- for(let y=397;y<439;y+=10)for(let x=434;x<556;x+=15)rect(ctx,'#b4a976',x+(y%20?3:0),y,11,1);
- const bridge=villageBridge;
- rect(ctx,'#4c6353',bridge.x,bridge.y+4,bridge.w,bridge.h+4);rect(ctx,'#907549',bridge.x,bridge.y,bridge.w,bridge.h);
- for(let x=bridge.x+3;x<bridge.x+bridge.w;x+=9){rect(ctx,'#c4a974',x,bridge.y+2,7,32);rect(ctx,'#685539',x+7,bridge.y+2,2,32);}
- for(const y of bridge.railY){rect(ctx,'#755b39',bridge.railX,y,bridge.railWidth,5);for(let x=bridge.railX+4;x<=bridge.railX+bridge.railWidth-8;x+=23)rect(ctx,'#d1b680',x,y-9,4,18);}
- // Gardens and homes are population scenery, never substitute residents.
- drawTerrainScenery(ctx,districtScenery(homes));
- for(let i=0;i<90;i++){
-  const x=175+rng()*590,y=80+rng()*510;
-  if([230,400,570].some(row=>Math.abs(row-y)<27)||[310,630].some(col=>Math.abs(col-x)<30))continue;
-  rect(ctx,'#4d7b3f',x,y,3,4);rect(ctx,i%3?'#e8cc7b':'#e8cfb7',x-1,y-1,3,2);
+function plantBorder(ctx,x,y,n,rng){
+ const colors=['#ffcb64','#fff1bb','#ee9478','#edd7ff'];
+ for(let i=0;i<n;i++){
+  const a=x+i*6,b=y+Math.floor(rng()*5);
+  ellipse(ctx,'#496a3d93',a+1,b+1,5,3);
+  rect(ctx,'#68934d',a-2,b-4,5,4);
+  rect(ctx,'#a6bc64',a-3,b-3,3,2);
+  rect(ctx,colors[(i+Math.floor(rng()*2))%colors.length],a,b-5,3,3);
  }
 }
-function terrain(ctx,population){
+function villageFestival(ctx,homes){
+ const rng=random(9227);
+ for(const points of [
+  [[-487,373],[-470,380],[-442,382]],[[-398,382],[-373,388],[-353,380]],
+  [[-198,449],[-163,451],[-139,460]],[[394,-96],[424,-90],[450,-86],[472,-95]],
+  [[478,-16],[501,-27],[524,-48],[533,-77]],[[1102,386],[1139,376],[1176,349]],
+  [[1267,391],[1294,399],[1332,418]],[[687,449],[730,443],[763,427]],
+  [[374,534],[404,543],[433,557],[462,553]],[[177,243],[205,228],[245,221]],
+  [[459,261],[480,273],[517,272]],[[566,313],[592,303],[612,299]]
+ ])railFence(ctx,points);
+ for(const [x,y] of [[-477,372],[-397,377],[424,-95],[491,-36],[1286,390],[686,442],[442,465],[521,466]]){
+  plantBorder(ctx,x,y,5,rng);
+ }
+ for(const [x,y] of [[368,272],[208,292],[707,280],[529,301],[378,467],[552,510],[689,463],[244,488]]){
+  ellipse(ctx,'#61854040',x,y,35,16);
+  for(let i=0;i<15;i++){
+   const a=x+rng()*58-29,b=y+rng()*22-12;
+   rect(ctx,'#a3b760',a,b+2,4,2);
+   rect(ctx,i%2?'#fff9c3':'#f1b6a9',a,b,2,2);
+  }
+ }
+ // A little rest at the end of the southern footpath.
+ ellipse(ctx,'#a4a75d92',500,647,41,18);
+ ellipse(ctx,'#35493775',500,655,24,6);
+ for(const x of [486,510])rect(ctx,'#67442a',x,642,4,16);
+ for(const y of [637,641,649,652]){
+  rect(ctx,'#734d32',481,y,38,4);rect(ctx,'#cd8f48',481,y,38,2);
+ }
+ for(const x of [455,525])plantBorder(ctx,x,657,4,rng);
+ for(const item of districtScenery(homes))if(item.kind==='cottage'){
+  plantBorder(ctx,item.x-24,item.y+7,3,rng);plantBorder(ctx,item.x+11,item.y+6,3,rng);
+ }
+}
+// The shared walkable road surface also crosses the plaza and the bridge.
+// Paint their topmost details after the road fill, before the walking party.
+function plazaDetails(ctx){
+ rect(ctx,'#b5a172',420,386,148,63);rect(ctx,'#d9c690',423,389,142,57);
+ for(let row=0;row<6;row++)for(let col=0;col<10;col++){
+  rect(ctx,['#c9b780','#cdb988','#d7c594'][(row*3+col*7)%3],425+col*14,391+9*row,13,8);
+ }
+ const b=villageBridge;
+ rect(ctx,'#214d47a3',b.x+4,b.y+7,b.w-4,b.h+2);
+ rect(ctx,'#77583e',b.x,b.y,b.w,b.h);
+ for(let x=b.x+3;x<b.x+b.w;x+=9){
+  rect(ctx,x%2?'#bd8c50':'#cca069',x,b.y,8,b.h);rect(ctx,'#6e5238',x+7,b.y,2,b.h);
+  rect(ctx,'#edc17c',x,b.y+1,1,b.h-2);rect(ctx,'#a87a45',x+4,b.y+x%9+2,1,18);
+  for(const y of [b.y+4,b.y+b.h-5])rect(ctx,'#754c31',x+3,y,2,2);
+ }
+ for(const y of b.railY){
+  rect(ctx,'#6d5239',b.railX,y,b.railWidth,5);rect(ctx,'#c89e67',b.railX,y,b.railWidth,2);
+  for(let x=b.railX+4;x<=b.railX+b.railWidth-8;x+=23)rect(ctx,'#f0cf8a',x,y-3,5,6);
+ }
+ well(ctx,489,414);
+ for(const [x,y] of [[435,380],[552,380],[435,458],[552,458]]){
+  ellipse(ctx,'#50492b66',x+3,y,10,4);
+  rect(ctx,'#725737',x-2,y-39,5,39);rect(ctx,'#bf9861',x-2,y-39,2,38);
+  rect(ctx,'#67482e',x-6,y-39,13,3);rect(ctx,'#67482e',x-5,y-51,11,14);
+  rect(ctx,'#ffce55',x-4,y-50,9,10);rect(ctx,'#fff4ab',x-2,y-49,4,8);
+  polygon(ctx,'#404c50',[[x-9,y-51],[x,y-57],[x+9,y-51]]);
+ }
+ const hues=['#bd5140','#ffe9af','#457881','#e99f4b'];
+ for(let i=0;i<11;i++){
+  const x=437+10.4*i,y=347+12*Math.sin(Math.PI*i/10);
+  line(ctx,'#5a422e',x-3,y-1,x+9,y+2,1);
+  polygon(ctx,hues[i%4],[[x,y],[x+8,y+1],[x+4,y+11]]);
+ }
+}
+// Small glints follow the current. Leave the bridge, banks and static atlas alone.
+function riverLight(ctx,time){
+ const matrix=ctx.getTransform?.();
+ if(matrix?.a>0&&(matrix.e+matrix.a*1000<0||matrix.e+matrix.a*780>ctx.canvas?.width))return;
+ for(let i=0;i<95;i++){
+  const t=i*7.85+time/950,alpha=.55+.45*Math.sin(t);
+  const y=(i*59.53+time*.014)%1860-820;
+  if(y>=370&&y<430)continue;
+  const bank=villageRiverSection(y);
+  const x=bank.left+11+((i*113)%73)/73*(bank.right-bank.left-34);
+  rect(ctx,'#cbfff3a0',x+Math.sin(t)*2,y,alpha*(6+i%10),1.2);
+  if(i%3===0)rect(ctx,'#b3ece7a0',x-3,y+2,4*alpha,1);
+ }
+}
+function drawTerrain(ctx,homes,bitmap=false,plots){
+ const outskirts=villageOutskirtsGeometry();
+ const lanes=[...districtLanes(homes).filter(road=>road.kind==='lane'),...outskirts.roads];
+ if(!bitmap||!paintTracks(ctx,lanes,outskirtsBounds))drawRoadNetwork(ctx,lanes);
+ // An uninterrupted ground layer for the village and its outskirts.
+ villageFestival(ctx,homes);
+ drawTerrainScenery(ctx,[...districtScenery(homes),...outskirts.landmarks].filter(plots.keep).sort((a,b)=>a.y-b.y));
+ plazaDetails(ctx);
+}
+function terrain(ctx,population,plots=emptyPlots){
  const homes=Math.min(12,Math.ceil(Math.max(0,population)/8));
- if(!cachedBackground||cachedHomes!==homes){
-  let canvas;
-  if(typeof OffscreenCanvas!=='undefined')canvas=new OffscreenCanvas(WIDTH,HEIGHT);
-  else if(typeof document!=='undefined'){canvas=document.createElement('canvas');canvas.width=WIDTH;canvas.height=HEIGHT;}
-  const context=canvas?.getContext('2d');
-  if(context){context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';drawTerrain(context,homes);cachedBackground=canvas;cachedHomes=homes;}
+ const {left,top,right,bottom}=outskirtsBounds;
+ if(!cachedBackground||cachedHomes!==homes||cachedPlots!==plots.key){
+  const width=right-left,height=bottom-top;
+  const canvas=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(width,height):globalThis.document?.createElement('canvas');
+  if(canvas){
+   canvas.width=width;canvas.height=height;
+   const ink=canvas.getContext('2d');
+   if(ink){
+    ink.translate(-left,-top);
+    drawTerrain(ink,homes,true,plots);
+    cachedBackground=canvas;cachedHomes=homes;cachedPlots=plots.key;
+   }
+  }
  }
- if(cachedBackground&&cachedHomes===homes)ctx.drawImage(cachedBackground,0,0);
- else drawTerrain(ctx,homes);
+ if(cachedBackground&&cachedHomes===homes&&cachedPlots===plots.key)ctx.drawImage(cachedBackground,left,top);
+ else drawTerrain(ctx,homes,false,plots);
 }
 function cellSeed(x,y,salt=0){return (Math.imul(x,73856093)^Math.imul(y,19349663)^salt)>>>0;}
 function drawSurroundingRiver(ctx,top,bottom){
@@ -246,11 +305,26 @@ function drawSurroundingTile(ctx,tileX,tileY){
 // The survey and navigation use these same village woods in both projections.
 const woodsBounds={left:VILLAGE_WORLD.left-96,right:VILLAGE_WORLD.right+96,
  top:VILLAGE_WORLD.top-96,bottom:VILLAGE_WORLD.bottom+96};
-let woodsBitmap=null;
-function paintVillageWoods(ctx,viewport){
+const emptyPlots={key:'',keep:()=>true};
+const plotCache=new WeakMap();
+function villagePlots(clearings){
+ if(!clearings.length)return emptyPlots;
+ // The semantic layout replaces the array as a unit. Distant settlements
+ // and chat edits with identical footprints need no new valley bitmaps.
+ if(!plotCache.has(clearings)){
+  const nearby=clearings.filter(c=>c.patches?.some(p=>p.left<woodsBounds.right&&p.right>woodsBounds.left&&
+    p.top<woodsBounds.bottom&&p.bottom>woodsBounds.top));
+  plotCache.set(clearings,nearby.length?{
+   key:JSON.stringify(nearby.map(c=>c.patches)),keep:sceneryOutsideClearings(nearby),
+  }:emptyPlots);
+ }
+ return plotCache.get(clearings);
+}
+let woodsBitmap=null,woodsPlots='';
+function paintVillageWoods(ctx,viewport,plots){
  if(viewport&&(viewport.right<woodsBounds.left||viewport.left>woodsBounds.right||
    viewport.bottom<woodsBounds.top||viewport.top>woodsBounds.bottom))return;
- if(viewport&&!woodsBitmap){
+ if(viewport&&(!woodsBitmap||woodsPlots!==plots.key)){
   const width=woodsBounds.right-woodsBounds.left,height=woodsBounds.bottom-woodsBounds.top;
   const canvas=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(width,height):globalThis.document?.createElement('canvas');
   if(canvas){
@@ -258,45 +332,57 @@ function paintVillageWoods(ctx,viewport){
    const ink=canvas.getContext('2d');
    if(ink){
     ink.translate(-woodsBounds.left,-woodsBounds.top);
-    drawIntoTerrainBitmap(()=>drawTerrainScenery(ink,villageSurroundingsScenery(VILLAGE_WORLD)));
-    woodsBitmap=canvas;
+    // putImageData ignores transforms. Rasterize just the surveyed channel
+    // instead of allocating a second RGBA image the size of the entire woods.
+    const banks=villageRiverBanks(woodsBounds.top,woodsBounds.bottom);
+    const left=2*Math.floor(Math.min(...banks.left.map(p=>p[0]))/2)-52;
+    const right=2*Math.ceil(Math.max(...banks.right.map(p=>p[0]))/2)+52;
+    paintMeadowBanks(ink,{...woodsBounds,left,right},left-woodsBounds.left);
+    drawIntoTerrainBitmap(()=>drawTerrainScenery(ink,villageSurroundingsScenery(VILLAGE_WORLD).filter(plots.keep)));
+    woodsBitmap=canvas;woodsPlots=plots.key;
    }
   }
  }
- if(viewport&&woodsBitmap)ctx.drawImage(woodsBitmap,woodsBounds.left,woodsBounds.top);
- else drawTerrainScenery(ctx,villageSurroundingsScenery(VILLAGE_WORLD));
+ if(viewport&&woodsBitmap&&woodsPlots===plots.key)ctx.drawImage(woodsBitmap,woodsBounds.left,woodsBounds.top);
+ else drawTerrainScenery(ctx,villageSurroundingsScenery(VILLAGE_WORLD).filter(plots.keep));
 }
 
-function drawIslandBackgroundScene(ctx,bounds,population,biomes,viewport){
+function drawIslandBackgroundScene(ctx,bounds,population,biomes,clearings,viewport){
  const view=viewport||bounds;
  const left=Math.max(view.left,bounds.left),right=Math.min(view.right,bounds.right),
   top=Math.max(view.top,bounds.top),bottom=Math.min(view.bottom,bounds.bottom);
  if(right<=left||bottom<=top)return;
- rect(ctx,'#78924f',left,top,right-left,bottom-top);
- // Keep grass marks on one grid across the atlas and every close camera crop.
- const step=Math.max(96,Math.ceil(Math.max(bounds.right-bounds.left,bounds.bottom-bounds.top)/80/96)*96);
- for(let y=Math.floor(top/step)*step;y<bottom;y+=step)for(let x=Math.floor(left/step)*step;x<right;x+=step){
-  const seed=cellSeed(x,y,72619);
-  rect(ctx,grass[seed%grass.length],x+seed%53,y+(seed>>>6)%43,8,3);
+ const meadow=viewport&&meadowPattern(ctx);
+ rect(ctx,meadow||'#78924f',left,top,right-left,bottom-top);
+ if(!meadow){
+  // The small overview needs only the larger flecks, never a full-size tile.
+  const step=Math.max(96,Math.ceil(Math.max(bounds.right-bounds.left,bounds.bottom-bounds.top)/80/96)*96);
+  for(let y=Math.floor(top/step)*step;y<bottom;y+=step)for(let x=Math.floor(left/step)*step;x<right;x+=step){
+   const seed=cellSeed(x,y,72619);
+   rect(ctx,grass[seed%grass.length],x+seed%53,y+(seed>>>6)%43,8,3);
+  }
  }
  drawSurroundingRiver(ctx,top,bottom);
- drawWorldBiomes(ctx,biomes,view);
- paintVillageWoods(ctx,viewport);
- if(!viewport||right>0&&left<WIDTH&&bottom>0&&top<HEIGHT)terrain(ctx,population);
- if(!viewport)drawOutskirts(ctx);
- else if(right>outskirtsBounds.left&&left<outskirtsBounds.right&&bottom>outskirtsBounds.top&&top<outskirtsBounds.bottom)outskirts(ctx);
+ drawWorldBiomes(ctx,biomes,{...view,meadow});
+ // Grade the lot before adding roads and river banks. The apron of a
+ // resident's lot can extend beyond the house as far as the market road.
+ if(clearings.length)drawWorldSettlement(ctx,{clearings},{...view,layer:'ground',meadow});
+ const plots=villagePlots(clearings);
+ paintVillageWoods(ctx,viewport,plots);
+ if(!viewport)drawTerrain(ctx,Math.min(12,Math.ceil(Math.max(0,population)/8)),false,plots);
+ else if(right>outskirtsBounds.left&&left<outskirtsBounds.right&&bottom>outskirtsBounds.top&&top<outskirtsBounds.bottom)terrain(ctx,population,plots);
 }
 
 // One bounded bitmap replaces hundreds of detailed terrain tiles at overview.
 // Coast contents also invalidate it when a live island keeps the same identity.
 // Camera position and frame time never regenerate the terrain.
-export function drawVillageIslandBackground(ctx,island,{population=0,biomes,viewport}={}){
+export function drawVillageIslandBackground(ctx,island,{population=0,biomes,viewport,clearings=[]}={}){
  const bounds=island.bounds;
  // At walking distance a stretched overview would blur the other half of a
  // river or forest as soon as it crosses the detailed district boundary.
- if(viewport?.zoom>=.25){drawIslandBackgroundScene(ctx,bounds,population,biomes,viewport);return;}
+ if(viewport?.zoom>=.25){drawIslandBackgroundScene(ctx,bounds,population,biomes,clearings,viewport);return;}
  const homes=Math.min(12,Math.ceil(Math.max(0,population)/8));
- const shape=JSON.stringify([bounds,island.coast,island.landPatches,biomes]);
+ const shape=JSON.stringify([bounds,island.coast,island.landPatches,biomes,clearings]);
  let cached=islandBackgrounds.get(island);
  if(!cached||cached.homes!==homes||cached.shape!==shape){
   const width=bounds.right-bounds.left,height=bounds.bottom-bounds.top,scale=Math.min(1,1400/Math.max(width,height));
@@ -307,12 +393,12 @@ export function drawVillageIslandBackground(ctx,island,{population=0,biomes,view
   if(context){
    const sx=canvas.width/width,sy=canvas.height/height;
    context.setTransform(sx,0,0,sy,-bounds.left*sx,-bounds.top*sy);context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
-   drawIntoTerrainBitmap(()=>drawIslandBackgroundScene(context,bounds,population,biomes));
+   drawIntoTerrainBitmap(()=>drawIslandBackgroundScene(context,bounds,population,biomes,clearings));
    cached={canvas,homes,shape};islandBackgrounds.set(island,cached);
   }
  }
  if(cached)ctx.drawImage(cached.canvas,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top);
- else drawIslandBackgroundScene(ctx,bounds,population,biomes);
+ else drawIslandBackgroundScene(ctx,bounds,population,biomes,clearings);
 }
 
 // Draw this before drawVillageWorld, with the same camera transform. The map's
@@ -511,12 +597,38 @@ export function drawVillageConversationFocus(ctx,options){
  ctx.restore();return markers;
 }
 
-export function drawVillageWorld(ctx,{time=0,residents=[],projects=[],population=0,selectedId=null,motion=true,squads=[],protagonist=null,outskirtsVisible=true,terrainVisible=true,delegates=null,roads=[],clearings=[],construction=null}={}){
+// A short garden path ends at the patrol point. It sits on the reserved
+// dry plot beneath the route layer, leaving the working entrance unobstructed.
+function doorstep(ctx,item,view){
+ if(item.x+72<view.left||item.x-72>view.right||item.y+56<view.top||item.y>view.bottom)return;
+ const model=projectModel(item),x=model.x,y=model.y+model.depth/2;
+ const rng=random(cellSeed(x,y,682));
+ for(let i=0;i<5;i++){
+  const a=x-10+rng()*4,b=y+i*8,w=16+rng()*4;
+  rect(ctx,'#5557339c',a+1,b+2,w,7);
+  rect(ctx,i%2?'#b4a379':'#c1af87',a,b,w,6);
+  rect(ctx,'#e6d4a5',a+1,b,w-3,1.5);
+ }
+ if(item.stage==='complete'){
+  for(const a of [x-45,x+20])plantBorder(ctx,a,y+11,5,rng);
+ }
+}
+
+export function drawVillageWorld(ctx,{time=0,residents=[],projects=[],population=0,selectedId=null,motion=true,squads=[],protagonist=null,outskirtsVisible=true,terrainVisible=true,backgroundPainted=false,viewport,delegates=null,roads=[],clearings=[],construction=null}={}){
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
- if(terrainVisible){terrain(ctx,population);if(outskirtsVisible)outskirts(ctx);}
- drawWorldSettlement(ctx,{clearings},{layer:'ground'});
- drawRoadNetwork(ctx,construction?.roads.length?[...roads,...construction.roads]:roads,{edgeWidth:35,width:25});
+ if(terrainVisible&&!backgroundPainted)terrain(ctx,population);
+ if(terrainVisible&&motion&&outskirtsVisible)riverLight(ctx,time);
+ const close=viewport?.zoom>=.25;
+ drawWorldSettlement(ctx,{clearings},{...viewport,layer:'ground',meadow:close&&clearings.length?meadowPattern(ctx):null});
+ if(close)for(const item of projects)doorstep(ctx,item,viewport);
+ const additions=roads.filter(r=>!['lane','square','bridge'].includes(r.kind));
+ if(construction?.roads.length)additions.push(...construction.roads);
+ drawRoadNetwork(ctx,additions,{edgeWidth:35,width:25});
+ if(terrainVisible&&additions.length&&(!viewport||viewport.left<970&&viewport.right>410&&viewport.top<470&&viewport.bottom>310))plazaDetails(ctx);
  if(construction)paintConstructionBridges(ctx,construction.bridges);
+ // Never bake the facades under the second road pass. Keep the doorsteps
+ // and the full-resolution roofs visible even when the ground is cached.
+ if(outskirtsVisible&&(terrainVisible||roads.length))for(const place of VILLAGE_PLACES)drawMapBuilding(ctx,facilityModel(place));
  const clock=motion?time:0;
  const groups=Array.isArray(squads)?[...squads]:[];
  if(protagonist&&!groups.some(squad=>squad.id===protagonist.id||protagonist.activityId&&squad.id===protagonist.activityId))groups.push({...protagonist,isProtagonist:true});
@@ -545,7 +657,7 @@ export function drawVillageWorld(ctx,{time=0,residents=[],projects=[],population
 // A settlement is a set of dry, terrain-shaped clearings and landmarks. The
 // project map owns the shared river and street network; no 1000x640 stamp is
 // painted here. The optional layers let roads sit below buildings and trees.
-export function drawWorldSettlement(ctx,settlement,{left=-Infinity,right=Infinity,top=-Infinity,bottom=Infinity,layer='all'}={}){
+export function drawWorldSettlement(ctx,settlement,{left=-Infinity,right=Infinity,top=-Infinity,bottom=Infinity,layer='all',meadow=null}={}){
  if(!settlement)return;
  const visible=(x,y,rx=0,ry=rx)=>x+rx>=left&&x-rx<=right&&y+ry>=top&&y-ry<=bottom;
  if(layer!=='scenery')for(const clearing of settlement.clearings||[]){
@@ -556,14 +668,20 @@ export function drawWorldSettlement(ctx,settlement,{left=-Infinity,right=Infinit
    const color=clearing.color||'#829650';
    if(typeof clearing.id==='string'&&clearing.id.startsWith('conversation-clearing:')){
     // The three strips reserve exactly the same dry ground as the 3D mesh.
-    // Bring the meadow back to the surrounding grass tone before its edge.
+    // Reuse the meadow at its original world scale through the whole lot.
+    // The soft tint then fades back to the same grass at each outer edge.
     const loX=Math.min(...clearing.patches.map(p=>p.left)),hiX=Math.max(...clearing.patches.map(p=>p.right));
     const loY=Math.min(...clearing.patches.map(p=>p.top)),hiY=Math.max(...clearing.patches.map(p=>p.bottom));
     const rx=(hiX-loX)/2,ry=(hiY-loY)/2,cx=loX+rx,cy=loY+ry;
     if(Number.isFinite(cx)&&Number.isFinite(cy)&&rx>0&&ry>0){
+     if(meadow)for(const p of visiblePatches)rect(ctx,meadow,p.left,p.top,p.right-p.left,p.bottom-p.top);
      ctx.save();ctx.translate(cx,cy);ctx.scale(rx,ry);
      const fade=ctx.createRadialGradient?.(0,0,0,0,0,1);
-     if(fade?.addColorStop){fade.addColorStop(0,color);fade.addColorStop(.86,'#78924f');fade.addColorStop(1,'#78924f');}
+     if(fade?.addColorStop){
+      fade.addColorStop(0,color);
+      if(meadow){fade.addColorStop(1,'#78924f00');ctx.globalAlpha=.45;}
+      else{fade.addColorStop(.86,'#78924f');fade.addColorStop(1,'#78924f');}
+     }
      ctx.fillStyle=fade?.addColorStop?fade:color;
      for(const p of visiblePatches)ctx.fillRect((p.left-cx)/rx,(p.top-cy)/ry,(p.right-p.left)/rx,(p.bottom-p.top)/ry);
      ctx.restore();continue;

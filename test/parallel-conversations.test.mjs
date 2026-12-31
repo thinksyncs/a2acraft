@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {moduleFixture} from './modules-fixture.mjs';
+import {authorizeWork,moduleFixture} from './modules-fixture.mjs';
 
 test('two interactive work chats own separate turns, work directories, messages and stop targets', async t => {
   const f = await moduleFixture(t, {localWork:true, holdTurnCompletions:true});
   const [a,b] = f.chats;
   const send = (chat, text, requestId) => f.post('send', {id:chat.id, text, requestId, model:'fixture-model'});
-  assert.equal((await f.post('conversation-mode', {id:a.id, mode:'work'})).status, 200);
+  assert.equal((await authorizeWork(f,a.id)).status, 200);
   assert.equal((await send(a, 'Prepare the design', 'design')).status, 200);
-  assert.equal((await f.post('conversation-mode', {id:b.id, mode:'work'})).status, 200);
+  assert.equal((await authorizeWork(f,b.id)).status, 200);
   assert.equal((await send(b, 'Test the map', 'map')).status, 200);
   const active = await f.state();
   const first = active.conversations.find(c=>c.id===a.id), second = active.conversations.find(c=>c.id===b.id);

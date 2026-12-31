@@ -6,11 +6,11 @@
   <meta name="description" content="$summary">
   <meta property="og:title" content="$title">
   <meta property="og:description" content="$summary">
-  <meta property="og:image" content="https://thinksyncs.github.io/a2acraft/media/poster-demo.jpg?v=chat-births">
+  <meta property="og:image" content="https://thinksyncs.github.io/a2acraft/media/$poster?v=$cache_key">
   <title>$title</title>
   <link rel="icon" href="${prefix}media/icon.png">
-  <link rel="stylesheet" href="${prefix}film.css">
-  <script src="${prefix}film.js" defer></script>
+  <link rel="stylesheet" href="${prefix}film.css?v=$cache_key">
+  <script src="${prefix}film.js?v=$cache_key" defer></script>
   <link rel="canonical" href="https://thinksyncs.github.io/a2acraft/${language_dir}download/">
   <link rel="alternate" hreflang="ja" href="https://thinksyncs.github.io/a2acraft/download/">
   <link rel="alternate" hreflang="en" href="https://thinksyncs.github.io/a2acraft/en/download/">
@@ -40,35 +40,59 @@
             <span>$sample_hint</span>
           </div>
         </div>
+        <a class="play-film" href="#demo">
+          <span class="play-icon" aria-hidden="true">▶</span>
+          $watch <time datetime="PT40S">0:40</time>
+        </a>
       </div>
     </section>
     <div class="wrap details-grid">
-      <section id="demo" class="film" aria-labelledby="film">
-        <h2 id="film">$film_title</h2>
-        <p class="section-intro">$film_description</p>
-        <video id="demo-player" controls playsinline preload="none" width="1280" height="720"
-               poster="${prefix}media/poster-demo.jpg?v=chat-births" aria-label="$video_label">
-          <source src="${prefix}media/$film_file?v=chat-births" type="video/mp4">
-          <track kind="captions" src="${prefix}media/demo-ja.vtt?v=chat-births" srclang="ja" label="日本語"$ja_default>
-          <track kind="captions" src="${prefix}media/demo-en.vtt?v=chat-births" srclang="en" label="English"$en_default>
-          <a href="${prefix}media/$film_file?v=chat-births">$download</a>
-        </video>
-        <div class="scene-links links" role="group" aria-label="$scenes">
-          <a href="${prefix}media/$film_file?v=chat-births#t=50" data-start="50"><time datetime="PT50S">0:50</time> $market_birth</a>
-          <a href="${prefix}media/$film_file?v=chat-births#t=117" data-start="117"><time datetime="PT1M57S">1:57</time> $light_birth</a>
+      <section id="demo" class="film" aria-label="$demo_link">
+        <div class="film-switch" role="group" aria-label="$film_choice">
+          <a href="#demo">$short_label</a>
+          <a href="#walkthrough">$full_label</a>
         </div>
-        <div class="film-foot">
-          <span>$film_info</span>
-          <details class="film-links">
-            <summary>$film_downloads</summary>
-            <div class="links">
-              <a href="${prefix}media/$film_file?v=chat-births" download>$download</a>
-              <a href="${prefix}media/demo-ja.vtt?v=chat-births" lang="ja" download>日本語字幕（VTT）</a>
-              <a href="${prefix}media/demo-en.vtt?v=chat-births" lang="en" download>English captions (VTT)</a>
-            </div>
-          </details>
+        <div data-film="demo">
+          <h2 id="film">$trailer_title</h2>
+          <p class="section-intro">$trailer_description</p>
+          <video id="trailer-player" controls playsinline preload="none" width="1280" height="720"
+                 poster="${prefix}media/$poster?v=$cache_key" aria-labelledby="film">
+            <source src="$short_url" type="video/mp4">
+            <track kind="captions" src="${prefix}media/live-${lang}.vtt?v=$cache_key" srclang="$lang" label="$caption_label">
+            <a href="$short_url">$short_label (MP4)</a>
+          </video>
+          <div class="scene-links links" role="group" aria-label="$scenes">
+            $short_chapters
+          </div>
+          <div class="film-edition"><span>$film_info · $voice_credit</span><a href="$other_trailer">$other_audio</a></div>
         </div>
-        <div class="film-edition"><span>$voice_credit</span><a href="$other_film">$other_audio</a></div>
+        <div id="walkthrough" data-film="walkthrough">
+          <h2 id="tour-title">$film_title</h2>
+          <p class="section-intro">$film_description</p>
+          <video id="demo-player" controls playsinline preload="none" width="1280" height="720"
+                 poster="${prefix}media/$poster?v=$cache_key" aria-labelledby="tour-title">
+            <source src="$full_url" type="video/mp4">
+            <track kind="captions" src="${prefix}media/live-tour-${lang}.vtt?v=$cache_key" srclang="$lang" label="$caption_label">
+            <a href="$full_url">$full_label (MP4)</a>
+          </video>
+          <div class="scene-links links" role="group" aria-label="$scenes">
+            $full_chapters
+          </div>
+          <div class="film-edition"><span>$film_info · $voice_credit</span><a href="$other_film">$other_audio</a></div>
+        </div>
+        <p class="footage-note">$source_note</p>
+        <details class="film-links">
+          <summary>$film_downloads</summary>
+          <div class="links">
+            <a href="$short_url" download>$short_label (MP4)</a>
+            <a href="$full_url" download>$full_label (MP4)</a>
+            <a href="${prefix}media/live-ja.vtt?v=$cache_key" download>$short_label · $japanese_captions (VTT)</a>
+            <a href="${prefix}media/live-en.vtt?v=$cache_key" download>$short_label · $english_captions (VTT)</a>
+            <a href="${prefix}media/live-tour-ja.vtt?v=$cache_key" download>$full_label · $japanese_captions (VTT)</a>
+            <a href="${prefix}media/live-tour-en.vtt?v=$cache_key" download>$full_label · $english_captions (VTT)</a>
+          </div>
+        </details>
+        <p class="read-next links"><a href="${prefix}night/?lang=$lang">$night_link →</a></p>
       </section>
       <section class="install" aria-labelledby="install">
         <h2 id="install">$install_title</h2>
@@ -77,12 +101,17 @@
           <li>$move</li>
           <li>$launch</li>
         </ol>
+        <p><strong>v$version</strong> · $release_highlights</p>
         <p>$verified</p>
         <p>$compatibility</p>
         <div class="links">
           <a href="$mac_download">$download_mac (ZIP)</a>
           <a href="$release_url">$release_notes</a>
         </div>
+        <details class="zip-hash">
+          <summary>ZIP · SHA-256</summary>
+          <code>$mac_sha256</code>
+        </details>
       </section>
     </div>
   </main>

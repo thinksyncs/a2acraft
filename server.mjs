@@ -6,6 +6,8 @@ import {readFile,writeFile,mkdir,rename,realpath} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {randomUUID,timingSafeEqual,createHash} from 'node:crypto';
+import {createResponsesChat,bindDesktopResponsesCredential,bindDesktopGeminiCredential} from './responses-chat.mjs';
+import {createGeminiChat} from './gemini-chat.mjs';
 import {checkPlan} from './policy.mjs';
 import {deliverSend} from './send-delivery.mjs';
 import {buildResidentContext} from './public/resident-companions.js';
@@ -15,7 +17,8 @@ import {villageChatIdentity} from './public/village-model.js';
 import {teamChatRecipient} from './public/village-team-chat.js';
 import {assertVillageInvitation} from './public/village-initiative.js';
 import {ensureAgentWorkspace,standingAgentInstructions} from './codex-workspace-policy.mjs';
-import {ConversationWorkspaces,resolveWorkspaceDirectory} from './conversation-workspace.mjs';
+import {ResidentWork,previewHeaders} from './resident-work.mjs';
+import {CastlePermits,ConversationWorkspaces,resolveWorkspaceDirectory,restoreWorkPermission} from './conversation-workspace.mjs';
 import {prepareCodexLaunch,verifyIsolatedConfig,verifyThreadPermissions,threadPermissionRequest} from './codex-launch.mjs';
 import {checkCodexReadiness} from './codex-readiness.mjs';
 import {TerminalSessions} from './terminal.mjs';
@@ -31,9 +34,12 @@ import {TeamsDraftStore} from './teams-drafts.mjs';
 import {TodoStore} from './todos.mjs';
 import {EncounterRunner} from './encounter-runner.mjs';
 import {ResidentTwinService} from './resident-twin-service.mjs';
+import {question,voice} from './resident-voice.mjs';
+import {familyView,transitionFamily,voicePlan} from './resident-family.mjs';
 import {AdventureStore,adventureRequest} from './adventure.mjs';
 import {DiscoveryStore} from './discovery-store.mjs';
 import {agentExchange} from './agent-exchange.mjs';
+import {VillageCouncil} from './village-council.mjs';
 import {VillageStore} from './village.mjs';
 import {ProjectService} from './projects.mjs';
 import {ProjectCloud} from './project-cloud.mjs';
@@ -61,6 +67,12 @@ import {createRequire} from 'node:module';
 // Fixed identifiers only: never emit paths, saved content or provider output.
 function startupStage(stage){if(process.connected)process.send({type:'startup-progress',stage},()=>{});}
 startupStage('storage');
+const apiOptions={macKeychain:process.env.A2ACRAFT_DESKTOP_RESPONSES_KEYCHAIN==='1'};
+const responsesChat=createResponsesChat(process.env.A2ACRAFT_OPENAI_API_KEY,undefined,apiOptions);
+const geminiChat=createGeminiChat(process.env.A2ACRAFT_GEMINI_API_KEY,undefined,apiOptions);
+delete process.env.A2ACRAFT_GEMINI_API_KEY;
+delete process.env.A2ACRAFT_DESKTOP_RESPONSES_KEYCHAIN;
+delete process.env.A2ACRAFT_OPENAI_API_KEY;
 const root=path.dirname(fileURLToPath(import.meta.url)), requestedData=process.env.CHAT_UI_DATA_DIR?path.resolve(process.env.CHAT_UI_DATA_DIR):path.join(root,'.data');
 await mkdir(requestedData,{recursive:true,mode:0o700});
 const data=await realpath(requestedData),workspace=resolveWorkspaceDirectory(data,process.env.CHAT_UI_WORKSPACE_DIR);
@@ -93,6 +105,7 @@ try {
  if(error.code!=='ENOENT')throw Error('会話データを読み込めません。conversations.jsonを保持したまま起動を停止しました。バックアップからの復元またはファイルの確認が必要です。',{cause:error});
 }
 for(const c of conversations) if(['running','starting','stopping'].includes(c.status)) { c.status='failed'; c.error='サーバーが再起動しました。前の処理の終了状態は未確認です。'; }
+for(const chat of conversations) restoreWorkPermission(chat);
 const recoveredDelegations=conversations.map(c=>markAgentDelegationUnknown(c)).some(Boolean);
 durableConversations=structuredClone(conversations);
 let writing=Promise.resolve();
@@ -186,12 +199,64 @@ function persistResidentDialogue(pair,dialogue,isCurrent,locale){
  });
  return writing;
 }
+function familyChildChat(family,child,now){
+ const chat=newConversation(child.title,conversations.length);
+ // Only the new question is conversation content. Keep the diary on its
+ // owner's record and never spread parent settings, messages or permissions.
+ const messages=[{id:randomUUID(),role:'assistant',text:child.question,createdAt:now,origin:'resident-twin',residentQuestion:true}];
+ Object.assign(chat,{id:family.childId,locale:child.locale,createdAt:now,updatedAt:now,messages,
+  chatGroup:groupMetadata({id:randomUUID(),title:chat.title},groupsFor(conversations).revision+1),
+  familyOriginId:family.id,familyTraits:child.traits,
+  residentTwin:{key:child.key,topic:child.topic,sourceIds:[...family.parentIds],sources:child.sources,
+   method:'family-diary',question:child.question,createdAt:now},
+  migration:{source:'resident-twin',method:'resident-twin',sourceDigest:historyDigest(messages),contextSent:false,shareApproved:false}});
+ assignCharacterNames([...conversations.map(({characterName})=>({characterName})),chat],{locale:child.locale});
+ return chat;
+}
+async function persistResidentFamily(input){
+ // Test every lesson before queueing a write. The revision is checked again
+ // in the queue, so a concurrent save invalidates this candidate.
+ if(input.action==='teachVoice'||input.action==='learnParent'){
+  const {family}=transitionFamily(conversations,input,{now:Date.now()});
+  await voice(family.voiceLessons);
+ }
+ // Check revision and source evidence *inside* the regular chat write queue.
+ // A committed page and a newborn must always be in the same snapshot.
+ const update=writing.catch(()=>{}).then(async()=>{
+  const now=Date.now();
+  const {family,child}=transitionFamily(conversations,input,{now,familyId:randomUUID(),childId:randomUUID()});
+  const owner=conversations.find(chat=>family?chat.id===family.parentIds[0]:chat.family?.id===input.id);
+  const next={...owner};
+  if(family)next.family=family;
+  else{delete next.family;next.familyEpoch=(owner.familyEpoch??0)+1;}
+  const snapshot=conversations.map(chat=>chat===owner?next:chat);
+  const born=child?familyChildChat(family,child,now):null;
+  if(born)snapshot.push(born);
+  try{await writeConversations(snapshot);}
+  catch{throw Error('Could not save the diary. / 交換日記を保存できませんでした。');}
+  // Keep live chat identities and unrelated updates made while I/O was pending.
+  if(family)owner.family=family;
+  else{delete owner.family;owner.familyEpoch=next.familyEpoch;}
+  if(born){
+   conversations.push(born);
+   residentTwin.lastChatId=born.id;residentTwin.lastCreatedAt=now;
+   broadcast('conversation',born);broadcast('chat-groups',groupsFor(conversations));
+   queueActivitySync();
+  }
+  broadcast('conversation',owner);emit();
+  return familyView(conversations);
+ });
+ // A stale diary request must not make unrelated readers of the write
+ // barrier (e.g. the inbox) fail. The original caller still gets the error.
+ writing=update.then(()=>{},()=>{});
+ return update;
+}
 function hasImportedHistory(id){return conversations.some(c=>c.migration?.sourceThreadId===id||c.threadId===id||c.threadRecovery?.fromThreadId===id);}
 const historyImportIds=new Set();
 const localInference=createLocalInference();
 const activeLocalTurns=new Map();
 const historyDigest=messages=>createHash('sha256').update(JSON.stringify(messages.filter(m=>['user','assistant'].includes(m.role)).map(({role,text})=>({role,text})))).digest('hex');
-const canRefreshHistory=chat=>chat.migration?.contextSent===false&&!chat.localModel&&!chat.threadId&&!['starting','running','stopping'].includes(chat.status);
+const canRefreshHistory=chat=>chat.migration?.contextSent===false&&!chat.localModel&&!chat.threadId&&!chat.messages.some(message=>message.origin==='gemini'||message.origin==='responses')&&!['starting','running','stopping'].includes(chat.status);
 function importHistories(histories,method,{archived=false,locale='ja'}={}){
  writing=writing.catch(()=>{}).then(async()=>{
   if(Buffer.byteLength(JSON.stringify(histories))>32*1024*1024)throw Error('選択した履歴は32 MiBを超えています。件数を減らして取り込んでください。');
@@ -242,15 +307,16 @@ function importHistories(histories,method,{archived=false,locale='ja'}={}){
 const state={practice,executionMode:'local',connected:false,account:null,limits:null,models:[],updatedAt:null,error:null,login:null};
 let executionRevision=0;
 const localModeReason='ローカルモードではクラウドAIを実行しません。オンラインで実行するには接続設定で切り替えてください。';
+const codexUnavailable=()=>state.executionMode==='responses'?'Responses API · Codex features are disabled.':localModeReason;
 const localRpcMethods=new Set([
  'initialize','config/read','configRequirements/read','thread/list','thread/read','thread/turns/list','thread/items/list',
  'account/read','account/rateLimits/read','account/login/start','account/login/cancel','account/logout','model/list','turn/interrupt'
 ]);
 function modelPolicy(){
- return state.executionMode==='online'?checkPlan(state.account,state.limits):{ok:false,reason:localModeReason};
+ return state.executionMode==='online'?checkPlan(state.account,state.limits):{ok:false,reason:codexUnavailable()};
 }
 function requireOnline(){
- if(state.executionMode!=='online')throw Error(localModeReason);
+ if(state.executionMode!=='online')throw Error(codexUnavailable());
 }
 function conversationActive(chat){return ['starting','running','stopping'].includes(chat.status);}
 // A turn may finish streaming before the reply to turn/start and its delivery receipt are saved.
@@ -265,7 +331,7 @@ const boardStops=new Set();
 const scheduledStops=new Set(),scheduledQuotaStops=new Map(),scheduledRuntime=new Map();
 function broadcast(type,payload){for(const res of clients)res.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);}
 function sharedExecutionBusy(){return encounters.active||Boolean(projects?.active.size)||boardBusy()||hasScheduledRun()||Boolean(scheduledStarting)||Boolean(teamsWaiter)||Boolean(generationWaiter)||startingTodo||parties.active;}
-function publicState(){const sharedBusy=sharedExecutionBusy();return {...state,sharedExecutionBusy:sharedBusy,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),workQuestPlanning:generationWaiter?.kind==='plan',active:sharedBusy||anyConversationBusy()};}
+function publicState(){const sharedBusy=sharedExecutionBusy();return {...state,geminiModel:geminiChat.model,sharedExecutionBusy:sharedBusy,residentTwin:residentTwin?.public()||null,agentBoard:agentBoard?.public()||{revision:0,count:0},world:world?.public()||null,projects:projects?.public()||{version:1,revision:0,items:[],concurrency:2,activeCount:0},persistenceError,policy:modelPolicy(),chatGroups:groupsFor(conversations),party:parties.public(),adventure:adventure.public(),discoveries:discoveries.public(),village:village.public(),plugins:plugins.public(),teams:teams.public(),teamsDrafts:teamsDrafts.public(),todos:todos.public(),media:media.public(),inbox:inbox.public(),schedules:schedules.public(),reports:reports.public(),boardDispatch:boardPublic(),encounters:encounters.public(),councilRevision:council.value.revision,workQuestPlanning:generationWaiter?.kind==='plan',active:sharedBusy||anyConversationBusy()};}
 function emit(){broadcast('state',publicState());}
 function changed(c){c.updatedAt=Date.now();if(['completed','failed','cancelled'].includes(c.status)&&c.activity&&!c.activity.completedAt)c.activity.completedAt=c.updatedAt;const saved=save();broadcast('conversation',c);if(['completed','failed','cancelled'].includes(c.status))saved.then(()=>{residentTwin?.conversationSettled(c);queueActivitySync();if(c.project||world?.value.links[c.id])world?.observe().catch(()=>{});}).catch(()=>{});return saved;}
 startupStage('local-stores');
@@ -292,9 +358,14 @@ const encounters=await new EncounterRunner({
  write:async value=>{await writeFile(encounterFile+'.tmp',JSON.stringify(value),{mode:0o600});await rename(encounterFile+'.tmp',encounterFile);},
  turn:runEncounterTurn,createTask:dispatchEncounterTodo,onChange:value=>broadcast('encounters',value),onIdle:emit
 }).load();
+const council=await new VillageCouncil(data,()=>({
+ chats:durableConversations,encounters:encounters.state.encounters,items:todos.value.items
+}),()=>emit()).load();
 const media=await new MediaStore(data,value=>broadcast('media',value)).load();
 let proc,ready,seq=0,authVersion=0,loginFailure=null,readinessPending=null,codexRequirements=null; const pending=new Map(),resumed=new Map();
+const castlePermits=new CastlePermits();
 const conversationWorkspaces=new ConversationWorkspaces({directory:workspace,save,changed:c=>broadcast('conversation',c),guard:chat=>closing||sharedExecutionBusy()||parties.unfinished||submittingTurns.has(chat.id)});
+const residentWork = new ResidentWork(conversationWorkspaces, id => conversations.find(chat => chat.id === id));
 let skillCatalog=null;
 async function availableSkills(forceReload=false){
  if(!state.connected||state.account?.type!=='chatgpt')throw Error('Codexに接続・ログインしてからお店を開いてください。');
@@ -326,7 +397,7 @@ function skillInput(skills){return skills.map(({name,path})=>({type:'skill',name
 function consumeShot(c,skills){if(skills.some(skill=>skill.singleUse&&skill.id===c.armedSkillId))c.armedSkillId=null;}
 function rpc(method,params={}){return new Promise((resolve,reject)=>{
  // Check immediately before dispatch as mode may change across any earlier await.
- if(state.executionMode!=='online'&&!localRpcMethods.has(method))return reject(Error(localModeReason));
+ if(state.executionMode!=='online'&&!localRpcMethods.has(method))return reject(Error(codexUnavailable()));
  if(!proc?.stdin?.writable)return reject(Error('Codexに接続していません。'));
  const original=params;
  if(['thread/start','thread/resume','thread/fork'].includes(method))params=threadPermissionRequest(params,codexRequirements);
@@ -339,6 +410,35 @@ function rpc(method,params={}){return new Promise((resolve,reject)=>{
  const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error(`${method}: 応答がありません。`));},30000);
  pending.set(id,{resolve:accept,reject,timer});proc.stdin.write(JSON.stringify({id,method,params})+'\n');
 });}
+// A failed or interrupted Codex turn may leave visible text. A later
+// success must not turn a fragment into a diary milestone or a reply.
+function tracksDiaryTurns(c){
+ return c.familyOriginId||conversations.some(({family})=>family?.consultation?.parentId===c.id||
+  (family?.letter?.parentId===c.id&&!family.letter.reply));
+}
+// Ordinary turns keep separate provenance. Pending IDs never reach disk.
+const villageFinalTurns=new WeakMap();
+// Check the actual send path again. The parent can switch providers after
+// the player placed the question in the normal composer.
+function parentQuestion(c,text){
+ return conversations.find(({family})=>family?.consultation?.parentId===c.id&&family?.consultation?.text===text)?.family;
+}
+function parentConsultation(c,text,mode,model,context){
+ const family=parentQuestion(c,text);
+ if(!family)return {};
+ if(context?.input?.length||context?.metadata||(context?.sentAs&&context.sentAs.conversationId!==family.childId))
+  throw Error('本人か子の役で相談だけを送ってください。 / Send only the question as yourself or the child.');
+ if(!(mode==='responses'||(mode==='online'&&state.account?.type==='chatgpt'))||
+    !/^gpt-/i.test(model)||c.project||c.workMode==='work')
+  throw Error('親の会話で GPT を選んでください。 / Select GPT in the parent’s chat.');
+ return {parentConsultId:family.consultation.id,parentConsultModel:model};
+}
+function assistantItem(c,id){
+ const item={id,role:'assistant',text:'',createdAt:Date.now()};
+ if(tracksDiaryTurns(c))item.unconfirmedTurn=true;
+ c.messages.push(item);
+ return item;
+}
 function onMessage(m){
  if(m.method==='item/tool/call'&&m.id!==undefined&&projectCodex){
   const child=proc;
@@ -377,14 +477,34 @@ function onMessage(m){
  if(p.turnId&&c.turnId&&p.turnId!==c.turnId)return;
  if(m.method==='turn/started'){c.turnId=p.turn.id;c.status='running';changed(c);const gate=modelPolicy();if(!gate.ok)rememberScheduledQuotaStop(c,gate.reason);if(scheduledStops.has(c.activity?.schedule?.attemptId)||!gate.ok)interrupt(c).catch(()=>{});if(parties.stopRequested&&partyWaiter?.conversationId===c.id)interruptPartyStep().catch(error=>partyWaiter?.close({error:error.message,needsRetry:true}));}
  if(m.method==='item/agentMessage/delta'){
-  let a=c.messages.find(x=>x.id===p.itemId);if(!a){a={id:p.itemId,role:'assistant',text:'',createdAt:Date.now()};c.messages.push(a);}a.text+=p.delta;changed(c);
+  const a=c.messages.find(x=>x.id===p.itemId)||assistantItem(c,p.itemId);a.text+=p.delta;changed(c);
  }
  if(m.method==='item/completed'&&p.item?.type==='agentMessage'){
-  let a=c.messages.find(x=>x.id===p.item.id);if(a)a.text=p.item.text;else c.messages.push({id:p.item.id,role:'assistant',text:p.item.text,createdAt:Date.now()});changed(c);
+  const a=c.messages.find(x=>x.id===p.item.id)||assistantItem(c,p.item.id);
+  a.text=p.item.text;
+  if(a.unconfirmedTurn&&(p.item.phase==null||p.item.phase==='final_answer'))a.unconfirmedTurn=p.turnId||true;
+  else if(!a.unconfirmedTurn&&(p.item.phase==null||p.item.phase==='final_answer'))villageFinalTurns.set(a,p.turnId);
+  changed(c);
  }
  if(m.method==='turn/completed'){
   if(c.turnId&&p.turn.id!==c.turnId)return;
+  const last=c.messages.at(-1);
+  if(p.turn.status==='completed'&&!p.turn.error&&typeof p.turn.id==='string'&&last?.unconfirmedTurn===p.turn.id){
+   // Completion may precede the turn/start result, or that result may never arrive.
+   // Only the independent acknowledgement below can bind a user row to this answer.
+   last.replyTurnId=p.turn.id;
+   delete last.unconfirmedTurn;
+  }else if(p.turn.status==='completed'&&!p.turn.error&&typeof p.turn.id==='string'&&villageFinalTurns.get(last)===p.turn.id){
+   last.villageTurnId=p.turn.id;
+  }
   c.status=p.turn.status==='completed'?'completed':p.turn.status==='interrupted'?'cancelled':'failed';c.error=p.turn.error?.message||null;c.turnId=null;changed(c);finishPartyTurn(c,p.turn);refresh().catch(()=>{});emit();
+  // File indexing is independent of the transcript and must not fail an AI turn.
+  residentWork.finish(c).then(updated => {
+    if (!updated) return;
+    const saved=save();
+    broadcast('conversation', c);
+    return saved;
+  }).catch(() => {});
  }
  if(m.method==='error'&&!p.willRetry){c.error=p.error?.message||'実行エラー';changed(c);}
 }
@@ -445,6 +565,8 @@ function rememberScheduledQuotaStop(chat,reason){
  if(attemptId)scheduledQuotaStops.set(attemptId,reason||'利用枠を確認できないため処理を停止しました。');
 }
 async function steer(c,text,expectedTurnId,attachmentIds=[],delivery=null,residentContext=null){
+ if(parentQuestion(c,text))throw Error('親への相談は新しいターンで送ってください。 / Send the question in a new turn.');
+ if(conversationApiProvider(c)||providerChanges.has(c.id))throw Error('Select Codex for this conversation before sending.');
  requireOnline();
  assertBoardAvailable();
  if(scheduledStarting)throw Error('予約の開始を確認しています。完了後に操作してください。');
@@ -530,40 +652,84 @@ function assertMapChatRecipient(squadId,conversation){
  if(!squad||squad.activityId||teamChatRecipient(squad,conversations)!==conversation)throw Error('隊の状態または担当者が変わりました。地図で隊を選び直してください。');
  if(conversation.project||conversation.workMode==='work')throw Error('地図では会話モードの担当者にだけ送信できます。');
 }
-async function submitLocalConversation(c,b){
+function conversationApiProvider(chat){
+ return !chat.project && (chat.apiProvider==='gemini'||chat.apiProvider==='responses') ? chat.apiProvider : null;
+}
+const providerChanges=new Set();
+async function setConversationApiProvider(chat,provider){
+ if(practice||closing||chat.project||conversationActive(chat)||submittingTurns.has(chat.id)||activeLocalTurns.has(chat.id)||historyImportIds.has(chat.id)||providerChanges.has(chat.id))
+  throw Error('Reply provider cannot be changed for this conversation now.');
+ if(provider==='gemini')geminiChat.check();
+ if(provider==='responses')responsesChat.check();
+ if(conversationApiProvider(chat)===provider)return chat;
+ providerChanges.add(chat.id);
+ try{
+  writing=writing.catch(()=>{}).then(async()=>{
+   await writeConversations(conversations.map(item=>item===chat?{...item,apiProvider:provider}:item));
+   chat.apiProvider=provider;
+   broadcast('conversation',chat);
+  });
+  await writing;
+  return chat;
+ }finally{providerChanges.delete(chat.id);}
+}
+async function replaceApiCredential(provider,key){
+ const runs=[...activeLocalTurns.values()].filter(run=>run.mode===provider);
+ const service=provider==='gemini'?geminiChat:responsesChat;
+ service.replaceCredential(key);
+ for(const run of runs) if(!run.saving)run.controller.abort();
+ await Promise.allSettled(runs.filter(run=>run.saving).map(run=>run.task));
+ return true;
+}
+bindDesktopResponsesCredential(key=>replaceApiCredential('responses',key));
+bindDesktopGeminiCredential(key=>replaceApiCredential('gemini',key));
+
+async function submitLocalConversation(c,b,provider=null){
+ const service=provider==='gemini'?geminiChat:provider?responsesChat:null;
+ const cloud=Boolean(service);
+ const mode=provider===true?'responses':provider||'local';
+ if(cloud&&(practice||b.model!==service.model||b.confirmed!==true))throw Error('API request rejected.');
  if(typeof b.text!=='string'||!b.text.trim()||b.text.length>8000||typeof b.model!=='string'||typeof b.requestId!=='string')throw Error('ローカル送信のモデル・本文・送信IDを確認してください。');
  if(c.project||b.attachmentIds?.length||b.residentVisit||b.mapSquadId!==undefined)throw Error('ローカルAIは選んだ会話の本文に対応しています。');
  const text=b.text.trim();
- return deliverSend(c,{kind:'local',requestId:b.requestId,model:b.model,text,senderId:b.senderId},async receipt=>{
+ return deliverSend(c,{kind:mode,requestId:b.requestId,model:b.model,text,senderId:b.senderId},async receipt=>{
   const attribution=senderAttribution(b.senderId);
-  if(closing||state.executionMode!=='local')throw Error('ローカルモードに切り替えてください。');
+  const consultation=parentConsultation(c,text,mode,b.model,attribution);
+  if(closing||providerChanges.has(c.id)||(conversationApiProvider(c)||state.executionMode)!==mode)throw Error('Reply mode changed. Select the provider again.');
   if(historyImportIds.has(c.id))throw Error('履歴の保存が終わるまでお待ちください。');
-  if(c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
+  if(!cloud&&c.migration&&!c.residentTwin&&(b.allowImportedContext!==true||b.importRevision!==(c.migration.sourceDigest||String(c.migration.importedAt??''))))
    throw Error('取り込んだ会話をこの端末のモデルに渡すには、内容を確認してください。');
   if(activeLocalTurns.has(c.id)||conversationActive(c)||sharedExecutionBusy())throw Error('実行中の処理が完了してから送信してください。');
-  const run={id:c.id,controller:new AbortController(),saving:false};
+  const run={id:c.id,controller:new AbortController(),saving:false,mode};
   executionRevision++;activeLocalTurns.set(c.id,run);
   run.task=(async()=>{
    c.status='starting';c.error=null;c.turnId=null;c.activity={id:randomUUID(),startedAt:Date.now(),completedAt:null};
    try{
     await changed(c);emit();
     await residentTwin.interrupt();run.controller.signal.throwIfAborted();
-    const reply=await localInference.reply(c,text,b.model,run.controller.signal,()=>{c.status='running';return changed(c);});
+    let turn;
+    if(cloud){
+     c.status='running';await changed(c);
+     turn=await service.reply(c,text,run.controller.signal);
+    }
+    const reply=cloud?turn.answer:await localInference.reply(c,text,b.model,run.controller.signal,()=>{c.status='running';return changed(c);});
     run.controller.signal.throwIfAborted();
     run.saving=true;
+    // Local and API providers commit both sides together, without a Codex RPC.
+    const pair=tracksDiaryTurns(c)?{replyTurnId:randomUUID()}:{villageTurnId:randomUUID()};
     const now=Date.now(),messages=[...c.messages,
-     {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution},
-     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,origin:'local-ai',provider:b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
-    const patch={messages,localModel:b.model,updatedAt:now,status:'completed',error:null,activity:{...c.activity,completedAt:now}};
+     {id:randomUUID(),role:'user',text,createdAt:c.activity.startedAt,delivery:receipt,...attribution,...pair,...consultation},
+     {id:randomUUID(),role:'assistant',text:reply,createdAt:now,...pair,origin:cloud?mode:'local-ai',provider:cloud?(mode==='gemini'?'google':'openai'):b.model===bundledModel.name?'bundled':'ollama',model:b.model}];
+    const patch={messages,...(cloud?{}:{localModel:b.model}),updatedAt:now,status:'completed',error:null,activity:{...c.activity,completedAt:now}};
     // Commit both messages and the idempotency receipt before exposing success.
     writing=writing.catch(()=>{}).then(async()=>{
      await writeConversations(conversations.map(chat=>chat===c?{...chat,...patch}:chat));
-     Object.assign(c,patch);broadcast('conversation',c);
+     Object.assign(c,patch);turn?.commit();broadcast('conversation',c);
     });
     await writing;
    }catch(error){
     c.status=run.controller.signal.aborted?'cancelled':'failed';
-    c.error=run.controller.signal.aborted?'ローカル生成を停止しました。':error.message;
+    c.error=run.controller.signal.aborted?(cloud?'API request stopped.':'ローカル生成を停止しました。'):error.message;
     await changed(c);throw Error(c.error);
    }finally{activeLocalTurns.delete(c.id);queueActivitySync();emit();}
   })();
@@ -572,6 +738,7 @@ async function submitLocalConversation(c,b){
 }
 async function submitConversation(c,b){
  requireOnline();
+ if(conversationApiProvider(c)||providerChanges.has(c.id))throw Error('Select Codex for this conversation before sending.');
  const fromMap=b.mapSquadId!==undefined;
  if(!fromMap&&c.project){
   if(b.attachmentIds?.length)throw Error('projectの相談には本文で回答してください。');
@@ -587,10 +754,12 @@ async function submitConversation(c,b){
 }
 async function send(c,text,model,effort,attachmentIds=[],partyStep=null,scheduled=null,delivery=null,residentContext=null,mapSquadId,approval=null){
  requireOnline();
+ if(conversationApiProvider(c)||providerChanges.has(c.id))throw Error('Select Codex for this conversation before sending.');
  if(historyImportIds.has(c.id))throw Error('履歴の更新を保存しています。完了後に送信してください。');
  if(c.migration&&c.migration.shareApproved!==true&&approval!==(c.migration.sourceDigest||String(c.migration.importedAt??'')))throw Error('取り込んだこの会話の履歴をAIに共有するには、内容を確認して送信してください。');
  if(c.migration&&(partyStep||scheduled))throw Error('取り込み履歴は自動実行できません。会話を開いて送信してください。');
  assertMapChatRecipient(mapSquadId,c);
+ const consultation=scheduled||partyStep?{}:parentConsultation(c,text,'online',model,residentContext);
  const scope=conversationWorkspaces.snapshot(c,{readOnly:Boolean(partyStep||scheduled)||mapSquadId!==undefined});
  if(projects?.active.size)throw Error('projectの隊が作業中です。相談への回答はprojectの会話から送れます。');
  assertBoardAvailable(partyStep?.questId===parties.currentId?parties.state.quest?.board?.attemptId:null);
@@ -617,6 +786,9 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
   if(partyStep&&!partyStep.canContinue())throw Error('クエストの停止を要求したため、この役割は開始しませんでした。');
   await ensureThread(c,model,scope);
   contexts=await contextBoard.reserve(c.id);
+  if(consultation.parentConsultId&&(rows.length||contexts.length))
+   throw Error('添付や共有待ちの資料を外してから相談してください。 / Remove attachments and pending shares before asking.');
+  await residentWork.begin(c, scope);
   const index=c.messages.length;
   if(partyStep&&!partyStep.canContinue())throw Error('クエストの停止を要求したため、この役割は開始しませんでした。');
   if(scheduled&&!scheduled.canContinue())throw Object.assign(Error('予約の開始を停止しました。自動では再実行しません。'),{code:'stopped'});
@@ -628,7 +800,8 @@ async function send(c,text,model,effort,attachmentIds=[],partyStep=null,schedule
   const r=await rpc('turn/start',{threadId:c.threadId,input:[...importedInput,...(residentContext?.input||[]),...skillInput(skills),...attachments.input(rows),...contextInput(contexts,text)],model,effort,...scope.turn});
   if(c.migration){c.migration.contextSent=true;c.migration.shareApproved=true;}
   consumeShot(c,skills);
-  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(residentContext?.sentAs?{sentAs:residentContext.sentAs}:{}),...(scheduled?{scheduleId:scheduled.id,scheduleAttemptId:scheduled.attemptId}:{}),...(partyStep?{partyQuestId:partyStep.questId,partyStepId:partyStep.stepId,partyRole:partyStep.role}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});c.model=model;await changed(c);
+  const pair=tracksDiaryTurns(c)?{replyTurnId:r.turn.id}:{villageTurnId:r.turn.id};
+  c.messages.splice(index,0,{id:randomUUID(),role:'user',text,createdAt:Date.now(),...pair,...consultation,...(delivery?{delivery}:{}),...(residentContext?.metadata?{residentContext:residentContext.metadata}:{}),...(residentContext?.sentAs?{sentAs:residentContext.sentAs}:{}),...(scheduled?{scheduleId:scheduled.id,scheduleAttemptId:scheduled.attemptId}:{}),...(partyStep?{partyQuestId:partyStep.questId,partyStepId:partyStep.stepId,partyRole:partyStep.role}:{}),skills:skills.map(publicSkill),attachments:rows.map(row=>attachments.public(row)),contextIds:contexts.map(e=>e.id)});c.model=model;await changed(c);
   await commitAttachments(rows);await attachContexts(contexts);
   if(c.status==='starting'){c.turnId=r.turn.id;c.status='running';changed(c);}
   return r.turn.id;
@@ -1248,12 +1421,21 @@ const server=http.createServer(async(req,res)=>{
   if(!authenticated(req))return json(res,403,{error:'Invalid desktop session'});
   if(closing)return json(res,503,{error:'Shutting down'});
   const url=new URL(req.url,origin),p=url.pathname;
+  if(req.method==='GET' && /^\/api\/resident-work\/view\/[a-f0-9-]{36}$/.test(p)){
+   if(req.headers['sec-fetch-dest']!=='iframe')return json(res,403,{error:'Frame only'});
+   try {
+    const content=await residentWork.preview(p.split('/').pop());
+    res.writeHead(200,previewHeaders);
+    return res.end(content);
+   }catch{return json(res,404,{error:'work_unavailable'});}
+  }
   if(req.method==='GET'&&p==='/events'){
    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});clients.add(res);res.write(`event: state\ndata: ${JSON.stringify(publicState())}\n\n`);res.write(`event: conversations\ndata: ${JSON.stringify(conversations)}\n\n`);
    res.write(`event: context-board\ndata: ${JSON.stringify(contextBoard.public())}\n\n`);
    const t=setInterval(()=>res.write(': heartbeat\n\n'),15000);req.on('close',()=>{clearInterval(t);clients.delete(res);});return;
   }
   if(req.method==='GET'&&p==='/api/state')return json(res,200,{...publicState(),conversations,contextBoard:contextBoard.public(),attachmentDrafts:attachments.drafts()});
+  if(req.method==='GET'&&p==='/api/resident-family')return json(res,200,familyView(conversations));
   if(req.method==='GET'&&p==='/api/agent-exchange'){
    const {initialized,card,peers,requests,unavailablePeers}=await agentExchange(path.join(data,'agent-exchange'),'overview');
    return json(res,200,{initialized,card:card?{id:card.id,name:card.name}:null,peers,requests,unavailablePeers});
@@ -1275,6 +1457,18 @@ const server=http.createServer(async(req,res)=>{
    }
    const b=await body(req,p==='/api/history/codex/file'?MAX_CODEX_HISTORY_BYTES*6+4096:p==='/api/reports/save'?650000:65536);
    if(p==='/api/resident-twin/configure')return json(res,200,await residentTwin.configure(b));
+   if(p==='/api/resident-voice'){
+    const book=conversations.find(c=>c.family?.id===b.id && c.family)?.family;
+    if(!book?.childId || book.revision!==b.revision ||
+       !conversations.some(c=>c.id===book.childId && c.familyOriginId===book.id))
+      throw Error('日記を更新してください。 / Refresh the diary.');
+    const prompt=question(b.prompt);
+    // Unknown questions use the original head, never a guessed transfer from a lesson.
+    const plan=voicePlan(book,prompt), unknown=plan.source==='unknown';
+    const answer=await voice(unknown?[]:book.voiceLessons,plan.prompt);
+    return json(res,200,{answer,source:plan.source,suggestParent:unknown&&!book.consultation});
+   }
+   if(p==='/api/resident-family')return json(res,200,await persistResidentFamily(b));
    if(p==='/api/resident-twin/run')return json(res,200,await residentTwin.run());
    if(p==='/api/rail/timetable'){
     try{return json(res,200,await railTimetable());}catch(error){return json(res,503,{error:error.message});}
@@ -1401,6 +1595,11 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/adventure/start')return json(res,200,await startAdventure(b));
    if(p==='/api/adventure/accept')return json(res,200,await adventure.accept(b.questId));
    if(p==='/api/adventure/discard')return json(res,200,await adventure.discard(b.questId));
+   if(p==='/api/village/council'){
+    await writing.catch(()=>{});
+    if(persistenceError)throw Error(persistenceError);
+    return json(res,200,await council.submit(b));
+   }
    if(p==='/api/village/configure'){
     if(!conversations.some(chat=>chat.id===b.conversationId))throw Error('会話が見つかりません。');
     return json(res,200,await village.configure(b));
@@ -1435,7 +1634,18 @@ const server=http.createServer(async(req,res)=>{
     const entry=await contextBoard.transfer(attachments.enrich(source),target,{allowImportedShare:b.allowImportedShare});broadcast('context-board',contextBoard.public());return json(res,200,contextBoard.public().find(e=>e.id===entry.id));
    }
    if(p==='/api/context/cancel'){await contextBoard.cancel(b.id);broadcast('context-board',contextBoard.public());return json(res,200,{ok:true});}
-   if(p==='/api/terminal/start')return json(res,200,terminals.open(b));
+   if(p==='/api/castle/permit'){
+    if(b.tool==='files'){
+     const chat=conversations.find(c=>c.id===b.id);
+     if(!chat||chat.project)throw Error('通常の会話を選んでください。');
+     conversationWorkspaces.assertChangeAllowed(chat);
+    }
+    return json(res,200,castlePermits.issue(b.tool,b.id));
+   }
+   if(p==='/api/terminal/start'){
+    if(!castlePermits.consume(b.permit,'terminal'))return json(res,403,{error:'お城で王様にターミナルの起動を申請してください。'});
+    return json(res,200,terminals.open(b));
+   }
    if(p==='/api/terminal/input'){terminals.write(b.id,b.data);return json(res,200,{ok:true});}
    if(p==='/api/terminal/resize'){terminals.resize(b.id,b.cols,b.rows);return json(res,200,{ok:true});}
    if(p==='/api/terminal/close'){terminals.close(b.id);return json(res,200,{ok:true});}
@@ -1467,11 +1677,36 @@ const server=http.createServer(async(req,res)=>{
     if(b.allowCloud===true&&activeLocalTurns.size)throw Error('ローカル生成を停止または完了してから接続してください。');
     const revision=executionRevision;
     authVersion++;loginFailure=null;await start();await refreshForConnect();
-    if(b.allowCloud===true&&!activeLocalTurns.size&&revision===executionRevision){state.executionMode='online';emit();}
+    if(!activeLocalTurns.size&&revision===executionRevision&&(b.allowCloud===true||state.executionMode==='online')){
+     if(b.id!==undefined){
+      const chat=conversations.find(item=>item.id===b.id);
+      if(!chat)throw Error('Conversation not found.');
+      await setConversationApiProvider(chat,null);
+     }
+     state.executionMode='online';emit();
+    }
     return json(res,200,publicState());
    }
+   if(p==='/api/gemini/mode'||(p==='/api/responses/mode'&&b.id!==undefined)){
+    if(b.confirmed!==true)throw Error('Confirm the API provider before switching.');
+    const chat=conversations.find(item=>item.id===b.id);
+    if(!chat)throw Error('Conversation not found.');
+    const provider=p==='/api/gemini/mode'?'gemini':'responses';
+    return json(res,200,await setConversationApiProvider(chat,provider));
+   }
+   if(p==='/api/responses/mode'){
+    if(practice||b.confirmed!==true||publicState().active||activeLocalTurns.size||state.login)throw Error('Cannot switch to Responses API now.');
+    responsesChat.check();
+    executionRevision++;state.executionMode='responses';emit();return json(res,200,publicState());
+   }
    if(p==='/api/local-mode'){
+    if(state.executionMode==='responses'&&activeLocalTurns.size)throw Error('Stop the Responses API request first.');
     if(state.executionMode==='online'&&publicState().active)throw Error('実行中の処理を停止または完了してからローカルに切り替えてください。');
+    if(b.id!==undefined){
+     const chat=conversations.find(item=>item.id===b.id);
+     if(!chat)throw Error('Conversation not found.');
+     await setConversationApiProvider(chat,null);
+    }
     executionRevision++;state.executionMode='local';emit();return json(res,200,publicState());
    }
    if(p==='/api/refresh'){await refresh();return json(res,200,publicState());}
@@ -1493,7 +1728,13 @@ const server=http.createServer(async(req,res)=>{
    }
    if(p==='/api/conversations')return json(res,200,(await createConversations({title:b.title,initial:b.initial===true&&b.projectContextId===undefined,locale:requestedLocale(b.locale),projectContextId:b.projectContextId})).conversations[0]);
    const c=conversations.find(c=>c.id===b.id);if(!c)throw Error('会話が見つかりません。');
-   if(p==='/api/conversation-mode')return json(res,200,await conversationWorkspaces.change(c,b.mode));
+   if(p==='/api/resident-work/list')return json(res,200,{files:await residentWork.list(c)});
+   if(p==='/api/resident-work/open')return json(res,200,await residentWork.use(c,b.version,b.source===true || !desktop || (!process.versions.electron && process.env.CHAT_UI_RESIDENT_VIEW!=='1')));
+   if(p==='/api/conversation-mode'){
+    if(b.mode==='work'&&!castlePermits.consume(b.permit,'files',c.id))return json(res,403,{error:'お城で王様にこの会話の作業を申請してください。'});
+    if(b.mode==='chat'){castlePermits.revoke(c.id);residentWork.revoke(c);}
+    return json(res,200,await conversationWorkspaces.change(c,b.mode,b.readers===true));
+   }
    if(p==='/api/equipment'){
     if(scheduledStarting)throw Error('予約の開始を確認しています。装備の変更は少し待ってください。');
     if(parties.active)throw Error('酒場でクエストを停止してから装備を変更してください。');
@@ -1511,6 +1752,8 @@ const server=http.createServer(async(req,res)=>{
     if(b.arm)c.armedSkillId=skill.id;
     changed(c);return json(res,200,c);
    }
+   if(p==='/api/responses/send'){await submitLocalConversation(c,b,'responses');return json(res,200,{ok:true});}
+   if(p==='/api/gemini/send'){await submitLocalConversation(c,b,'gemini');return json(res,200,{ok:true});}
    if(p==='/api/local/send'){await submitLocalConversation(c,b);return json(res,200,{ok:true});}
    if(p==='/api/stop'&&activeLocalTurns.has(c.id)){
     const activeLocalTurn=activeLocalTurns.get(c.id);
@@ -1557,7 +1800,7 @@ async function shutdown(){
  for(const item of schedules.public().items)if(['starting','running'].includes(item.status))await schedules.finish({...scheduleIdentity(item),status:'uncertain',error:'アプリの終了前の結果を確認してください。自動では再実行しません。',errorCode:'shutdown'}).catch(()=>{});
  await activityWork;
  await inbox.operations;
- await Promise.allSettled([writing,contextBoard.writing,attachments.writing,parties.writing,encounters.writing,plugins.writing,teamsDrafts.writing,todos.writing,media.writing,inbox.writing,schedules.writing,reports.writing,boardDispatch.writing,adventure.writing,discoveries.writing,village.writing,projects?.writing,agentBoard?.writing,world?.observing,world?.writing,world?.artifacts.writing]);process.exit(0);
+ await Promise.allSettled([writing,council.writing,contextBoard.writing,attachments.writing,parties.writing,encounters.writing,plugins.writing,teamsDrafts.writing,todos.writing,media.writing,inbox.writing,schedules.writing,reports.writing,boardDispatch.writing,adventure.writing,discoveries.writing,village.writing,projects?.writing,agentBoard?.writing,world?.observing,world?.writing,world?.artifacts.writing]);process.exit(0);
 }
 process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);if(process.connected)process.on('disconnect',shutdown);
 const supervised = process.env.CHAT_UI_READY_STDOUT === '1';
@@ -1565,5 +1808,19 @@ if (supervised && process.stdin.readableEnded) {
  await shutdown();
 } else {
  if (supervised) { process.stdin.once('end',shutdown);process.stdin.resume(); }
+ // Upgrade existing deliveries after startup, without delaying the first window
+ // or changing the order of the user's conversations.
+ server.once('listening', () => setImmediate(async () => {
+  let dirty=false;
+  for (const chat of conversations.slice()) {
+   if (closing) return;
+   if (!chat.workRevisions?.length) continue;
+   if (await residentWork.restoreActivity(chat).catch(()=>false)) {
+    dirty=true;
+    broadcast('conversation',chat);
+   }
+  }
+  if (dirty && !closing) await save().catch(()=>{});
+ }));
  server.listen(requestedPort,'127.0.0.1',()=>{port=server.address().port;origin=`http://127.0.0.1:${port}`;if(supervised)console.log(JSON.stringify({type:'ready',port,origin}));console.log(`Personal Chat UI: ${origin}  |  Demo: ${origin}/?demo=1`);process.send?.({type:'ready',port,origin});});
 }

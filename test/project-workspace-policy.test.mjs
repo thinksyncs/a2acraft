@@ -23,11 +23,13 @@ test('Known GitHub remotes become HTTPS; other SSH transports and credentials ar
 test('Finder-launched projects resolve the current PATH before standard Apple Silicon and Intel installations',()=>{
  const available=new Set(['/custom/gh','/opt/homebrew/bin/gh','/usr/local/bin/gh','/usr/bin/gh','/custom configured path/gh']);
  const resolve=(searchPath,platform='darwin')=>projectGithubExecutable(undefined,platform,searchPath,file=>available.has(file),file=>file);
+ assert.equal(resolve('/usr/bin:/custom:/bin'),'/usr/bin/gh');
+ assert.equal(resolve('/usr/bin:/bin','linux'),'/usr/bin/gh');
+ available.delete('/usr/bin/gh');
  assert.equal(resolve('/usr/bin:/custom:/bin'),'/custom/gh');
  assert.equal(resolve('/usr/bin:/bin'),'/opt/homebrew/bin/gh');
  available.delete('/opt/homebrew/bin/gh');available.add('local/gh');
  assert.equal(resolve('local::/usr/bin:/bin'),'/usr/local/bin/gh');
- assert.equal(resolve('/usr/bin:/bin','linux'),'/usr/bin/gh');
  assert.equal(projectGithubExecutable('/custom configured path/gh','darwin','',file=>available.has(file),file=>file),'/custom configured path/gh');
  assert.equal(projectGithubExecutable('relative/gh','darwin','',()=>true,file=>file),null);
 });

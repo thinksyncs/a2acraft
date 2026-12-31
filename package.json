@@ -1,6 +1,6 @@
 {
   "name": "personal-chat-ui",
-  "version": "0.4.34",
+  "version": "0.4.40",
   "private": true,
   "description": "A2ACraft by Toppy — conversations become worlds.",
   "author": "ToppyMicroServices",
@@ -53,7 +53,8 @@
     "global-agent@3.0.0": {
       "roarr": "3.2.0"
     },
-    "minimatch@>=7.0.0 <11.0.1": "11.0.9"
+    "minimatch@>=7.0.0 <11.0.25": "11.0.25",
+    "js-yaml@>=4.0.0 <4.3.3": "4.3.3"
   },
   "build": {
     "appId": "com.thinksyncs.chatui",
@@ -79,6 +80,8 @@
         "to": "backend",
         "filter": [
           "server.mjs",
+          "responses-chat.mjs",
+          "gemini-chat.mjs",
           "backend-bootstrap.mjs",
           "desktop-launch.mjs",
           "public-assets.mjs",
@@ -97,9 +100,15 @@
           "adventure.mjs",
           "discovery-store.mjs",
           "village.mjs",
+          "village-council.mjs",
           "encounter-runner.mjs",
           "resident-twin.mjs",
           "resident-twin-service.mjs",
+          "resident-family.mjs",
+          "resident-himepiyo.mjs",
+          "resident-himepiyo-data.mjs",
+          "resident-voice.mjs",
+          "himepiyo.bin",
           "resident-growth.mjs",
           "resident-growth-dialogue.mjs",
           "projects.mjs",
@@ -137,6 +146,7 @@
           "codex-workspace-policy.mjs",
           "codex-launch.mjs",
           "codex-readiness.mjs",
+          "resident-work.mjs",
           "conversation-workspace.mjs"
         ]
       },

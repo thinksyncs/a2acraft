@@ -11,27 +11,32 @@ attribute vec3 aPosition;
 attribute vec3 aNormal;
 attribute vec3 aColor;
 uniform mat4 uViewProjection;
-uniform vec3 uEye;
 varying vec3 vColor;
-varying float vDistance;
 varying vec3 vWorldPosition;
 varying float vRoadMaterial;
+varying vec2 vLandscape;
 void main() {
   vec3 sunlight = normalize(vec3(-0.35, 0.85, 0.45));
   float light = 0.43 + 0.57 * max(dot(normalize(aNormal), sunlight), 0.0);
-  vDistance = distance(aPosition, uEye);
   vWorldPosition = aPosition;
   vRoadMaterial = (1.0 - step(0.025, min(distance(aColor, vec3(0.7961, 0.7176, 0.4824)), distance(aColor, vec3(0.7686, 0.7020, 0.5216)))))
     * step(0.9, aNormal.y) * (1.0 - step(0.7, aPosition.y));
+  // Only shade the low, horizontal grass and river surfaces. Buildings,
+  // bridges and clothes can use similar colors.
+  float low = step(0.9, aNormal.y) * (1.0-step(0.26,abs(aPosition.y)));
+  vLandscape=low*(vec2(1.0)-step(vec2(.004),vec2(
+    distance(aColor,vec3(${materialColor('#78924f')})),
+    distance(aColor,vec3(${materialColor('#599ba0')})))));
   vColor = mix(aColor,vec3(${materialColor(ROAD_SURFACE)}),vRoadMaterial) * light;
   gl_Position = uViewProjection * vec4(aPosition, 1.0);
 }`;
 const FRAGMENT = `
 precision highp float;
 varying vec3 vColor;
-varying float vDistance;
 varying vec3 vWorldPosition;
 varying float vRoadMaterial;
+varying vec2 vLandscape;
+uniform vec3 uEye;
 uniform float uFogDistance;
 float soilHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float soilNoise(vec2 p){
@@ -40,6 +45,9 @@ float soilNoise(vec2 p){
     mix(soilHash(cell+vec2(0.0,1.0)),soilHash(cell+vec2(1.0,1.0)),u.x),u.y);
 }
 void main() {
+  // A meadow can span an entire district in one triangle. Interpolating
+  // vertex distances would turn off detail directly under the camera.
+  float vDistance = distance(uEye,vWorldPosition);
   float fog = smoothstep(uFogDistance * 0.42, uFogDistance, vDistance);
   // Fixed world-space earth grain: no animated noise, added geometry or
   // different terrain in the leader view. Fade detail before it can shimmer.
@@ -53,6 +61,17 @@ void main() {
     vec3 soil=vColor*(earth/vec3(${materialColor(ROAD_SURFACE)}));
     material=mix(vColor,soil,vRoadMaterial*nearby);
     material *= 1.0 + (grain - 0.5) * 0.16 * vRoadMaterial * nearby;
+  }
+  if(vLandscape.x>.5 && nearby>0.0){
+    vec2 ground=vWorldPosition.xz;
+    float light=soilNoise(ground/vec2(151.0,122.0));
+    float blades=soilNoise(ground/vec2(10.0,6.0))-.5;
+    vec3 meadow=mix(vec3(.295,.46,.285),vec3(.66,.71,.32),light);
+    meadow+=vec3(.16,.13,.06)*blades;
+    material=mix(material,meadow,.90*nearby);
+  } else if(vLandscape.y>.5 && nearby>0.0){
+    float ripple=soilNoise(vWorldPosition.xz/vec2(12.0,1.6));
+    material=mix(material,vec3(.16,.51,.55)+.18*smoothstep(.65,1.0,ripple),nearby);
   }
   gl_FragColor = vec4(mix(material, vec3(0.72, 0.83, 0.85), fog * 0.72), 1.0);
 }`;

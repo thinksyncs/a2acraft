@@ -1,5 +1,4 @@
 import {ROAD_SURFACE,ROAD_WEAR,ROAD_EARTH,ROAD_VERGE,ROAD_FEATHER,ROAD_GRAVEL} from './road-material.js';
-export {villageRoadRects} from './world-terrain.js';
 
 const seedAt=(x,y)=>Math.abs(Math.imul(Math.round(x*3),31)^Math.imul(Math.round(y*3),17));
 const edgeWave=(x,y)=>.58+.22*Math.sin(x*.043+y*.037)+.2*Math.cos(x*.079-y*.029);
@@ -124,13 +123,4 @@ export function drawRoadNetwork(ctx,roads,{edge=ROAD_VERGE,surface=ROAD_SURFACE,
     }
   }
   ctx.restore();
-}
-
-// Older village lanes are rectangles. Their original square ends must stop at
-// the riverbank rather than adding a rounded dirt cap over the timber bridge.
-export function drawVillageRoadNetwork(ctx,roads,decorate=()=>{}){
-  const routes=roads.map(road=>({rounded:false,width:road.vertical?road.w:road.h,points:road.vertical?
-    [{x:road.x+road.w/2,y:road.y},{x:road.x+road.w/2,y:road.y+road.h}]:
-    [{x:road.x,y:road.y+road.h/2},{x:road.x+road.w,y:road.y+road.h/2}]}));
-  drawRoadNetwork(ctx,routes,{edgeWidth:35,width:25});for(const road of roads)decorate(road);
 }

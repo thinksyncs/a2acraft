@@ -21,7 +21,7 @@ async function fixture({running = false, executionMode = 'online'} = {}) {
     return source.slice(first, last);
   };
   const executionPolicy = section('const localModeReason=', '\nconst clients='),
-    send = section('function senderAttribution(',  '\nlet partyWaiter='),
+    send = section('function tracksDiaryTurns(', 'function assistantItem(') + section('function senderAttribution(',  '\nlet partyWaiter='),
     steer = section('async function steer(c,', '\nasync function attachContexts');
   const routes = ['/api/send', '/api/steer'].map(route => {
     const line = source.split('\n').find(line => line.startsWith("   if(p==='" + route + "')"));
@@ -37,6 +37,10 @@ async function fixture({running = false, executionMode = 'online'} = {}) {
   const calls = [], saves = [], released = [];
   const context = vm.createContext({
     buildResidentContext, deliverSend, villageChatIdentity, projectVillageActivities, villageControlTarget, teamChatRecipient, randomUUID, conversations, parties, todos, boardPublic: () => ({}), village: {public: () => ({overrides: []})}, c: recipient,
+    // The VM has no native desktop control pipe; the extracted server binds a setter during setup.
+    bindDesktopResponsesCredential: setter => assert.equal(typeof setter, 'function'),
+    bindDesktopGeminiCredential: setter => assert.equal(typeof setter, 'function'),
+    residentWork: {begin: async () => {}},
     historyImportIds: new Set(), conversationWorkspaces: {snapshot: () => ({turn: {sandboxPolicy: {type: 'readOnly'}}})},
     projects: {active: new Map()}, assertBoardAvailable() {}, hasScheduledRun: () => false,
     scheduledStarting: null, generationWaiter: null, teamsWaiter: null, startingTodo: false,
@@ -81,6 +85,7 @@ test('actual send route forwards companion context to turn/start and stores only
   assert.equal(f.recipient.messages.length, 1);
   const message = f.recipient.messages[0];
   assert.equal(message.text, f.body.text);
+  assert.equal(Object.hasOwn(message, 'replyTurnId'), false, 'an ordinary chat should not acquire diary metadata');
   assert.equal(message.residentContext.companions[0].name, 'リナ');
   assert.equal(message.residentContext.companions[0].role, '実装と検証');
   assert.doesNotMatch(JSON.stringify(message.residentContext), /下書きを保持する|起動失敗時も保存を確認/);
@@ -243,4 +248,32 @@ test('a team reassignment during thread preparation is checked again before the 
   f.context.ensureThread = async () => {};
   await f.dispatch('/api/send',f.message);
   assert.equal(f.calls.length,1);
+});
+
+test('a pending parent question cannot be steered, shared or sent in another role', async () => {
+  for (const change of ['steer','share','attachment','visit','role']) {
+    const f=await fixture({running:change==='steer'});
+    const {recipient,body,context}=f;
+    recipient.family={childId:'other',consultation:{parentId:recipient.id,id:'consult/1',text:body.text}};
+    context.state.account.type='chatgpt';
+    context.state.models=[{model:'gpt-fixture'}];
+    const request={...body,model:'gpt-fixture',residentVisit:undefined};
+    let reason=/添付や共有待ち/;
+    if(change==='steer'){
+      reason=/新しいターン/;
+      request.expectedTurnId=recipient.turnId;
+    }else if(change==='share')context.contextBoard.reserve=async()=>[{id:'pending'}];
+    else if(change==='attachment'){
+      request.attachmentIds=['attachment'];
+      context.attachments.reserve=async()=>[{id:'attachment'}];
+    }else{
+      reason=/本人か子/;
+      if(change==='visit')request.residentVisit=body.residentVisit;
+      else request.senderId=f.companion.id;
+    }
+    await assert.rejects(f.dispatch(change==='steer'?'/api/steer':'/api/send',request),reason);
+    assert.deepEqual(f.calls,[]);
+    assert.deepEqual(recipient.messages,[]);
+    if(change==='share'||change==='attachment')assert.equal(f.released.length,2);
+  }
 });

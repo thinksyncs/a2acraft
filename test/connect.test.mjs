@@ -1,3 +1,4 @@
+import {authorizeWork} from './modules-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -108,7 +109,7 @@ test('Selected workspace is shared by CLI and conversation scopes while history 
  const f=await fixture(t,{localWork:true},false,true),workspace=path.join(await realpath(f.dir),'selected','workspace');
  assert.equal((await f.post('connect',{allowCloud:true})).status,200);
  const c=(await f.post('conversations',{title:'Selected task folder'})).body;
- assert.equal((await f.post('conversation-mode',{id:c.id,mode:'work'})).status,200);
+ assert.equal((await authorizeWork(f,c.id)).status,200);
  assert.equal((await f.post('send',{id:c.id,text:'Fixture only',model:'fixture-model'})).status,200);
  const calls=await f.log(),cwd=path.join(workspace,'chats',c.id);
  assert.equal(calls.find(call=>call.args).cwd,workspace);
@@ -175,7 +176,7 @@ test('Local work: explicit scope persists and is bounded, then resuming downgrad
  assert.equal((await postSend('Read-only first')).status,200);await stop();
  let calls=await f.log();assert.equal(calls.filter(m=>m.method==='thread/start').at(-1).params.sandbox,'read-only');
  assert.match(calls.filter(m=>m.method==='thread/start').at(-1).params.developerInstructions,/Never read, list, search/);
- assert.equal((await f.post('conversation-mode',{id:c.id,mode:'work'})).status,200);
+ assert.equal((await authorizeWork(f,c.id)).status,200);
  const stored=JSON.parse(await readFile(path.join(f.dir,'data/conversations.json'),'utf8'));
  assert.equal(stored.find(chat=>chat.id===c.id).workMode,'work');
  const cwd=path.join(await realpath(path.join(f.dir,'data')),'workspace','chats',c.id);
@@ -190,6 +191,8 @@ test('Local work: explicit scope persists and is bounded, then resuming downgrad
  calls=await f.log();assert.equal(calls.filter(m=>m.method==='turn/start').at(-1).params.sandboxPolicy,undefined);
  const resumed=calls.filter(m=>m.method==='thread/resume').at(-1).params;
  assert.equal(resumed.sandbox,'read-only');assert.match(resumed.developerInstructions,/Proton services/);
+ assert.equal(resumed.config['features.shell_tool'],false);
+ assert.equal(resumed.config['features.unified_exec'],false);
  await stop();assert.equal((await f.post('conversation-mode',{id:c.id,mode:'all-files'})).status,400);
  assert.equal((await f.post('conversation-mode',{id:'missing',mode:'work'})).status,400);
 });
@@ -301,7 +304,7 @@ test('work mode rejects effective read-only and broader managed write roots befo
  for(const effectiveSandbox of [{type:'readOnly',networkAccess:false},{type:'workspaceWrite',writableRoots:['/task/outside']}])await t.test(effectiveSandbox.type,async t=>{
   const f=await fixture(t,{localWork:true,effectiveSandbox});await f.post('connect',{allowCloud:true});
   const c=(await f.post('conversations',{title:'Bounded work'})).body;
-  await f.post('conversation-mode',{id:c.id,mode:'work'});
+  await authorizeWork(f,c.id);
   const response=await f.post('send',{id:c.id,text:'Must not reach model',model:'fixture-model'});
   assert.equal(response.status,400);assert.match(response.body.error,/読み取り専用|書き込み範囲/);
   assert.equal((await f.log()).filter(call=>call.method==='turn/start').length,0);
@@ -314,7 +317,7 @@ test('failed scope negotiation cannot reuse an earlier read-only cache',async t=
  const send=()=>f.post('send',{id:c.id,text:'Fixture scope check',model:'fixture-model'});
  assert.equal((await send()).status,200);await f.post('stop',{id:c.id});
  await f.until(s=>s.conversations.find(chat=>chat.id===c.id).status==='cancelled');
- await f.post('conversation-mode',{id:c.id,mode:'work'});
+ await authorizeWork(f,c.id);
  await f.update({effectiveSandbox:{type:'workspaceWrite',writableRoots:['/outside']}});
  assert.equal((await send()).status,400);
  await f.post('conversation-mode',{id:c.id,mode:'chat'});

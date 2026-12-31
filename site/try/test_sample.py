@@ -22,6 +22,38 @@ from playwright.sync_api import expect, sync_playwright
 
 
 class StaticFiles(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        # Match Pages' byte-range support when Chromium seeks in an MP4.
+        match = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        path = Path(self.translate_path(self.path))
+        if not match or path.suffix != ".mp4" or not path.is_file():
+            return super().do_GET()
+        size = path.stat().st_size
+        start = int(match[1])
+        end = min(int(match[2] or size - 1), size - 1)
+        if start > end:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.end_headers()
+            return
+        self.send_response(206)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        with path.open("rb") as stream:
+            stream.seek(start)
+            try:
+                while stream.tell() <= end:
+                    block = stream.read(min(65536, end - stream.tell() + 1))
+                    if not block:
+                        break
+                    self.wfile.write(block)
+            except (BrokenPipeError, ConnectionResetError):
+                # The player may cancel a buffered range when the next scene is selected.
+                pass
+
     def log_message(self, format, *args):
         pass
 
@@ -224,7 +256,71 @@ def exercise(browser, origin, lang, width, measure_only):
             page.keyboard.press("Enter")
             expect(page.locator("#dialogue .line")).to_have_count(4)
         page.goto(landing)
+        trailer, tour = page.locator("#trailer-player"), page.locator("#demo-player")
+        expect(trailer).to_be_visible()
+        expect(tour).to_be_hidden()
+        revision = page.locator('meta[name="a2acraft-revision"]')
+        cache_key = revision.get_attribute("content")[:12] if revision.count() else "live-1"
+        for player, edition in ((trailer, "live"), (tour, "live-tour")):
+            assert player.locator("source").get_attribute("src").endswith(f"/a2acraft-{lang}-{edition}.mp4?v={cache_key}")
+            # Each locale filmed a different job. Only its own subtitles match the footage.
+            expect(player.locator("track")).to_have_count(1)
+            track = player.locator(f"track[srclang={lang}]")
+            assert track.get_attribute("src").endswith(f"/{edition}-{lang}.vtt?v={cache_key}")
+            assert player.get_attribute("poster").endswith(f"/poster-{lang}-live.jpg?v={cache_key}")
+            expect(player.locator("track[default]")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        scenes = page.locator('[data-film="demo"] a[data-start]')
+        assert scenes.evaluate_all("links => links.map(a => +a.dataset.start)") == [4, 10, 15, 20, 24, 31]
+        if trailer.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
+            trailer.evaluate("v => v.muted = true")
+            scenes.nth(1).click()
+            page.wait_for_function("""() => {
+                const v = document.querySelector('#trailer-player');
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 10 && v.currentTime < 13 && Math.abs(v.duration - 40) < .1;
+            }""", timeout=15000)
+            scenes.last.click()
+            page.wait_for_function("""() => {
+                const v = document.querySelector('#trailer-player');
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 31 && v.currentTime < 34;
+            }""", timeout=15000)
+        page.locator('.film-switch a[href="#walkthrough"]').click()
+        expect(tour).to_be_visible()
+        expect(trailer).to_be_hidden()
+        assert trailer.evaluate("v => v.paused")
+        expect(tour.locator("track[default]")).to_have_count(0)  # the film carries its own visible subtitles
+        expect(page.locator(".read-next a")).to_have_attribute("href", re.compile(f"night/[?]lang={lang}$"))
+        chapters = page.locator('#walkthrough a[data-start]')
+        starts = [10, 17, 26, 33] if lang == "ja" else [5, 10, 17, 33]
+        assert chapters.evaluate_all("links => links.map(a => +a.dataset.start)") == starts + [40, 46, 56, 66]
+        if tour.evaluate("""v => v.canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')"""):
+            tour.evaluate("v => v.muted = true")
+            chapters.nth(starts.index(17)).click()
+            page.wait_for_function("""() => {
+                const v = document.querySelector('#demo-player');
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 17 && v.currentTime < 20 && Math.abs(v.duration - 72) < .2;
+            }""", timeout=20000)
+            chapters.nth(5).click()
+            page.wait_for_function("""() => {
+                const v = document.querySelector('#demo-player');
+                return !v.paused && !v.seeking && v.readyState >= 2 && v.currentTime >= 46 && v.currentTime < 49;
+            }""", timeout=15000)
+            print(f"Verified chapter playback in both videos for {lang} at {width}px")
+        page.reload()
+        expect(tour).to_be_visible()
+        page.locator('.film-switch a[href="#demo"]').click()
+        expect(trailer).to_be_visible()
+        expect(tour).to_be_hidden()
         downloads = page.locator(".film-links a[download]")
+        expect(downloads).to_have_count(6)
+        for offset, player, edition in ((2, trailer, "live"), (4, tour, "live-tour")):
+            for index, code in enumerate(("ja", "en")):
+                href = downloads.nth(offset + index).get_attribute("href")
+                assert href.endswith(f"/{edition}-{code}.vtt?v={cache_key}")
+                if code == lang:
+                    assert href == player.locator("track").get_attribute("src")
+        assert downloads.first.get_attribute("href") == trailer.locator("source").get_attribute("src")
+        assert downloads.nth(1).get_attribute("href") == tour.locator("source").get_attribute("src")
         expect(downloads.first).to_be_hidden()
         summary = page.locator(".film-links summary")
         summary.focus()
@@ -279,6 +375,25 @@ def exercise(browser, origin, lang, width, measure_only):
         activate(page.locator("#own-chat"))
         expect(page).to_have_url(landing + "#install")
         expect(page.locator(".install a").first).to_have_attribute("href", re.compile(r"/releases/download/.+-notarized\.zip$"))
+        page.goto(landing + "#demo")
+        page.locator(".read-next a").click()
+        expect(page.locator("html")).to_have_attribute("lang", lang)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        for index, number in enumerate(("03", "01", "02")):
+            page.locator(".book").nth(index).click()
+            page.locator("#reserve").click()
+            expect(page.locator(".locker.ready .numeral")).to_have_text(number)
+            page.locator(".locker:not(.ready)").first.click()
+            expect(page.locator(".locker.ready")).to_be_visible()
+            page.locator(".locker.ready").click()
+            expected_books = ("星を運ぶ列車", "海をしまう瓶", "森の郵便屋") if lang == "ja" else (
+                "The Star Train", "A Bottle of Sea", "Forest Post")
+            expect(page.locator(".story h2")).to_have_text(expected_books[index])
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if lang == "en":
+                assert not re.search(r"[ぁ-ヿ一-鿿]", page.locator("body").inner_text())
+            page.locator("#another").click()
+        assert all(method == "GET" and url.startswith(origin + "/a2acraft/") for method, url in requests), requests
         assert not failures, failures
         print(f"Passed {lang} at {width}px")
     finally:
